@@ -4,9 +4,16 @@ A Streamlit web app for exploring your BoardGameGeek collection.
 
 ## Features
 
-- **Collection** — browse your games with ratings, play counts, and summary stats
-- **Compatibility** — compare your collection with a friend's, including rating & plays correlation
-- **Mechanics Explorer** — pick a game and find others in your collection that share its mechanics
+- **Collection** — browse your games with ratings, play counts, and summary stats; charts for rating distribution, most-played games, and owned games by publication year
+- **Compatibility** — compare your collection with a friend's, including rating correlation, taste match score, and a shared games breakdown
+- **Mechanics Explorer** — pick a game and find others in your collection that share its mechanics; sort results by weight, playing time, BGG rating, or least played
+- **Challenges** — track your progress on several BGG community challenges (see the [BGG Challenges Guild](https://boardgamegeek.com/guild/3835)):
+  - 📅 **Play Calendar** — cover all 366 day-month combinations across any year
+  - 🗂️ **Centuries** — play at least one game from each 100-rank band of the BGG rankings
+  - 🏺 **Archaeologist** — explore the deeper rank tiers (1k–2k, 2k–3k, …)
+  - 🔥 **Play Purge** — find owned games not played since a cutoff date, candidates to revisit or sell
+  - 🎯 **Five Dimes** — track which owned games have reached a target play count since a start date
+  - 📊 **Played Each Year** — see a year-by-year breakdown of every game you've played
 
 ## Setup
 

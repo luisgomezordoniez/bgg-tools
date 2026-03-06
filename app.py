@@ -447,7 +447,7 @@ def fetch_plays(username: str, start_date: str = "", end_date: str = "") -> pd.D
 with st.sidebar:
     st.markdown("## 🎲 BGG Tools")
     st.markdown("---")
-    username = st.text_input("Your BGG username", placeholder="e.g. LuisGomez")
+    username = st.text_input("Your BGG username", placeholder=" ")
 
     load_btn = st.button("🎲 Load everything", use_container_width=True)
     if load_btn and username:
@@ -681,7 +681,7 @@ with tab_compat:
     st.markdown("### Collection Compatibility")
     st.markdown("Compare your collection with a friend's — ratings, play counts, and taste overlap.")
 
-    friend_user = st.text_input("Friend's BGG username", placeholder="e.g. Alyssa_Oolacile")
+    friend_user = st.text_input("Friend's BGG username", placeholder=" ")
     calc_btn = st.button("Calculate compatibility")
 
     if calc_btn:
