@@ -79,10 +79,10 @@ settings it needs (see the overview table for which ones).
 | Incomplete plays | `play@incomplete` | ❌ not stored yet. Add a column, and let each challenge decide whether these count. |
 | **Acquisition date, price paid** | `/collection?showprivate=1`: **only visible to the logged-in owner** | ❌ the API token can't read this. Use manual entry or a CSV upload instead. Low priority. |
 
-> ⚠️ **Existing bug:** `fetch_collection` fills `date_acquired` from the
-> `acquiredfrom` attribute. That's the seller or source, not a date, and it's
-> private information anyway. Nothing uses the column yet. Fix it or remove it
-> before relying on it.
+> ✅ **Fixed (T04):** `fetch_collection` used to fill `date_acquired` from the
+> `acquiredfrom` attribute, which is the seller or source, not a date (and private).
+> Nothing used it, so the column was removed. Acquisition dates will come from
+> manual or CSV entry (T28).
 
 ---
 
