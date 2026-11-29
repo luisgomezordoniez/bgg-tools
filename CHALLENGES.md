@@ -555,8 +555,11 @@ A ✅/⬜ grid of years played for each owned game, and distinct games per year.
 4. Use the guard pattern, with **all** of the logic inside the `else`:
    ```python
    if st.button("Load X", key="btn_x"):
-       if "all_plays" not in st.session_state or st.session_state["all_plays"].empty:
-           st.warning("Click **🎲 Load everything** in the sidebar first.")
+       _problem = plays_problem(
+           st.session_state.get("all_plays"), st.session_state.get("plays_error")
+       )
+       if _problem:
+           getattr(st, _problem[0])(_problem[1])  # not loaded / failed / no plays logged
        else:
            ...
    ```

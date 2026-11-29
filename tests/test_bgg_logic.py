@@ -223,3 +223,16 @@ def test_play_count_does_not_modify_input(games, lifetime):
     filter_by_play_count(games, lifetime, max_plays=4)
     pd.testing.assert_frame_equal(games, before)
 
+
+
+# ── plays_problem (Challenges guard) ──────────────────────────────────────────
+from bgg_logic import NO_PLAYS_MESSAGE, NOT_LOADED_MESSAGE, plays_problem  # noqa: E402
+
+
+def test_plays_problem_cases(plays):
+    assert plays_problem(None) == ("warning", NOT_LOADED_MESSAGE)
+    assert plays_problem(plays.iloc[0:0]) == ("info", NO_PLAYS_MESSAGE)
+    assert NO_PLAYS_MESSAGE == "No plays logged on BGG for this user."
+    assert plays_problem(plays) is None
+    level, msg = plays_problem(None, error="BGG didn't answer")
+    assert level == "warning" and "didn't load" in msg
