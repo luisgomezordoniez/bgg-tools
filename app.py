@@ -240,7 +240,11 @@ def _get_xml(url: str, params: dict, retries: int = 8) -> ET.Element | None:
 
 @st.cache_data(ttl=300, show_spinner=False)
 def fetch_collection(username: str) -> pd.DataFrame:
-    """Fetch a user's BGG collection including status, dates, and original name."""
+    """Fetch a user's BGG collection including status, last-modified date, and original name.
+
+    Acquisition date and price are private on BGG (only visible to the logged-in
+    owner), so they are not read here. `acquiredfrom` is the seller/source, not a date.
+    """
     root = _get_xml(
         f"{BGG_API}/collection",
         {"username": username, "stats": 1, "excludesubtype": "boardgameexpansion"},
@@ -248,7 +252,7 @@ def fetch_collection(username: str) -> pd.DataFrame:
     if root is None:
         return pd.DataFrame(columns=[
             "objectid", "name", "year", "rating", "numplays",
-            "status", "thumbnail", "last_modified", "date_acquired",
+            "status", "thumbnail", "last_modified",
         ])
 
     rows = []
@@ -257,7 +261,6 @@ def fetch_collection(username: str) -> pd.DataFrame:
         own        = status_el.attrib.get("own", "0") == "1"        if status_el is not None else False
         prev_owned = status_el.attrib.get("prevowned", "0") == "1"  if status_el is not None else False
         last_mod   = status_el.attrib.get("lastmodified", "")       if status_el is not None else ""
-        date_acq   = status_el.attrib.get("acquiredfrom", "")       if status_el is not None else ""
 
         # Prefer original_name (sortindex=1 is the primary/original name)
         # BGG returns <name sortindex="1"> for the primary name
@@ -319,7 +322,6 @@ def fetch_collection(username: str) -> pd.DataFrame:
             "status":        status,
             "thumbnail":     thumbnail,
             "last_modified": last_mod,
-            "date_acquired": date_acq,
             "own":           own,
             "rank":          rank,
         })
@@ -327,7 +329,7 @@ def fetch_collection(username: str) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame(columns=[
             "objectid", "name", "year", "rating", "numplays",
-            "status", "thumbnail", "last_modified", "date_acquired", "own",
+            "status", "thumbnail", "last_modified", "own",
         ])
 
     df = pd.DataFrame(rows)
