@@ -1,0 +1,193 @@
+"""Plain calculation helpers for BGG Tools.
+
+Nothing in here imports Streamlit, so every function can be unit-tested with
+plain pandas DataFrames (see tests/test_bgg_logic.py).
+
+Data shapes used throughout:
+
+* ``plays`` – one row per individual play (``fetch_plays`` already expands
+  ``quantity``), with at least ``date`` (datetime64), ``objectid`` (int) and
+  optionally ``game_name`` and ``incomplete`` (bool).
+* ``coll``  – the collection DataFrame from ``fetch_collection``.
+"""
+from __future__ import annotations
+
+import pandas as pd
+
+
+# ── Dates ──────────────────────────────────────────────────────────────────────
+def _day(value) -> pd.Timestamp | None:
+    """Turn a date / datetime / string into a midnight Timestamp (None stays None)."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    ts = pd.Timestamp(value)
+    if pd.isna(ts):
+        return None
+    return ts.normalize()
+
+
+def _complete_only(plays: pd.DataFrame, include_incomplete: bool) -> pd.DataFrame:
+    if include_incomplete or "incomplete" not in plays.columns:
+        return plays
+    return plays[~plays["incomplete"].fillna(False).astype(bool)]
+
+
+# ── T06: period / point-in-time helpers ───────────────────────────────────────
+def plays_in_period(
+    plays: pd.DataFrame,
+    start=None,
+    end=None,
+    include_incomplete: bool = True,
+) -> pd.DataFrame:
+    """Return the plays dated between ``start`` and ``end``, both days included.
+
+    ``start=None`` means "from the first play", ``end=None`` means "up to the
+    last play". Plays logged as incomplete are dropped when
+    ``include_incomplete`` is False.
+    """
+    if plays is None or plays.empty:
+        return plays.copy() if plays is not None else pd.DataFrame(columns=["date", "objectid"])
+    out = _complete_only(plays, include_incomplete)
+    dates = pd.to_datetime(out["date"]).dt.normalize()
+    s, e = _day(start), _day(end)
+    mask = pd.Series(True, index=out.index)
+    if s is not None:
+        mask &= dates >= s
+    if e is not None:
+        mask &= dates <= e
+    return out[mask].copy()
+
+
+def counts_in_period(
+    plays: pd.DataFrame,
+    start=None,
+    end=None,
+    include_incomplete: bool = True,
+) -> pd.Series:
+    """Number of plays per ``objectid`` between ``start`` and ``end`` (inclusive)."""
+    sel = plays_in_period(plays, start, end, include_incomplete)
+    if sel is None or sel.empty:
+        return pd.Series(dtype="int64", name="plays")
+    return sel.groupby("objectid").size().astype("int64").rename("plays")
+
+
+def counts_at(
+    plays: pd.DataFrame,
+    as_of=None,
+    include_incomplete: bool = True,
+) -> pd.Series:
+    """Lifetime play count per ``objectid`` on ``as_of`` (plays on that day included).
+
+    ``as_of=None`` means "today / all plays". For "plays before the challenge
+    started" use ``counts_at(plays, start - 1 day)``.
+    Games with no plays are simply absent; use ``.reindex(ids, fill_value=0)``
+    to get zeros.
+    """
+    return counts_in_period(plays, None, as_of, include_incomplete)
+
+
+# ── T08: game scope ────────────────────────────────────────────────────────────
+SCOPE_OWNED = "Owned only"
+SCOPE_COLLECTION = "All in collection"
+SCOPE_PLAYED = "All played games"
+SCOPE_RATED = "All rated games"
+SCOPES = [SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_PLAYED, SCOPE_RATED]
+
+
+def games_in_scope(coll: pd.DataFrame, plays: pd.DataFrame | None, scope: str) -> pd.DataFrame:
+    """Return the games (``objectid``, ``name``) that a challenge should look at.
+
+    * Owned only        – collection rows with ``own`` True.
+    * All in collection – every collection row (owned, previously owned, rated,
+                          played, …; whatever ``fetch_collection`` kept).
+    * All played games  – every game with at least one logged play, *including*
+                          games that aren't in the collection (name from the play).
+    * All rated games   – collection rows with a user rating.
+
+    Extra collection columns (rank, year, …) are kept when the game is in the
+    collection, so callers can still use them.
+    """
+    if scope not in SCOPES:
+        raise ValueError(f"Unknown scope: {scope!r}")
+    coll = coll if coll is not None else pd.DataFrame(columns=["objectid", "name"])
+
+    if scope == SCOPE_OWNED:
+        out = coll[coll["own"].fillna(False).astype(bool)] if "own" in coll else coll.iloc[0:0]
+    elif scope == SCOPE_COLLECTION:
+        out = coll
+    elif scope == SCOPE_RATED:
+        out = coll[coll["rating"].notna()] if "rating" in coll else coll.iloc[0:0]
+    else:  # played
+        if plays is None or plays.empty:
+            return coll.iloc[0:0].copy()
+        played = (
+            plays.groupby("objectid", as_index=False)
+            .agg(game_name=("game_name", "first") if "game_name" in plays else ("objectid", "first"))
+        )
+        out = played.merge(coll, on="objectid", how="left")
+        if "name" not in out:
+            out["name"] = None
+        out["name"] = out["name"].where(out["name"].notna() & (out["name"] != ""), out["game_name"])
+        out = out.drop(columns=["game_name"])
+    return out.drop_duplicates("objectid").reset_index(drop=True).copy()
+
+
+def apply_exclusions(games: pd.DataFrame, excluded_ids) -> pd.DataFrame:
+    """Drop games whose ``objectid`` is in ``excluded_ids`` (DST, pardoned, …)."""
+    if not excluded_ids:
+        return games
+    return games[~games["objectid"].isin(set(excluded_ids))].copy()
+
+
+# ── T09: play-count filter ─────────────────────────────────────────────────────
+def filter_by_play_count(
+    games: pd.DataFrame,
+    lifetime_counts: pd.Series,
+    min_plays: int | None = 0,
+    max_plays: int | None = None,
+    include_unplayed: bool = True,
+) -> pd.DataFrame:
+    """Keep games whose lifetime play count is within ``[min_plays, max_plays]``.
+
+    * ``lifetime_counts`` maps ``objectid`` → plays (e.g. ``counts_at(plays)``);
+      games missing from it have 0 plays.
+    * ``max_plays=None`` means no upper limit.
+    * Unplayed games (0 plays) are kept only when ``include_unplayed`` is True,
+      whatever ``min_plays`` says; they're dropped when it's False even if
+      ``min_plays`` is 0.
+
+    Returns a copy of ``games`` with a ``lifetime_plays`` column added.
+    """
+    out = games.copy()
+    counts = lifetime_counts if lifetime_counts is not None else pd.Series(dtype="int64")
+    out["lifetime_plays"] = out["objectid"].map(counts).fillna(0).astype("int64")
+    lo = int(min_plays or 0)
+    played = out["lifetime_plays"] > 0
+    keep = played & (out["lifetime_plays"] >= lo)
+    if max_plays is not None:
+        keep &= out["lifetime_plays"] <= int(max_plays)
+    if include_unplayed:
+        keep |= ~played
+    return out[keep].copy()
+
+
+# ── Play-history guard ─────────────────────────────────────────────────────────
+NO_PLAYS_MESSAGE = "No plays logged on BGG for this user."
+NOT_LOADED_MESSAGE = "Click **🎲 Load everything** in the sidebar first."
+
+
+def plays_problem(all_plays: pd.DataFrame | None, error: str | None = None):
+    """Why a play-based tool can't run yet, as ``(level, message)``; None when it can.
+
+    * play history failed to load      → ("warning", "...try again")
+    * nothing loaded yet               → ("warning", NOT_LOADED_MESSAGE)
+    * loaded, but the user has 0 plays → ("info", NO_PLAYS_MESSAGE)
+    """
+    if error:
+        return ("warning", f"⚠️ Play history didn't load: {error} "
+                           "Click **🎲 Load everything** to try again.")
+    if all_plays is None:
+        return ("warning", NOT_LOADED_MESSAGE)
+    if all_plays.empty:
+        return ("info", NO_PLAYS_MESSAGE)
+    return None

@@ -1,0 +1,39 @@
+﻿ID,Task,Area,Phase,Priority,Status,Depends on,Requested by,Notes
+T01,Darker text in the BGG username field,Forum request,1,⭐⭐⭐,To do,,TA MN,Light grey on white is hard to read. Promised in the Oct 10 reply.
+T02,Add spec sections to CHALLENGES.md for the new work,Docs,1,⭐⭐⭐,To do,,You,"Checklist step 1: Expansions challenge, More/Most Plays, GHI Support, Five and Dime date filter, play-count and expansions filters. Update the overview table and README."
+T03,Reply on the forum thread,Community,1,⭐⭐,To do,,You,"Chuck: Five and Dime date filter is coming, past-years bonus won't be built, More/Most Plays + GHI under study. Filipa/David: Mechanics tab planned. Maria: ask for the rated-games test result."
+T04,Fix the date_acquired bug in fetch_collection,Bug,1,⭐⭐,To do,,Spec,"It fills from acquiredfrom (seller/source, private). Fix or remove the column before relying on it."
+T05,Global settings panel,Building block,1,⭐⭐⭐,To do,,Spec,"Start/end date, historical toggle, game scope, ranking snapshot, difficulty, exclusions. Each challenge shows only the settings it needs."
+T06,plays_in_period() and counts_at(date) helpers,Building block,1,⭐⭐⭐,To do,,Spec,"Shared by most challenges (Deep Dive, Five and Dime, H-Index at start, Magic Number at start)."
+T07,Store play@incomplete as a column,Building block,1,⭐⭐,To do,,Spec,Each challenge decides whether incomplete plays count.
+T08,Game scope filter,Building block,1,⭐⭐⭐,To do,T05,Spec,Owned only · All in collection · All played games · All rated games.
+T09,Play-count filter (min/max lifetime plays),Forum request,1,⭐⭐⭐,To do,T05,"Olaf Slomp, TA MN","Include/exclude unplayed games and thresholds like under 5 or under 10. Use in Play Purge, Five and Dime and H-Index. Promised Oct 10."
+T10,Expansions filter (include/exclude),Forum request,1,⭐⭐,To do,T05,TA MN,"Load expansions once with the collection (subtype=boardgameexpansion) and keep them in their own DataFrame. Add an Include expansions checkbox on the Collection tab only, as a display option (no reload). Challenges, Compatibility and other tabs stay base-games only."
+T11,Five and Dime: start/end date filter,Challenge change,2,⭐⭐⭐,To do,"T05, T06",Chuck Berry,"Show games that reached 5 or 10 lifetime plays within the range (count before start < target, count at end ≥ target), and games closest to 5 or 10."
+T12,Five and Dime: level presets,Challenge change,2,⭐⭐,To do,T11,Spec,"Easy / Normal / Hard / Extreme / Obsessed; count games that reached ≥5 and ≥10."
+T13,Create NxN (10x10) challenge,New challenge,2,⭐⭐⭐,To do,"T05, T06",Spec,"Auto or declared games; N×N grid and per-game progress bars."
+T14,Create Staircase challenge,New challenge,2,⭐⭐⭐,To do,"T05, T06",Spec,"Casual / Intermediate / Hardcore / Antithetical modes; triangle view; largest completed staircase."
+T15,Create H-Index challenge,New challenge,2,⭐⭐⭐,To do,"T05, T06",Spec,"h now vs at start; cheapest plays to reach h+1; plays-by-rank chart."
+T16,Create Diversity challenge,New challenge,2,⭐⭐⭐,To do,"T05, T06",Spec,"Distinct games in period; NTM / Dusty / Owned tags; cumulative chart."
+T17,Create Magic Number challenge,New challenge,2,⭐⭐⭐,To do,"T05, T06",Spec,"Owned games with 0 plays now vs at start; checkpoints; priority list."
+T18,Create Deep Dive challenge,New challenge,2,⭐⭐⭐,To do,"T05, T06",Spec,"Quarter / Century / Millennium / Zero to Hero milestones reached in the period; optional score."
+T19,Create Expansions challenge,New challenge,2,⭐⭐,To do,"T02, T10",You,"List base games played in the period that have at least one owned expansion. Owned expansions: /collection subtype=boardgameexpansion&own=1; base game from the expansion's /thing link type=boardgameexpansion inbound=""true""."
+T20,Include played games that aren't in the collection,Bug,3,⭐⭐⭐,To do,,Maria S,"Fetch /thing for objectids in all_plays. Fixes missing games (Starship Captains, Bad Company, Formaggio). Promised Oct 10."
+T21,"Fetch categories, families and designers",Building block,3,⭐⭐⭐,To do,,Spec,"In _fetch_game_details_uncached, the same /thing request that returns mechanics."
+T22,Create Families / Categories / Mechanics challenge,New challenge,3,⭐⭐⭐,To do,T21,"Filipa PT, David Lahner","One tool with a selector. Most-requested in the thread; promised Oct 10. Placement via capacity-k matching (fewest-options-first for v1)."
+T23,Create Favorite Designer challenge,New challenge,3,⭐⭐,To do,T21,Spec,Per-designer cards: games played vs target or vs all owned.
+T24,Create Through the Years challenge,New challenge,3,⭐⭐,To do,T20,Spec,"Grid of years covered; suggest owned games for missing years."
+T25,Create Old but Good challenge,New challenge,3,⭐⭐,To do,T20,Spec,"Distinct games published before the cutoff year; levels 9/18/27/54/81."
+T26,"Centuries: extend to rank 2000, Decades and Millennia",Challenge change,3,⭐⭐,To do,"T20, T27",Maria S,"All 20 bands shown even if empty; include unowned played games; use the ranking snapshot. Consider merging Archaeologist into Millennia. Promised Oct 10."
+T27,Ranking snapshot: Save / Load rankings CSV,Building block,4,⭐⭐,To do,T05,Spec,objectid → rank with date. Later: per-user storage (database or gist).
+T28,Manual / CSV entry of acquisition date and price,Building block,5,⭐,To do,,Spec,API token can't read private collection fields.
+T29,Create K-Index challenge,New challenge,5,⭐⭐,To do,"T17, T28",Spec,Acquisition date needed only for the grace period.
+T30,Create K-I Decathlon challenge,New challenge,5,⭐,To do,T28,Spec,Blocked by acquisition dates.
+T31,Create Cost Per Play challenge,New challenge,5,⭐,To do,T28,Spec,Blocked by price paid. Low priority.
+T32,Create Lifetime Staircase challenge,New challenge,6,⭐⭐,To do,"T05, T06",Spec,Open questions: is the top step always the most-played game? Do expansions count?
+T33,Create Play to Unlock challenge,New challenge,6,⭐,To do,,Spec,"User-defined unlock rules; manual check-off for campaign rules."
+T34,Register a BGG app token and check XML API terms for bulk use,Building block,7,⭐⭐,To do,,You,Needed before crawling every play of a game across all users.
+T35,"Scheduled play-tally job (all users' plays per game, cached)",Building block,7,⭐⭐,To do,T34,You,"plays?id=<game>&type=thing, 100 per page, ~5 s between calls. Skip games over a cap (e.g. 20k total plays). Incremental: newest first, stop at known plays. Start with ~15 participants."
+T36,Create More/Most Plays challenge,New challenge,7,⭐⭐,To do,T35,Chuck Berry,"User's rank by play count per game (top logger, top 10…). Brings back the Bootleby Report."
+T37,Create GHI Support challenge,New challenge,7,⭐⭐,To do,T35,Chuck Berry,"Game H-index = largest h with h users at ≥ h plays; count games where the user's plays ≥ h."
+T38,Games used in past years (bonus tracking),Forum request,,,Won't do,,Chuck Berry,Decided not to build.

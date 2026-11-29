@@ -14,6 +14,8 @@ A Streamlit web app for exploring your BoardGameGeek collection.
   - 🔥 **Play Purge** — find owned games not played since a cutoff date, candidates to revisit or sell
   - 🎯 **Five Dimes** — track which owned games have reached a target play count since a start date
   - 📊 **Played Each Year** — see a year-by-year breakdown of every game you've played
+  - Shared filters: **play-count filter** (min/max lifetime plays) in Play Purge and Five Dimes, and an **Include expansions** checkbox on the Collection tab (display only)
+  - Planned challenges and their rules are in [CHALLENGES.md](CHALLENGES.md); the task list is in [docs/TASKS.csv](docs/TASKS.csv)
 
 ## Setup
 
@@ -35,9 +37,15 @@ Then open http://localhost:8501 in your browser.
 
 ### 3. Enter your BGG API token
 
-Paste your BGG application token into the sidebar when the app loads. It's stored in your session only and never sent anywhere except directly to the BGG API.
+Put your BGG application token in `.streamlit/secrets.toml` (this file is git-ignored):
 
-You can also set it as an environment variable to avoid entering it every time:
+```toml
+BGG_TOKEN = "your_token_here"
+```
+
+It's only sent to the BGG API. If there's no token, or BGG rejects it, the sidebar shows an error when you click **Load everything**.
+
+You can also set it as an environment variable instead:
 
 ```bash
 export BGG_TOKEN="your_token_here"
