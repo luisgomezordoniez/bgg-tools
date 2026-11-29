@@ -451,18 +451,62 @@ def square_rows(rows: list, size: int = 18) -> None:
 
 
 # ── Game scope with played games outside the collection (T20) ──────────────────
-def scope_extra() -> pd.DataFrame:
+def details_with_progress(ids, what: str = "games") -> pd.DataFrame:
+    """``fetch_game_details(ids)`` with a "Game details i/n" progress bar
+    (nothing is shown when the answer is already cached)."""
+    ids = tuple(sorted({int(i) for i in ids}))
+    bar = st.empty()
+
+    def show(i, n):
+        bar.progress(i / n, text=f"Game details {i}/{n} ({what})…")
+    try:
+        return fetch_game_details(ids, _progress=show)
+    finally:
+        bar.empty()
+
+
+def ensure_played_extra() -> pd.DataFrame:
+    """Details (/thing: year, rank, categories, designers…) for played games that
+    aren't in the collection, fetched the first time a tab needs them (T20).
+
+    Load everything only stores their ids (``played_extra_ids``); this fetches
+    them with a progress bar and keeps the result in ``played_extra``."""
+    if "played_extra" in st.session_state:
+        return st.session_state["played_extra"]
+    ids = st.session_state.get("played_extra_ids", ())
+    plays = st.session_state.get("all_plays")
+    if not ids or plays is None:
+        return pd.DataFrame()
+    try:
+        details = details_with_progress(ids, "played games not in your collection")
+    except BGGError as e:
+        st.warning(f"⚠️ Details for played games outside your collection didn't load: {e}")
+        details = pd.DataFrame()
+    st.session_state["played_extra"] = played_extra_games(ids, details, plays)
+    return st.session_state["played_extra"]
+
+
+def scope_extra(need_details: bool = False) -> pd.DataFrame:
     """Rows for played games that aren't base games in the collection: owned
-    expansions and ``played_extra`` (fetched from /thing at load time)."""
+    expansions and ``played_extra``. ``need_details`` fetches ``played_extra``
+    if it isn't loaded yet; otherwise it's used only when already there."""
+    if need_details:
+        ensure_played_extra()
     parts = [st.session_state.get(k) for k in ("expansions", "played_extra")]
     parts = [p for p in parts if p is not None and not p.empty]
     return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
 
 
-def games_in_scope(coll, plays, scope, extra=None):
+def games_in_scope(coll, plays, scope, extra=None, need_details: bool = False):
     """``bgg_logic.games_in_scope`` with ``scope_extra()``, so *All played games*
-    knows the year and rank of games you played but don't have in the collection."""
-    return _games_in_scope(coll, plays, scope, extra=scope_extra() if extra is None else extra)
+    knows the year and rank of games you played but don't have in the collection.
+
+    Pass ``need_details=True`` from a tab that uses year, rank, categories… of
+    those games (only fetched for *All played games*); other tabs get them only if
+    they were already loaded."""
+    if extra is None:
+        extra = scope_extra(need_details and scope == SCOPE_PLAYED)
+    return _games_in_scope(coll, plays, scope, extra=extra)
 
 
 # ── BGG API helpers ─────────────────────────────────────────────────────────────
@@ -470,6 +514,13 @@ BGG_API = "https://boardgamegeek.com/xmlapi2"
 # BGG answers are cached for an hour, so loading the same user again is fast.
 # The sidebar's "Refresh from BGG" checkbox clears the caches first.
 BGG_CACHE_TTL = 3600
+# Game details (/thing) change rarely, so they're kept for a day.
+THING_CACHE_TTL = 24 * 3600
+
+
+def thing_batches(ids) -> int:
+    """Number of /thing requests for ``ids`` (THING_BATCH ids each)."""
+    return max(1, (len(ids) + THING_BATCH - 1) // THING_BATCH)
 
 def get_token() -> str:
     """BGG API token: session (if ever set), then .streamlit/secrets.toml, then the
@@ -609,13 +660,14 @@ def fetch_collection(username: str, expansions: bool = False) -> pd.DataFrame:
     return df.sort_values("name").reset_index(drop=True)
 
 
-def _fetch_game_details_uncached(game_ids: tuple) -> pd.DataFrame:
+def _fetch_game_details_uncached(game_ids: tuple, progress=None) -> pd.DataFrame:
     """Fetch /thing details for a list of game IDs (see ``details_frame``).
 
     One row per (game, mechanic), as the Mechanics and Compatibility tabs expect,
     plus per-game columns: type, year_int, rank, and categories / families /
     designers / mechanics as tuples (T21: all from the same /thing request).
-    BGG allows 20 ids per request (THING_BATCH). Raises if all chunks fail."""
+    BGG allows 20 ids per request (THING_BATCH). ``progress(done, total)`` is
+    called after each request. Raises if all chunks fail."""
     chunk_size = THING_BATCH
     things = []
     failed_chunks = 0
@@ -634,8 +686,12 @@ def _fetch_game_details_uncached(game_ids: tuple) -> pd.DataFrame:
             root = None
         if root is None:
             failed_chunks += 1
+            if progress:
+                progress(i // chunk_size + 1, total_chunks)
             continue
         things += parse_thing_details(root)
+        if progress:
+            progress(i // chunk_size + 1, total_chunks)
 
     if ids_list and failed_chunks == total_chunks:
         st.warning(
@@ -646,9 +702,10 @@ def _fetch_game_details_uncached(game_ids: tuple) -> pd.DataFrame:
     return details_frame(things)
 
 
-@st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
-def fetch_game_details(game_ids: tuple) -> pd.DataFrame:
-    return _fetch_game_details_uncached(game_ids)
+@st.cache_data(ttl=THING_CACHE_TTL, show_spinner=False)
+def fetch_game_details(game_ids: tuple, _progress=None) -> pd.DataFrame:
+    """Cached for 24 h. ``_progress`` (not part of the cache key) reports batches."""
+    return _fetch_game_details_uncached(game_ids, _progress)
 
 
 @st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
@@ -680,7 +737,7 @@ def fetch_expansion_bases(expansion_ids: tuple) -> pd.DataFrame:
 
 
 @st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
-def fetch_plays(username: str, start_date: str = "", end_date: str = "") -> pd.DataFrame:
+def fetch_plays(username: str, start_date: str = "", end_date: str = "", _progress=None) -> pd.DataFrame:
     """Fetch all logged plays for a user between start_date and end_date (YYYY-MM-DD).
     Returns one row per play (quantity is expanded) with columns:
     date, objectid, game_name, incomplete (True when BGG's play@incomplete is set),
@@ -725,6 +782,8 @@ def fetch_plays(username: str, start_date: str = "", end_date: str = "") -> pd.D
                 })
         # BGG paginates at 100 plays/page
         total = int(root.attrib.get("total", 0))
+        if _progress:
+            _progress(page, max(1, (total + 99) // 100))
         if page * 100 >= total:
             break
         page += 1
@@ -746,7 +805,7 @@ with st.sidebar:
     load_btn = st.button("🎲 Load everything", width="stretch")
     refresh_bgg = st.checkbox(
         "Refresh from BGG", value=False, key="sb_refresh",
-        help="BGG data is kept for an hour. Tick this to fetch everything again "
+        help="BGG data is kept for an hour (game details for a day). Tick this to fetch everything again "
              "(e.g. right after logging new plays).",
     )
     if load_btn and not get_token():
@@ -759,7 +818,7 @@ with st.sidebar:
         username = username.strip()
         _load_t0 = time.monotonic()
         for key in ["collection", "expansions", "all_plays", "plays_error", "game_details",
-                    "played_extra", "load_seconds"]:
+                    "played_extra", "played_extra_ids", "load_seconds"]:
             st.session_state.pop(key, None)
 
         progress = st.sidebar.progress(0, text="Fetching collection…")
@@ -787,31 +846,24 @@ with st.sidebar:
             except BGGError as e:
                 st.warning(f"⚠️ Expansions didn't load: {e}")
         st.session_state["expansions"] = df_exp
-        progress.progress(20, text="Fetching game details…")
+        progress.progress(20, text="Fetching play history…")
 
         if not df_raw.empty:
-            # Step 2 — play history only (game details fetched on demand in Mechanics tab)
-            progress.progress(30, text="Fetching play history…")
+            # Step 2 — play history (game details are fetched on demand, see below)
+            def _plays_progress(page, pages):
+                progress.progress(20 + int(75 * page / pages), text=f"Plays page {page}/{pages}…")
             try:
-                st.session_state["all_plays"] = fetch_plays(username)
+                st.session_state["all_plays"] = fetch_plays(username, _progress=_plays_progress)
             except Exception as e:
                 # Leave all_plays unset so the Challenges tab says it failed, not "no plays"
                 st.warning(f"⚠️ Play history failed: {e} Challenges won't work until it loads.")
                 st.session_state["plays_error"] = str(e)
 
-            # Step 3 — /thing for played games that aren't in the collection (T20):
-            # their year, rank, categories, families and designers (cached like the rest)
-            _extra_ids = unowned_played_ids(st.session_state.get("all_plays"), df_raw, df_exp)
-            if _extra_ids:
-                progress.progress(80, text=f"Fetching {len(_extra_ids)} played games not in your collection…")
-                try:
-                    _extra_details = fetch_game_details(_extra_ids)
-                except BGGError as e:
-                    st.warning(f"⚠️ Details for played games outside your collection didn't load: {e}")
-                    _extra_details = pd.DataFrame()
-                st.session_state["played_extra"] = played_extra_games(
-                    _extra_ids, _extra_details, st.session_state["all_plays"]
-                )
+            # Step 3 — only the ids of played games that aren't in the collection (T20).
+            # Their /thing details are fetched by ensure_played_extra() when a tab needs them.
+            st.session_state["played_extra_ids"] = unowned_played_ids(
+                st.session_state.get("all_plays"), df_raw, df_exp
+            )
 
         st.session_state["collection"] = df_raw
         st.session_state["username"]   = username
@@ -832,9 +884,11 @@ with st.sidebar:
             st.success(f"🎮 {np_:,} plays")
         else:
             st.info("🎮 No plays logged on BGG for this user.")
-    _n_extra = len(st.session_state.get("played_extra", pd.DataFrame()))
+    _n_extra = len(st.session_state.get("played_extra_ids", ()))
     if _n_extra:
-        st.caption(f"+ {_n_extra} played games not in your collection (used by \"All played games\")")
+        _state = ("details loaded" if "played_extra" in st.session_state
+                  else "details load when needed")
+        st.caption(f"+ {_n_extra} played games not in your collection — {_state}")
     if "load_seconds" in st.session_state:
         st.caption(f"Loaded in {st.session_state['load_seconds']:.1f} s")
 
@@ -1406,7 +1460,7 @@ with tab_mechanics:
                 n_chunks = max(1, (len(owned_ids) + THING_BATCH - 1) // THING_BATCH)
                 with st.spinner(f"Fetching mechanics for {len(owned_ids)} games ({n_chunks} requests, ~{n_chunks*2}s)…"):
                     try:
-                        details = fetch_game_details(owned_ids)
+                        details = details_with_progress(owned_ids, "your owned games")
                         if not details.empty:
                             st.session_state["game_details"] = details
                         else:
