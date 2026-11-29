@@ -102,3 +102,53 @@ def test_milestone_reached_in_period(plays):
     e = counts_at(plays, end).reindex(ids, fill_value=0)
     reached = [i for i in ids if b[i] < t <= e[i]]
     assert reached == [1, 2]
+
+
+# ── games_in_scope ────────────────────────────────────────────────────────────
+from bgg_logic import SCOPES, apply_exclusions, games_in_scope  # noqa: E402
+
+
+@pytest.fixture
+def coll():
+    return pd.DataFrame({
+        "objectid": [1, 2, 4, 5],
+        "name": ["Azul", "Brass", "Dixit", "Everdell"],
+        "own": [True, True, False, False],
+        "rating": [8.0, None, 7.0, None],
+        "rank": [50, 10, 200, None],
+    })
+
+
+def test_scope_owned(coll, plays):
+    assert games_in_scope(coll, plays, "Owned only")["objectid"].tolist() == [1, 2]
+
+
+def test_scope_collection(coll, plays):
+    assert games_in_scope(coll, plays, "All in collection")["objectid"].tolist() == [1, 2, 4, 5]
+
+
+def test_scope_rated(coll, plays):
+    assert games_in_scope(coll, plays, "All rated games")["objectid"].tolist() == [1, 4]
+
+
+def test_scope_played_includes_games_outside_collection(coll, plays):
+    out = games_in_scope(coll, plays, "All played games").set_index("objectid")
+    assert sorted(out.index) == [1, 2, 3]
+    assert out.loc[3, "name"] == "Cascadia"      # not in the collection
+    assert out.loc[1, "name"] == "Azul"
+    assert out.loc[2, "rank"] == 10              # collection columns kept
+
+
+def test_scope_played_without_plays(coll):
+    assert games_in_scope(coll, None, "All played games").empty
+
+
+def test_scope_unknown(coll, plays):
+    with pytest.raises(ValueError):
+        games_in_scope(coll, plays, "Everything")
+    assert len(SCOPES) == 4
+
+
+def test_exclusions(coll):
+    assert apply_exclusions(coll, [2, 5])["objectid"].tolist() == [1, 4]
+    assert len(apply_exclusions(coll, [])) == 4
