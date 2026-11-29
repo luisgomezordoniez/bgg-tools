@@ -221,6 +221,8 @@ def _chart_axes(fig, xgrid=True, ygrid=True):
 
 # ── Shared challenge settings panel (T05, CHALLENGES.md §1) ─────────────────────
 RANKING_LIVE = "Live ranks"
+# Earliest date the challenge date pickers allow (BGG play logging goes back to ~2000)
+CHALLENGE_MIN_DATE = dt.date(2000, 1, 1)
 
 
 def challenge_settings(
@@ -286,7 +288,11 @@ def challenge_settings(
             cols = st.columns(len(date_names))
             for col, name in zip(cols, date_names):
                 with col:
-                    out[name] = st.date_input(lab[name], value=d[name], key=k(name))
+                    # Streamlit's default range is only ±10 years around the value
+                    out[name] = st.date_input(
+                        lab[name], value=d[name], key=k(name),
+                        min_value=CHALLENGE_MIN_DATE, max_value=dt.date(today.year + 5, 12, 31),
+                    )
 
         if "historical" in show:
             out["historical"] = st.toggle(
