@@ -1,0 +1,127 @@
+import os
+import sys
+
+import pandas as pd
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from bgg_logic import (  # noqa: E402
+    badge_strip, build_five_and_dime_post, milestones_in_period, microbadge,
+)
+
+B, I, N, S = 54120, 54118, 54126, 54116  # before, in period, new game, slot
+
+
+def make(rows):
+    out = []
+    for date, gid, n in rows:
+        out += [(date, gid, f"G{gid}", False)] * n
+    df = pd.DataFrame(out, columns=["date", "objectid", "game_name", "incomplete"])
+    df["date"] = pd.to_datetime(df["date"])
+    return df
+
+
+NAMES = {1: "Azul", 2: "Brass", 3: "Cascadia", 4: "Dune", 5: "Everdell", 6: "Flip 7", 7: "Gizmos"}
+
+
+def post(plays, ids, level="Normal", targets=(5, 10), **kw):
+    m = milestones_in_period(plays, ids, "2025-01-01", "2025-12-31", (5, 10))
+    m["name"] = m["objectid"].map(NAMES)
+    return build_five_and_dime_post(m, level, targets, **kw)
+
+
+def strip(*parts):
+    return " ".join(microbadge(b) for b, n in parts for _ in range(n))
+
+
+# ── badge_strip ───────────────────────────────────────────────────────────────
+def test_badge_strip_pads_and_never_exceeds_length():
+    assert badge_strip([(B, 2), (I, 1)], length=5, fill=S) == strip((B, 2), (I, 1), (S, 2))
+    assert badge_strip([(B, 4), (I, 4)], length=5, fill=S) == strip((B, 4), (I, 1))
+    assert badge_strip([(B, -1), (I, 2)]) == strip((I, 2))
+    assert badge_strip([], length=0, fill=S) == ""
+
+
+# ── full post ─────────────────────────────────────────────────────────────────
+PLAYS = make([
+    ("2024-05-01", 1, 3), ("2025-03-01", 1, 2),   # Azul 3 → 5: completes Fives on Mar 1
+    ("2025-02-01", 2, 5),                         # Brass new → 5: completes Fives on Feb 1
+    ("2024-01-01", 3, 2), ("2025-06-01", 3, 1),   # Cascadia 2 → 3: Fives candidate
+    ("2024-01-01", 4, 6), ("2025-07-01", 4, 4),   # Dune 6 → 10: completes Dimes
+    ("2024-01-01", 5, 7),                         # Everdell 7, nothing this year: Dimes candidate
+    ("2024-01-01", 6, 12),                        # Flip 7 already at 12: in neither list
+    ("2024-01-01", 7, 2),                         # Gizmos 2: Fives candidate, ties broken by name? no, by plays
+])
+
+
+def test_post_structure_and_ordering():
+    text = post(PLAYS, [1, 2, 3, 4, 5, 6, 7])
+    lines = text.split("\n")
+    assert lines[0] == "[b]Normal level in progress[/b]"
+    assert lines[1] == "I will aim for the Normal level."
+    assert lines[2:6] == [
+        f"{microbadge(B)} Play before the period",
+        f"{microbadge(I)} Play in the period",
+        f"{microbadge(N)} New game in the period",
+        f"{microbadge(S)} Slot to play",
+    ]
+    fives = lines.index("[b]Fives[/b]")
+    dimes = lines.index("[b]Dimes[/b]")
+    assert lines[fives - 1] == "" and lines[fives + 1] == "[b]Progress: 2/5[/b]"
+    # completed in the order they reached 5: Brass (Feb) then Azul (Mar)
+    assert lines[fives + 2] == f"{strip((I, 5))}\tBrass\t{microbadge(N)}"
+    assert lines[fives + 3] == f"{strip((B, 3), (I, 2))}\tAzul\t3"
+    assert lines[fives + 4] == ""
+    # candidates: start ascending, then name (Cascadia 2, Gizmos 2)
+    assert lines[fives + 5] == f"{strip((B, 2), (I, 1), (S, 2))}\tCascadia\t2"
+    assert lines[fives + 6] == f"{strip((B, 2), (S, 3))}\tGizmos\t2"
+    assert lines[dimes + 1] == "[b]Progress: 1/5[/b]"
+    assert lines[dimes + 2] == f"{strip((B, 6), (I, 4))}\tDune\t6"
+    assert lines[dimes + 3] == ""
+    assert lines[dimes + 4] == f"{strip((B, 7), (S, 3))}\tEverdell\t7"
+    assert "Flip 7" not in text
+    assert text.endswith("\n")
+
+
+def test_every_row_has_target_badges_and_two_tabs():
+    text = post(PLAYS, [1, 2, 3, 4, 5, 6, 7])
+    for line in text.split("\n"):
+        if "\t" in line:
+            badges, name, start = line.split("\t")
+            n = badges.count("[microbadge=")
+            assert n in (5, 10)
+
+
+def test_new_unplayed_games_come_first_among_candidates():
+    plays = make([("2024-01-01", 3, 1)])
+    text = post(plays, [3, 7])  # Gizmos never played → new game, listed first
+    lines = text.split("\n")
+    i = lines.index("[b]Fives[/b]")
+    assert lines[i + 2] == ""  # nothing completed
+    assert lines[i + 3] == f"{strip((S, 5))}\tGizmos\t{microbadge(N)}"
+    assert lines[i + 4].endswith("\tCascadia\t1")
+
+
+def test_only_selected_targets_and_completed_header():
+    plays = make([("2025-01-01", g, 5) for g in range(1, 6)])
+    text = post(plays, [1, 2, 3, 4, 5], level="Easy", targets=(5,))
+    assert text.startswith("[b]Easy level completed[/b]\n")
+    assert "[b]Dimes[/b]" not in text and "[b]Progress: 5/5[/b]" in text
+
+
+def test_plays_on_start_and_end_dates_count_in_period():
+    plays = make([("2024-12-31", 1, 4), ("2025-01-01", 1, 1), ("2025-12-31", 2, 5), ("2026-01-01", 3, 5)])
+    text = post(plays, [1, 2, 3], targets=(5,))
+    assert f"{strip((B, 4), (I, 1))}\tAzul\t4" in text
+    assert f"{strip((I, 5))}\tBrass\t{microbadge(N)}" in text
+    assert f"{strip((S, 5))}\tCascadia\t{microbadge(N)}" in text  # 2026 plays are after the end
+
+
+def test_custom_badges():
+    text = post(make([]), [1], targets=(5,), badges={"slot": 1, "new_game": 2})
+    assert f"{strip((1, 5))}\tAzul\t{microbadge(2)}" in text
+
+
+def test_zero_games():
+    text = post(make([]), [], targets=(5, 10))
+    assert "[b]Progress: 0/5[/b]" in text

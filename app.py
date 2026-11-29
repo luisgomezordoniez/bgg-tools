@@ -16,6 +16,7 @@ from bgg_logic import (
     filter_by_play_count, plays_problem,
     milestones_in_period, closest_to_targets,
     FIVE_AND_DIME_LEVELS, FD_OBSESSED, FD_CUSTOM, five_and_dime_goal,
+    FD_BADGES, FD_BADGE_LEGEND, build_five_and_dime_post,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -1897,6 +1898,16 @@ with tab_challenges:
                         "Need", ["5 plays or 10 plays", "5 plays and 10 plays"], key="fd_custom_mode",
                     ).endswith("and 10 plays") else "or"
 
+            with st.expander("🏷️ BGG post badges"):
+                st.caption("Microbadge IDs used in the 📋 BGG post.")
+                _bc = st.columns(4)
+                fd_badges = {}
+                for _col, (_bk, _bl) in zip(_bc, FD_BADGE_LEGEND.items()):
+                    with _col:
+                        fd_badges[_bk] = int(st.number_input(
+                            _bl, min_value=1, step=1, value=FD_BADGES[_bk], key=f"fd_badge_{_bk}"
+                        ))
+
             if st.button("Load Five and Dime", key="btn_fd"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2022,6 +2033,28 @@ with tab_challenges:
                                     "Progress", format="%.0f%%", min_value=0, max_value=100
                                 ),
                             },
+                        )
+
+                    # BGG post export: same scope / exclusions / play-count filter as above
+                    ms_post = milestones_in_period(
+                        _ap, owned_fd["objectid"], fd_set["start"], fd_set["end"], [5, 10]
+                    )
+                    ms_post["name"] = ms_post["objectid"].map(names_fd)
+                    fd_post = build_five_and_dime_post(
+                        ms_post, fd_level, fd_targets or [5, 10], badges=fd_badges,
+                        custom_count=fd_custom_count, custom_mode=fd_custom_mode,
+                        obsessed_all=fd_obsessed_all,
+                    )
+                    with st.expander("📋 BGG post"):
+                        st.caption(
+                            "Geeklist / forum text (BBCode). Copy it with the button in the box's "
+                            "corner, paste it on BGG, then keep it up to date by hand."
+                        )
+                        st.code(fd_post, language=None)
+                        st.download_button(
+                            "⬇️ Download .txt", fd_post,
+                            file_name=f"five_and_dime_{fd_set['start'].year}.txt",
+                            mime="text/plain", key="fd_post_download", on_click="ignore",
                         )
 
         # ── PLAYED EACH YEAR ─────────────────────────────────────────────────

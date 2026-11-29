@@ -245,6 +245,21 @@ question becomes "which games *reached* 5 or 10 lifetime plays during the period
 - *Code:* `milestones_in_period()` and `closest_to_targets()` in `bgg_logic.py` (Deep Dive reuses them).
 - The past-years bonus (games used in earlier years' challenges) **won't be built** (T38).
 
+**BGG post export** (request: Luis). A **📋 BGG post** expander under the results gives
+geeklist / forum BBCode to paste on BGG and then keep updating by hand (copy button + .txt download).
+- *Header:* `[b]<Level> level completed[/b]` (or `in progress`), `I will aim for the <Level> level.`,
+  then one legend line per badge.
+- *Badges* (editable in **🏷️ BGG post badges**): before the period 54120, in the period 54118,
+  new game 54126, slot to play 54116, written as `[microbadge=ID]` separated by spaces.
+- *Sections:* `[b]Fives[/b]` / `[b]Dimes[/b]` (selected targets only), each with `[b]Progress: x/y[/b]`
+  (y = the level's game count). Row = strip of t badges (min(S, t) before, then min(P, t − that) in period,
+  the rest slots) + TAB + name + TAB + S, or the new-game badge when S = 0 (S = plays before the start,
+  P = plays in the period).
+- *Order:* completed games in the order they reached t, a blank line, then candidates (Fives S < 5,
+  Dimes 5 ≤ S < 10): new games first, then S ascending, then name. Uses the tab's scope, exclusions
+  and play-count filter.
+- *Code:* `build_five_and_dime_post()` and the reusable `badge_strip()` in `bgg_logic.py`.
+
 #### Deep Dive
 **Rules.** Get chosen games to high **lifetime** play counts. A milestone counts in
 the year it's **first** reached, even if most of the plays came earlier.

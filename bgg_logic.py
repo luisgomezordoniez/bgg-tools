@@ -323,3 +323,120 @@ def five_and_dime_goal(
     else:
         raise ValueError(f"Unknown mode: {mode!r}")
     return {"goal": goal, "done": done, "need_5": need5, "need_10": need10}
+
+
+# ── BGG post export (BBCode microbadges) ──────────────────────────────────────
+def microbadge(badge_id) -> str:
+    """One BGG microbadge tag: ``[microbadge=ID]``."""
+    return f"[microbadge={int(badge_id)}]"
+
+
+def badge_strip(parts, length: int | None = None, fill=None) -> str:
+    """A row of microbadges separated by spaces.
+
+    ``parts`` is ``[(badge_id, count), ...]`` in order. Negative counts count as 0.
+    With ``length``, the strip is cut to at most ``length`` badges and, when
+    ``fill`` is given, padded with ``fill`` badges up to ``length``.
+    Reusable for any slot-style challenge post (Five and Dime, NxN, Staircase).
+    """
+    ids = []
+    for badge_id, count in parts:
+        ids += [badge_id] * max(0, int(count))
+    if length is not None:
+        ids = ids[: max(0, int(length))]
+        if fill is not None:
+            ids += [fill] * (int(length) - len(ids))
+    return " ".join(microbadge(i) for i in ids)
+
+
+FD_BADGES = {"before_period": 54120, "in_period": 54118, "new_game": 54126, "slot": 54116}
+FD_BADGE_LEGEND = {
+    "before_period": "Play before the period",
+    "in_period": "Play in the period",
+    "new_game": "New game in the period",
+    "slot": "Slot to play",
+}
+FD_SECTION_NAMES = {5: "Fives", 10: "Dimes"}
+
+
+def five_and_dime_level_count(level: str, custom_count: int | None = None,
+                              played_total: int | None = None) -> int:
+    """How many games a level asks for per target (the y in "Progress: x/y")."""
+    if level in FIVE_AND_DIME_LEVELS:
+        return FIVE_AND_DIME_LEVELS[level][0]
+    if level == FD_OBSESSED and played_total is not None:
+        return int(played_total)
+    return int(custom_count or 0)
+
+
+def build_five_and_dime_post(
+    milestones: pd.DataFrame,
+    level: str,
+    targets=(5, 10),
+    badges: dict | None = None,
+    custom_count: int | None = None,
+    custom_mode: str = "or",
+    obsessed_all: bool = False,
+) -> str:
+    """BGG geeklist / forum text (BBCode) for a Five and Dime entry.
+
+    ``milestones`` is ``milestones_in_period(...)`` for targets 5 and 10, with a
+    ``name`` column added. For each game: S = plays before the period
+    (``plays_before``) and P = plays in the period (``plays_at_end - plays_before``).
+
+    * A game is **completed** for target t when S < t <= S + P; completed rows come
+      first, in the order they reached t (``date_<t>``), then a blank line, then
+      the candidates: Fives S < 5, Dimes 5 <= S < 10 (new games, S = 0, first,
+      then S ascending, then name).
+    * Row = badge strip of t badges (min(S, t) before-period, then
+      min(P, t − that) in-period, the rest slots) + TAB + name + TAB + S, or the
+      new-game badge when S = 0.
+    * Header says whether the level is met (``five_and_dime_goal``) and the
+      legend lists the four badges.
+    """
+    b = dict(FD_BADGES)
+    b.update(badges or {})
+    m = milestones.copy()
+    S = m["plays_before"].astype(int)
+    P = (m["plays_at_end"] - m["plays_before"]).astype(int)
+    E = m["plays_at_end"].astype(int)
+    targets = [t for t in (5, 10) if t in set(int(x) for x in targets)]
+
+    done = {t: (S < t) & (E >= t) for t in (5, 10)}
+    played_total = int((E > 0).sum())
+    at5 = int((E >= 5).sum())
+    goal = five_and_dime_goal(
+        level, int(done[5].sum()), int(done[10].sum()), custom_count, custom_mode,
+        (at5, played_total) if obsessed_all else None,
+    )
+    y = five_and_dime_level_count(level, custom_count, played_total if obsessed_all else None)
+
+    lines = [
+        f"[b]{level} level {'completed' if goal['done'] else 'in progress'}[/b]",
+        f"I will aim for the {level} level.",
+    ]
+    for key in ("before_period", "in_period", "new_game", "slot"):
+        lines.append(f"{microbadge(b[key])} {FD_BADGE_LEGEND[key]}")
+
+    def row(i, t):
+        s, p = int(S[i]), int(P[i])
+        before = min(s, t)
+        strip = badge_strip([(b["before_period"], before), (b["in_period"], min(p, t - before))],
+                            length=t, fill=b["slot"])
+        start = microbadge(b["new_game"]) if s == 0 else str(s)
+        return f"{strip}\t{m.at[i, 'name']}\t{start}"
+
+    for t in targets:
+        lo = 0 if t == 5 else 5
+        # (assign with a lambda: a Series would add rows back to an empty frame)
+        completed = m[done[t]].assign(_d=lambda d: d[f"date_{t}"])
+        completed = completed.sort_values(["_d", "name"], kind="stable")
+        cand = m[~done[t] & (S >= lo) & (S < t)].assign(
+            _s=lambda d: d["plays_before"], _new=lambda d: d["plays_before"] != 0
+        )
+        cand = cand.sort_values(["_new", "_s", "name"], kind="stable")
+        lines += ["", f"[b]{FD_SECTION_NAMES[t]}[/b]", f"[b]Progress: {len(completed)}/{y}[/b]"]
+        lines += [row(i, t) for i in completed.index]
+        lines.append("")
+        lines += [row(i, t) for i in cand.index]
+    return "\n".join(lines) + "\n"
