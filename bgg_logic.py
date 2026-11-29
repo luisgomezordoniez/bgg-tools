@@ -119,7 +119,8 @@ SCOPE_RATED = "All rated games"
 SCOPES = [SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_PLAYED, SCOPE_RATED]
 
 
-def games_in_scope(coll: pd.DataFrame, plays: pd.DataFrame | None, scope: str) -> pd.DataFrame:
+def games_in_scope(coll: pd.DataFrame, plays: pd.DataFrame | None, scope: str,
+                   extra: pd.DataFrame | None = None) -> pd.DataFrame:
     """Return the games (``objectid``, ``name``) that a challenge should look at.
 
     * Owned only        – collection rows with ``own`` True.
@@ -131,6 +132,11 @@ def games_in_scope(coll: pd.DataFrame, plays: pd.DataFrame | None, scope: str) -
 
     Extra collection columns (rank, year, …) are kept when the game is in the
     collection, so callers can still use them.
+
+    ``extra`` (T20) holds rows for played games that aren't in the collection
+    (``played_extra_games``, owned expansions…) with the same columns. With
+    *All played games* it fills their rank, year, etc.; collection rows win
+    when an id is in both. The other scopes ignore it.
     """
     if scope not in SCOPES:
         raise ValueError(f"Unknown scope: {scope!r}")
@@ -149,7 +155,10 @@ def games_in_scope(coll: pd.DataFrame, plays: pd.DataFrame | None, scope: str) -
             plays.groupby("objectid", as_index=False)
             .agg(game_name=("game_name", "first") if "game_name" in plays else ("objectid", "first"))
         )
-        out = played.merge(coll, on="objectid", how="left")
+        known = coll
+        if extra is not None and not extra.empty:
+            known = pd.concat([coll, extra], ignore_index=True).drop_duplicates("objectid")
+        out = played.merge(known, on="objectid", how="left")
         if "name" not in out:
             out["name"] = None
         out["name"] = out["name"].where(out["name"].notna() & (out["name"] != ""), out["game_name"])
@@ -1059,12 +1068,13 @@ def expansions_challenge(
     return out[cols].sort_values(["covered", "base_name"], ascending=[False, True]).reset_index(drop=True)
 
 
-# ── T21: /thing details (mechanics, categories, families, designers) ─────────
+# ── T20 / T21: /thing details and played games outside the collection ─────────
 DETAIL_LIST_COLS = ["mechanics", "categories", "families", "designers"]
 DETAIL_COLUMNS = [
     "objectid", "name", "year", "year_int", "type", "rank", "thumbnail",
     "avgweight", "baverage", "playingtime", "mechanic", *DETAIL_LIST_COLS,
 ]
+STATUS_NOT_IN_COLLECTION = "Not in collection"
 
 
 def details_frame(things: list[dict]) -> pd.DataFrame:
@@ -1090,3 +1100,54 @@ def details_frame(things: list[dict]) -> pd.DataFrame:
     df["rank"] = pd.to_numeric(df["rank"], errors="coerce").astype("Int64")
     return df
 
+
+def unowned_played_ids(plays: pd.DataFrame | None, *known: pd.DataFrame | None) -> tuple:
+    """Sorted ids of played games that aren't in any of the ``known`` frames
+    (the collection, the expansions list…). A tuple, so it can be a cache key."""
+    if plays is None or plays.empty:
+        return ()
+    seen = set()
+    for df in known:
+        if df is not None and not df.empty and "objectid" in df:
+            seen |= set(df["objectid"].astype(int))
+    return tuple(sorted(int(i) for i in set(plays["objectid"].astype(int)) - seen if i > 0))
+
+
+def played_extra_games(ids, details: pd.DataFrame | None, plays: pd.DataFrame) -> pd.DataFrame:
+    """Collection-shaped rows for played games outside the collection (T20).
+
+    ``objectid``, ``name``, ``year``, ``year_int``, ``rank``, ``rating`` (None),
+    ``numplays`` (lifetime logged plays), ``status`` = "Not in collection",
+    ``own`` = False, ``is_expansion`` and the T21 link lists. Name, year and rank
+    come from ``/thing``; a game BGG didn't return keeps the name from the play.
+    """
+    cols = ["objectid", "name", "year", "year_int", "rank", "rating", "numplays",
+            "status", "own", "is_expansion", *DETAIL_LIST_COLS]
+    ids = [int(i) for i in ids]
+    if not ids:
+        return pd.DataFrame(columns=cols)
+    out = pd.DataFrame({"objectid": ids})
+    per_game = (details.drop_duplicates("objectid").set_index("objectid")
+                if details is not None and not details.empty else pd.DataFrame())
+    play_names = (plays.groupby("objectid")["game_name"].first()
+                  if "game_name" in plays and not plays.empty else pd.Series(dtype=object))
+
+    def col(name, default=None):
+        if name in per_game:
+            return map_ids(out["objectid"], per_game[name], default)
+        return pd.Series([default] * len(out), index=out.index, dtype=object)
+
+    name = col("name", "")
+    fallback = map_ids(out["objectid"], play_names, "")
+    out["name"] = name.where(name.astype(bool), fallback)
+    out["year"] = col("year", "").fillna("")
+    out["year_int"] = pd.to_numeric(col("year_int"), errors="coerce")
+    out["rank"] = pd.to_numeric(col("rank"), errors="coerce").astype("Int64")
+    out["rating"] = None
+    out["numplays"] = map_counts(out["objectid"], plays["objectid"].value_counts())
+    out["status"] = STATUS_NOT_IN_COLLECTION
+    out["own"] = False
+    out["is_expansion"] = col("type", "").eq("boardgameexpansion")
+    for k in DETAIL_LIST_COLS:
+        out[k] = col(k, ())
+    return out[cols].sort_values("name").reset_index(drop=True)

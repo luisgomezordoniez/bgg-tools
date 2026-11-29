@@ -15,7 +15,8 @@ from bgg_api import (
 )
 from bgg_logic import (
     SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_PLAYED, SCOPE_RATED,
-    plays_in_period, counts_in_period, counts_at, games_in_scope, apply_exclusions,
+    plays_in_period, counts_in_period, counts_at, apply_exclusions,
+    games_in_scope as _games_in_scope,
     filter_by_play_count, plays_problem, map_counts,
     milestones_in_period, closest_to_targets,
     FIVE_AND_DIME_LEVELS, FD_OBSESSED, FD_CUSTOM, five_and_dime_goal,
@@ -28,7 +29,7 @@ from bgg_logic import (
     MN_ZERO, MN_FIXED, MN_CHECKPOINTS, magic_number, magic_checkpoint,
     DEEP_DIVE_LEVELS, DD_CUSTOM, deep_dive, deep_dive_totals, deep_dive_goal,
     expansion_base_links, expansions_challenge,
-    details_frame,
+    details_frame, unowned_played_ids, played_extra_games,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -449,6 +450,21 @@ def square_rows(rows: list, size: int = 18) -> None:
     st.markdown("".join(html), unsafe_allow_html=True)
 
 
+# ── Game scope with played games outside the collection (T20) ──────────────────
+def scope_extra() -> pd.DataFrame:
+    """Rows for played games that aren't base games in the collection: owned
+    expansions and ``played_extra`` (fetched from /thing at load time)."""
+    parts = [st.session_state.get(k) for k in ("expansions", "played_extra")]
+    parts = [p for p in parts if p is not None and not p.empty]
+    return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+
+
+def games_in_scope(coll, plays, scope, extra=None):
+    """``bgg_logic.games_in_scope`` with ``scope_extra()``, so *All played games*
+    knows the year and rank of games you played but don't have in the collection."""
+    return _games_in_scope(coll, plays, scope, extra=scope_extra() if extra is None else extra)
+
+
 # ── BGG API helpers ─────────────────────────────────────────────────────────────
 BGG_API = "https://boardgamegeek.com/xmlapi2"
 # BGG answers are cached for an hour, so loading the same user again is fast.
@@ -741,7 +757,9 @@ with st.sidebar:
         )
     elif load_btn and username:
         username = username.strip()
-        for key in ["collection", "expansions", "all_plays", "plays_error", "game_details"]:
+        _load_t0 = time.monotonic()
+        for key in ["collection", "expansions", "all_plays", "plays_error", "game_details",
+                    "played_extra", "load_seconds"]:
             st.session_state.pop(key, None)
 
         progress = st.sidebar.progress(0, text="Fetching collection…")
@@ -781,8 +799,23 @@ with st.sidebar:
                 st.warning(f"⚠️ Play history failed: {e} Challenges won't work until it loads.")
                 st.session_state["plays_error"] = str(e)
 
+            # Step 3 — /thing for played games that aren't in the collection (T20):
+            # their year, rank, categories, families and designers (cached like the rest)
+            _extra_ids = unowned_played_ids(st.session_state.get("all_plays"), df_raw, df_exp)
+            if _extra_ids:
+                progress.progress(80, text=f"Fetching {len(_extra_ids)} played games not in your collection…")
+                try:
+                    _extra_details = fetch_game_details(_extra_ids)
+                except BGGError as e:
+                    st.warning(f"⚠️ Details for played games outside your collection didn't load: {e}")
+                    _extra_details = pd.DataFrame()
+                st.session_state["played_extra"] = played_extra_games(
+                    _extra_ids, _extra_details, st.session_state["all_plays"]
+                )
+
         st.session_state["collection"] = df_raw
         st.session_state["username"]   = username
+        st.session_state["load_seconds"] = time.monotonic() - _load_t0
         progress.progress(100, text="Done!")
         progress.empty()
 
@@ -799,6 +832,11 @@ with st.sidebar:
             st.success(f"🎮 {np_:,} plays")
         else:
             st.info("🎮 No plays logged on BGG for this user.")
+    _n_extra = len(st.session_state.get("played_extra", pd.DataFrame()))
+    if _n_extra:
+        st.caption(f"+ {_n_extra} played games not in your collection (used by \"All played games\")")
+    if "load_seconds" in st.session_state:
+        st.caption(f"Loaded in {st.session_state['load_seconds']:.1f} s")
 
     # ── Powered by BGG (required by XML API Terms of Use) ──
     st.markdown("---")
