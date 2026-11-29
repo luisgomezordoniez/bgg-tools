@@ -76,7 +76,7 @@ settings it needs (see the overview table for which ones).
 | **Categories, families, designers** | `/thing` `link[@type=boardgamecategory / boardgamefamily / boardgamedesigner]` | ❌ **to add** in `_fetch_game_details_uncached` (the same request that already returns mechanics) |
 | Details for games you played but don't own | `/thing` for the IDs that appear in `all_plays` | ❌ to add: needed when the scope is "All played games" |
 | Expansion plays | in `all_plays`, but the collection excludes expansions | ⚠️ needs a choice per challenge (is it a base game or an expansion?) |
-| Incomplete plays | `play@incomplete` | ❌ not stored yet. Add a column, and let each challenge decide whether these count. |
+| Incomplete plays | `play@incomplete` → `all_plays["incomplete"]` | ✅ stored (T07). Each challenge decides whether these count (`include_incomplete=` in the helpers). Existing tabs still count them. |
 | **Acquisition date, price paid** | `/collection?showprivate=1`: **only visible to the logged-in owner** | ❌ the API token can't read this. Use manual entry or a CSV upload instead. Low priority. |
 
 > ✅ **Fixed (T04):** `fetch_collection` used to fill `date_acquired` from the
