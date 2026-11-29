@@ -23,6 +23,7 @@ from bgg_logic import (
     h_index, h_index_plan,
     DIV_RESTRICTIONS, diversity_games, diversity_filter, cumulative_distinct, diversity_levels,
     MN_ZERO, MN_FIXED, MN_CHECKPOINTS, magic_number, magic_checkpoint,
+    DEEP_DIVE_LEVELS, DD_CUSTOM, deep_dive, deep_dive_totals, deep_dive_goal,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -1522,7 +1523,7 @@ with tab_challenges:
         (
             sub_calendar, sub_centuries, sub_archaeologist,
             sub_purge, sub_fivedimes, sub_byyear,
-            sub_nxn, sub_stair, sub_hindex, sub_diversity, sub_magic,
+            sub_nxn, sub_stair, sub_hindex, sub_diversity, sub_magic, sub_deepdive,
         ) = st.tabs([
             "📅 Play Calendar",
             "🗂️ Centuries",
@@ -1535,6 +1536,7 @@ with tab_challenges:
             "📐 H-Index",
             "🌈 Diversity",
             "🪄 Magic Number",
+            "🤿 Deep Dive",
         ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
@@ -2709,5 +2711,111 @@ with tab_challenges:
                         ps["bgg_url"] = bgg_url(ps["objectid"])
                         show = ps.sort_values("name")[["bgg_url", "name"]]
                         show.columns = ["BGG", "Game"]
+                        st.dataframe(show, use_container_width=True, hide_index=True,
+                                     column_config={"BGG": LINK_COL})
+
+        # ── DEEP DIVE (T18) ───────────────────────────────────────────────────
+        with sub_deepdive:
+            st.markdown("#### 🤿 Deep Dive")
+            st.markdown(
+                "Get games to high **lifetime** play counts: **Quarter** = 25, **Century** = 100, "
+                "**Millennium** = 1000. A milestone counts in the period it's first reached, even if "
+                "most plays came earlier. **Zero to Hero** = reaching 100 plays in the same period "
+                "as the game's first-ever play (it's also a Quarter and a Century)."
+            )
+            dd_set = challenge_settings(
+                "dd", show=["start", "end", "scope", "exclusions"],
+                defaults={"scope": SCOPE_PLAYED}, games=coll,
+            )
+            c1, c2 = st.columns(2)
+            with c1:
+                dd_level = st.selectbox(
+                    "Level", list(DEEP_DIVE_LEVELS) + [DD_CUSTOM], index=1, key="dd_level",
+                    help="Easy 3 Q + 1 C · Normal 5 Q + 2 C · Hard 10 Q + 3 C (one Zero to Hero) · "
+                         "Ultimate 15 Q + 5 C (one Zero to Hero) + 1 M.",
+                )
+            with c2:
+                st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
+                dd_every = st.checkbox(
+                    "Count every 25 / 100 plays", value=False, key="dd_every",
+                    help="Custom option: 50, 75, … each count as another Quarter, "
+                         "and 200, 300, … as another Century.",
+                )
+            dd_custom = None
+            if dd_level == DD_CUSTOM:
+                cc = st.columns(4)
+                dd_custom = tuple(
+                    int(col.number_input(lbl, min_value=0, value=v, step=1, key=f"dd_custom_{k}"))
+                    for col, (k, lbl, v) in zip(cc, [("q", "Quarters", 5), ("c", "Centuries", 2),
+                                                     ("m", "Millennia", 0), ("z", "Zero to Heroes", 0)])
+                )
+
+            if st.button("Load Deep Dive", key="btn_dd"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                else:
+                    _ap = st.session_state["all_plays"]
+                    pool = apply_exclusions(
+                        games_in_scope(coll, _ap, dd_set["scope"]), dd_set["exclusions"]
+                    ).drop_duplicates("objectid")
+                    names_dd = pool.set_index("objectid")["name"]
+                    dd = deep_dive(_ap, pool["objectid"], dd_set["start"], dd_set["end"], every=dd_every)
+                    dd["name"] = dd["objectid"].map(names_dd)
+                    tot = deep_dive_totals(dd)
+                    goal = deep_dive_goal(dd_level, tot, dd_custom)
+                    nd = goal["need"]
+
+                    def _vs(k):
+                        return f"{tot[k]}/{nd[k]}" if nd[k] else str(tot[k])
+
+                    metric_cards([
+                        ("🥉 Quarters", _vs("quarters")), ("🥈 Centuries", _vs("centuries")),
+                        ("🥇 Millennia", _vs("millennia")), ("🦸 Zero to Hero", _vs("zero_to_hero")),
+                        ("⭐ Score", tot["score"]),
+                    ])
+                    st.caption(
+                        f"Period: {dd_set['start']} → {dd_set['end']}. Score: 1 per Quarter, "
+                        "5 per Century, 50 per Millennium."
+                    )
+                    if goal["done"]:
+                        st.success(f"🎉 {dd_level} level complete!")
+                    else:
+                        left = [f"{v} {k.replace('_', ' ')}" for k, v in goal["left"].items() if v]
+                        st.info(f"{dd_level}: still needed {', '.join(left)}.")
+
+                    hit = dd[(dd["quarters"] + dd["centuries"] + dd["millennia"]) > 0].copy()
+                    st.markdown(f"##### Milestones reached in the period ({len(hit)} games)")
+                    if hit.empty:
+                        st.caption("No milestone reached in this period yet.")
+                    else:
+                        def _got(r):
+                            parts = []
+                            for k, lbl in (("quarters", "Q"), ("centuries", "C"), ("millennia", "M")):
+                                if r[k]:
+                                    parts.append(f"{r[k]}×{lbl}" if r[k] > 1 else lbl)
+                            if r["zero_to_hero"]:
+                                parts.append("🦸 Zero to Hero")
+                            return " + ".join(parts)
+                        hit["got"] = hit.apply(_got, axis=1)
+                        hit["bgg_url"] = bgg_url(hit["objectid"])
+                        show = hit.sort_values(["score", "plays_at_end"], ascending=False)[
+                            ["bgg_url", "name", "plays_before", "plays_at_end", "got", "next_milestone", "to_go"]]
+                        show.columns = ["BGG", "Game", "Plays at start", "Plays now", "Milestones",
+                                        "Next milestone", "Plays to go"]
+                        st.dataframe(show, use_container_width=True, hide_index=True,
+                                     column_config={"BGG": LINK_COL})
+
+                    close = dd[dd["next_milestone"].notna() & (dd["plays_at_end"] > 0)].sort_values(
+                        ["to_go", "plays_at_end"], ascending=[True, False]).head(15)
+                    st.markdown("##### Closest to their next milestone")
+                    if close.empty:
+                        st.caption("No played game is short of a milestone.")
+                    else:
+                        show = close.assign(bgg_url=bgg_url(close["objectid"]))[
+                            ["bgg_url", "name", "plays_at_end", "next_milestone", "to_go"]]
+                        show.columns = ["BGG", "Game", "Plays now", "Next milestone", "Plays to go"]
                         st.dataframe(show, use_container_width=True, hide_index=True,
                                      column_config={"BGG": LINK_COL})

@@ -816,3 +816,93 @@ def magic_checkpoint(at_start: int, now: int, checkpoint: str, fixed: int | None
     reduction = None if at_start == 0 else round((1 - now / at_start) * 100, 1)
     return {"target": target, "done": now <= target, "to_go": max(0, now - target),
             "reduction_pct": reduction}
+
+
+# ── T18: Deep Dive ────────────────────────────────────────────────────────────
+DD_QUARTER, DD_CENTURY, DD_MILLENNIUM = 25, 100, 1000
+DD_CUSTOM = "Custom"
+# level → (quarters, centuries, millennia, zero-to-heroes among the centuries)
+DEEP_DIVE_LEVELS = {
+    "Easy":     (3, 1, 0, 0),
+    "Normal":   (5, 2, 0, 0),
+    "Hard":     (10, 3, 0, 1),
+    "Ultimate": (15, 5, 1, 1),
+}
+DD_SCORE = {"quarters": 1, "centuries": 5, "millennia": 50}
+
+
+def deep_dive(
+    plays: pd.DataFrame,
+    ids,
+    start=None,
+    end=None,
+    every: bool = False,
+    include_incomplete: bool = True,
+) -> pd.DataFrame:
+    """Deep Dive milestones reached in the period, per game.
+
+    With B = lifetime plays before ``start`` and E = lifetime plays at ``end``,
+    a milestone m counts when B < m <= E (it counts in the period it's *first*
+    reached). Milestones are 25 (Quarter), 100 (Century) and 1000 (Millennium).
+    With ``every`` (the Custom option) each further 25 (50, 75, …) is another
+    Quarter and each further 100 (200, 300, …) another Century.
+    Zero to Hero = B == 0 and E >= 100 (it is also a Quarter and a Century).
+
+    Columns: ``objectid``, ``plays_before``, ``plays_at_end``, ``quarters``,
+    ``centuries``, ``millennia``, ``zero_to_hero``, ``score``,
+    ``date_25`` / ``date_100`` / ``date_1000`` (date of that lifetime play when
+    reached in the period), ``next_milestone`` and ``to_go``.
+    """
+    m = milestones_in_period(plays, ids, start, end, (DD_QUARTER, DD_CENTURY, DD_MILLENNIUM),
+                             include_incomplete)
+    B, E = m["plays_before"], m["plays_at_end"]
+    if every:
+        m["quarters"] = (E // DD_QUARTER - B // DD_QUARTER).clip(lower=0)
+        m["centuries"] = (E // DD_CENTURY - B // DD_CENTURY).clip(lower=0)
+        m["millennia"] = (E // DD_MILLENNIUM - B // DD_MILLENNIUM).clip(lower=0)
+        nxt = (E // DD_QUARTER + 1) * DD_QUARTER
+        m["next_milestone"] = pd.array(nxt, dtype="Int64")
+    else:
+        m["quarters"] = m[f"reached_{DD_QUARTER}"].astype("int64")
+        m["centuries"] = m[f"reached_{DD_CENTURY}"].astype("int64")
+        m["millennia"] = m[f"reached_{DD_MILLENNIUM}"].astype("int64")
+    m["quarters"] = m["quarters"].astype("int64")
+    m["centuries"] = m["centuries"].astype("int64")
+    m["millennia"] = m["millennia"].astype("int64")
+    m["zero_to_hero"] = (B == 0) & (E >= DD_CENTURY)
+    m["score"] = (m["quarters"] * DD_SCORE["quarters"] + m["centuries"] * DD_SCORE["centuries"]
+                  + m["millennia"] * DD_SCORE["millennia"]).astype("int64")
+    if not every:
+        m["next_milestone"] = m["next_target"]
+    m["to_go"] = (m["next_milestone"] - E).astype("Int64")
+    drop = [c for c in m.columns if c.startswith("reached_")] + ["next_target"]
+    return m.drop(columns=drop)
+
+
+def deep_dive_totals(dd: pd.DataFrame) -> dict:
+    """Quarters, Centuries, Millennia, Zero to Heroes and score over all games."""
+    if dd.empty:
+        return {"quarters": 0, "centuries": 0, "millennia": 0, "zero_to_hero": 0, "score": 0}
+    return {
+        "quarters": int(dd["quarters"].sum()),
+        "centuries": int(dd["centuries"].sum()),
+        "millennia": int(dd["millennia"].sum()),
+        "zero_to_hero": int(dd["zero_to_hero"].sum()),
+        "score": int(dd["score"].sum()),
+    }
+
+
+def deep_dive_goal(level: str, totals: dict, custom: tuple | None = None) -> dict:
+    """Is a Deep Dive level met? ``custom`` = (quarters, centuries, millennia, zero_to_hero).
+
+    Returns ``{"need": {...}, "left": {...}, "done": bool}``.
+    """
+    if level == DD_CUSTOM:
+        q, c, mi, z = (int(x or 0) for x in (custom or (0, 0, 0, 0)))
+    elif level in DEEP_DIVE_LEVELS:
+        q, c, mi, z = DEEP_DIVE_LEVELS[level]
+    else:
+        raise ValueError(f"Unknown Deep Dive level: {level!r}")
+    need = {"quarters": q, "centuries": c, "millennia": mi, "zero_to_hero": z}
+    left = {k: max(0, v - int(totals.get(k, 0))) for k, v in need.items()}
+    return {"need": need, "left": left, "done": not any(left.values())}

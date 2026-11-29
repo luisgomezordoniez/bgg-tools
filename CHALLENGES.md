@@ -106,7 +106,7 @@ the challenge period, **L** means lifetime plays.
 | Lifetime Staircase | planned | L | All played | — | ⭐⭐ |
 | H-Index | **built** (T15) | L | All played | — | ⭐⭐⭐ |
 | Five and Dime | **exists**; date filter (T11) and level presets (T12) done | P | Owned | — | ⭐⭐⭐ |
-| Deep Dive | planned | L | All played | — | ⭐⭐⭐ |
+| Deep Dive | **built** (T18) | L | All played | — | ⭐⭐⭐ |
 | Diversity | **built** (T16) | P | All played | — | ⭐⭐⭐ |
 | Centuries | **exists**, needs extending | P | All played | ranking snapshot | ⭐⭐ |
 | Through the Years | planned | P | All played | year published for unowned games | ⭐⭐ |
@@ -305,6 +305,11 @@ and E ≥ 100. Show the games closest to their next milestone.
 
 **Output:** cards (Q / C / M / Zero to Hero compared with the level target, plus score)
 and a table (game, plays at start, plays now, milestones reached, next milestone, plays to go).
+
+**Built (T18):** sub-tab 🤿 Deep Dive, built on `milestones_in_period()`. The *Count every 25 / 100
+plays* checkbox is the Custom scoring option (50, 75, … are more Quarters, 200, 300, … more Centuries);
+the Custom level lets you set your own Q / C / M / Zero to Hero targets. Code: `deep_dive()`,
+`deep_dive_totals()`, `deep_dive_goal()` and `DEEP_DIVE_LEVELS` in `bgg_logic.py`.
 
 ---
 
