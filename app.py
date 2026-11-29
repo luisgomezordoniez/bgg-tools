@@ -2417,9 +2417,14 @@ with tab_challenges:
                     prog["name"] = prog["objectid"].map(names_sc)
                     prog.loc[prog["objectid"].isna(), "name"] = "—"
                     summ = staircase_summary(prog, sc_n)
-                    _period_counts = counts_in_period(_ap, sc_set["start"], sc_set["end"])
-                    _period_counts = _period_counts[_period_counts.index.isin(pool["objectid"])]
-                    best = largest_staircase(_period_counts)
+                    if sc_mode == SC_CASUAL:
+                        # Casual: any game in scope can fill a step
+                        _period_counts = counts_in_period(_ap, sc_set["start"], sc_set["end"])
+                        best = largest_staircase(_period_counts[_period_counts.index.isin(pool["objectid"])])
+                    else:
+                        # Declared modes: only the declared games (Intermediate counts from each
+                        # game's declaration date, as on the steps)
+                        best = largest_staircase(prog.loc[prog["objectid"].notna(), "plays"])
 
                     metric_cards([
                         ("🪜 Steps full", f"{summ['steps_full']}/{sc_n}"),
@@ -2429,7 +2434,8 @@ with tab_challenges:
                     ])
                     st.caption(
                         f"Period: {sc_set['start']} → {sc_set['end']}. Largest completed = the biggest "
-                        "staircase your plays in the period already make (games in scope)."
+                        "staircase your plays in the period already make, using "
+                        + ("every game in scope." if sc_mode == SC_CASUAL else "your declared games only.")
                     )
                     if summ["complete"]:
                         st.success(f"🎉 Size-{sc_n} staircase complete!")

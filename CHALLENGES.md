@@ -191,7 +191,8 @@ completed (formula below). Later: a "Copy BGG post" button.
 **Built (T14):** sub-tab 🪜 Staircase. Casual fills the steps with your most-played games in the
 period; Intermediate and Hardcore use declared games (Intermediate counts each game from its
 "Declared on" date); Antithetical keeps each declared game on the step you give it. "Largest completed"
-uses the period plays of every game in scope. The mode rules about adding, removing or changing games
+uses the period plays of every game in scope in Casual, and only the declared games (with their own
+counting dates) in Intermediate, Hardcore and Antithetical. The mode rules about adding, removing or changing games
 mid-challenge are up to the player: the app shows the staircase for the games declared now.
 Code: `staircase_progress()`, `staircase_summary()`, `largest_staircase()` in `bgg_logic.py`.
 
