@@ -350,6 +350,7 @@ def badge_strip(parts, length: int | None = None, fill=None) -> str:
 
 
 FD_BADGES = {"before_period": 54120, "in_period": 54118, "new_game": 54126, "slot": 54116}
+# Labels for the badge settings in the app
 FD_BADGE_LEGEND = {
     "before_period": "Play before the period",
     "in_period": "Play in the period",
@@ -377,8 +378,13 @@ def build_five_and_dime_post(
     custom_count: int | None = None,
     custom_mode: str = "or",
     obsessed_all: bool = False,
+    year: int | None = None,
 ) -> str:
     """BGG geeklist / forum text (BBCode) for a Five and Dime entry.
+
+    Matches docs/examples/five_and_dime_2025.txt. ``year`` (e.g. 2025) words the
+    legend as "Plays from 2025." …; leave it None for a period that isn't one
+    calendar year ("Plays in the period." …).
 
     ``milestones`` is ``milestones_in_period(...)`` for targets 5 and 10, with a
     ``name`` column added. For each game: S = plays before the period
@@ -391,8 +397,9 @@ def build_five_and_dime_post(
     * Row = badge strip of t badges (min(S, t) before-period, then
       min(P, t − that) in-period, the rest slots) + TAB + name + TAB + S, or the
       new-game badge when S = 0.
-    * Header says whether the level is met (``five_and_dime_goal``) and the
-      legend lists the four badges.
+    * Header says whether the level is met (``five_and_dime_goal``); the legend
+      lists the in-period, before-period and new-game badges (the slot badge has
+      no legend line, as in the example).
     """
     b = dict(FD_BADGES)
     b.update(badges or {})
@@ -411,12 +418,22 @@ def build_five_and_dime_post(
     )
     y = five_and_dime_level_count(level, custom_count, played_total if obsessed_all else None)
 
+    if year is not None:
+        in_p, before_p, new_p, start_p = (f"from {year}", f"from before {year}",
+                                          f"in {year}", "the start of the year")
+    else:
+        in_p, before_p, new_p, start_p = ("in the period", "from before the period",
+                                          "in the period", "the start of the period")
     lines = [
         f"[b]{level} level {'completed' if goal['done'] else 'in progress'}[/b]",
-        f"I will aim for the {level} level.",
+        "",
+        f"I will aim for the {level.lower()} level.",
+        "",
+        f"{microbadge(b['in_period'])}: Plays {in_p}.",
+        f"{microbadge(b['before_period'])}: Plays {before_p}.",
+        f"{microbadge(b['new_game'])}: New game {new_p}.",
+        f"The number next to the game name is the number of plays at {start_p}.",
     ]
-    for key in ("before_period", "in_period", "new_game", "slot"):
-        lines.append(f"{microbadge(b[key])} {FD_BADGE_LEGEND[key]}")
 
     def row(i, t):
         s, p = int(S[i]), int(P[i])
@@ -435,8 +452,10 @@ def build_five_and_dime_post(
             _s=lambda d: d["plays_before"], _new=lambda d: d["plays_before"] != 0
         )
         cand = cand.sort_values(["_new", "_s", "name"], kind="stable")
-        lines += ["", f"[b]{FD_SECTION_NAMES[t]}[/b]", f"[b]Progress: {len(completed)}/{y}[/b]"]
+        lines += ["", f"[b]{FD_SECTION_NAMES[t]}[/b]", "", f"[b]Progress: {len(completed)}/{y}[/b]"]
         lines += [row(i, t) for i in completed.index]
         lines.append("")
         lines += [row(i, t) for i in cand.index]
+    while lines and lines[-1] == "":
+        lines.pop()
     return "\n".join(lines) + "\n"

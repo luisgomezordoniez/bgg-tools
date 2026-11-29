@@ -2044,6 +2044,9 @@ with tab_challenges:
                         ms_post, fd_level, fd_targets or [5, 10], badges=fd_badges,
                         custom_count=fd_custom_count, custom_mode=fd_custom_mode,
                         obsessed_all=fd_obsessed_all,
+                        year=(fd_set["start"].year
+                              if (fd_set["start"].month, fd_set["start"].day) == (1, 1)
+                              and fd_set["end"] == dt.date(fd_set["start"].year, 12, 31) else None),
                     )
                     with st.expander("📋 BGG post"):
                         st.caption(

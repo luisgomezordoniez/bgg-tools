@@ -247,8 +247,13 @@ question becomes "which games *reached* 5 or 10 lifetime plays during the period
 
 **BGG post export** (request: Luis). A **📋 BGG post** expander under the results gives
 geeklist / forum BBCode to paste on BGG and then keep updating by hand (copy button + .txt download).
-- *Header:* `[b]<Level> level completed[/b]` (or `in progress`), `I will aim for the <Level> level.`,
-  then one legend line per badge.
+- *Format:* matches `docs/examples/five_and_dime_2025.txt`. Header `[b]<Level> level completed[/b]`
+  (or `in progress`), a blank line, `I will aim for the <level> level.` (lower case), a blank line, then
+  the legend: `[microbadge=54118]: Plays from 2025.`, `[microbadge=54120]: Plays from before 2025.`,
+  `[microbadge=54126]: New game in 2025.` and `The number next to the game name is the number of plays
+  at the start of the year.` (for a period that isn't one calendar year: "in the period" / "the start of
+  the period"). The slot badge has no legend line. Each section is `[b]Fives[/b]`, a blank line,
+  `[b]Progress: x/y[/b]`, the rows, with a blank line between completed games and candidates.
 - *Badges* (editable in **🏷️ BGG post badges**): before the period 54120, in the period 54118,
   new game 54126, slot to play 54116, written as `[microbadge=ID]` separated by spaces.
 - *Sections:* `[b]Fives[/b]` / `[b]Dimes[/b]` (selected targets only), each with `[b]Progress: x/y[/b]`

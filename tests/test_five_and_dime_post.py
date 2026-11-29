@@ -24,7 +24,7 @@ def make(rows):
 NAMES = {1: "Azul", 2: "Brass", 3: "Cascadia", 4: "Dune", 5: "Everdell", 6: "Flip 7", 7: "Gizmos"}
 
 
-def post(plays, ids, level="Normal", targets=(5, 10), **kw):
+def post(plays, ids, level="Normal", targets=(5, 10), **kw):  # period = calendar 2025
     m = milestones_in_period(plays, ids, "2025-01-01", "2025-12-31", (5, 10))
     m["name"] = m["objectid"].map(NAMES)
     return build_five_and_dime_post(m, level, targets, **kw)
@@ -55,32 +55,74 @@ PLAYS = make([
 
 
 def test_post_structure_and_ordering():
-    text = post(PLAYS, [1, 2, 3, 4, 5, 6, 7])
+    text = post(PLAYS, [1, 2, 3, 4, 5, 6, 7], year=2025)
     lines = text.split("\n")
-    assert lines[0] == "[b]Normal level in progress[/b]"
-    assert lines[1] == "I will aim for the Normal level."
-    assert lines[2:6] == [
-        f"{microbadge(B)} Play before the period",
-        f"{microbadge(I)} Play in the period",
-        f"{microbadge(N)} New game in the period",
-        f"{microbadge(S)} Slot to play",
+    assert lines[:9] == [
+        "[b]Normal level in progress[/b]",
+        "",
+        "I will aim for the normal level.",
+        "",
+        f"{microbadge(I)}: Plays from 2025.",
+        f"{microbadge(B)}: Plays from before 2025.",
+        f"{microbadge(N)}: New game in 2025.",
+        "The number next to the game name is the number of plays at the start of the year.",
+        "",
     ]
     fives = lines.index("[b]Fives[/b]")
     dimes = lines.index("[b]Dimes[/b]")
-    assert lines[fives - 1] == "" and lines[fives + 1] == "[b]Progress: 2/5[/b]"
+    assert lines[fives + 1] == "" and lines[fives + 2] == "[b]Progress: 2/5[/b]"
     # completed in the order they reached 5: Brass (Feb) then Azul (Mar)
-    assert lines[fives + 2] == f"{strip((I, 5))}\tBrass\t{microbadge(N)}"
-    assert lines[fives + 3] == f"{strip((B, 3), (I, 2))}\tAzul\t3"
-    assert lines[fives + 4] == ""
+    assert lines[fives + 3] == f"{strip((I, 5))}\tBrass\t{microbadge(N)}"
+    assert lines[fives + 4] == f"{strip((B, 3), (I, 2))}\tAzul\t3"
+    assert lines[fives + 5] == ""
     # candidates: start ascending, then name (Cascadia 2, Gizmos 2)
-    assert lines[fives + 5] == f"{strip((B, 2), (I, 1), (S, 2))}\tCascadia\t2"
-    assert lines[fives + 6] == f"{strip((B, 2), (S, 3))}\tGizmos\t2"
-    assert lines[dimes + 1] == "[b]Progress: 1/5[/b]"
-    assert lines[dimes + 2] == f"{strip((B, 6), (I, 4))}\tDune\t6"
-    assert lines[dimes + 3] == ""
-    assert lines[dimes + 4] == f"{strip((B, 7), (S, 3))}\tEverdell\t7"
+    assert lines[fives + 6] == f"{strip((B, 2), (I, 1), (S, 2))}\tCascadia\t2"
+    assert lines[fives + 7] == f"{strip((B, 2), (S, 3))}\tGizmos\t2"
+    assert lines[dimes - 1] == ""
+    assert lines[dimes + 2] == "[b]Progress: 1/5[/b]"
+    assert lines[dimes + 3] == f"{strip((B, 6), (I, 4))}\tDune\t6"
+    assert lines[dimes + 4] == ""
+    assert lines[dimes + 5] == f"{strip((B, 7), (S, 3))}\tEverdell\t7"
     assert "Flip 7" not in text
-    assert text.endswith("\n")
+    assert text.endswith("\tEverdell\t7\n")
+
+
+def test_period_wording_when_not_a_calendar_year():
+    text = post(PLAYS, [1])
+    assert f"{microbadge(I)}: Plays in the period." in text
+    assert "plays at the start of the period." in text
+
+
+EXAMPLE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "docs", "examples", "five_and_dime_2025.txt")
+
+
+def _shape(text):
+    """Line kinds, with runs of game rows collapsed: H=bold, T=text, R=rows, _=blank."""
+    out = []
+    for line in text.rstrip("\n").split("\n"):
+        kind = ("R" if "\t" in line else "_" if not line.strip() else
+                line if line.startswith("[b]") and "level" not in line and "Progress" not in line else
+                "P" if line.startswith("[b]Progress") else "H" if line.startswith("[b]") else "T")
+        if not (kind == "R" and out and out[-1] == "R"):
+            out.append(kind)
+    return out
+
+
+def test_shape_matches_the_example_file():
+    import pytest
+    if not os.path.exists(EXAMPLE):
+        pytest.skip("docs/examples/five_and_dime_2025.txt not present")
+    example = open(EXAMPLE, encoding="utf-8").read()
+    ours = post(PLAYS, [1, 2, 3, 4, 5, 6, 7], year=2025)
+    ex, us = _shape(example), _shape(ours)
+    # The example has one hand-added blank line after the Dimes progress line; ignore it.
+    dimes_p = ex.index("[b]Dimes[/b]") + 2
+    if ex[dimes_p + 1] == "_":
+        del ex[dimes_p + 1]
+    assert us == ex
+    # the lines after the header (aim + legend) are word for word the same
+    assert ours.split("\n")[1:8] == example.split("\n")[1:8]
 
 
 def test_every_row_has_target_badges_and_two_tabs():
@@ -97,9 +139,9 @@ def test_new_unplayed_games_come_first_among_candidates():
     text = post(plays, [3, 7])  # Gizmos never played → new game, listed first
     lines = text.split("\n")
     i = lines.index("[b]Fives[/b]")
-    assert lines[i + 2] == ""  # nothing completed
-    assert lines[i + 3] == f"{strip((S, 5))}\tGizmos\t{microbadge(N)}"
-    assert lines[i + 4].endswith("\tCascadia\t1")
+    assert lines[i + 3] == ""  # nothing completed
+    assert lines[i + 4] == f"{strip((S, 5))}\tGizmos\t{microbadge(N)}"
+    assert lines[i + 5].endswith("\tCascadia\t1")
 
 
 def test_only_selected_targets_and_completed_header():
