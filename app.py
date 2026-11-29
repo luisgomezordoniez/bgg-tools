@@ -22,6 +22,7 @@ from bgg_logic import (
     staircase_progress, staircase_summary, staircase_total, largest_staircase,
     h_index, h_index_plan,
     DIV_RESTRICTIONS, diversity_games, diversity_filter, cumulative_distinct, diversity_levels,
+    MN_ZERO, MN_FIXED, MN_CHECKPOINTS, magic_number, magic_checkpoint,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -1521,7 +1522,7 @@ with tab_challenges:
         (
             sub_calendar, sub_centuries, sub_archaeologist,
             sub_purge, sub_fivedimes, sub_byyear,
-            sub_nxn, sub_stair, sub_hindex, sub_diversity,
+            sub_nxn, sub_stair, sub_hindex, sub_diversity, sub_magic,
         ) = st.tabs([
             "📅 Play Calendar",
             "🗂️ Centuries",
@@ -1533,6 +1534,7 @@ with tab_challenges:
             "🪜 Staircase",
             "📐 H-Index",
             "🌈 Diversity",
+            "🪄 Magic Number",
         ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
@@ -2617,3 +2619,95 @@ with tab_challenges:
                     show.columns = ["BGG", "Game", "First play in period", "Plays", "Tags"]
                     st.dataframe(show, use_container_width=True, hide_index=True,
                                  column_config={"BGG": LINK_COL})
+
+        # ── MAGIC NUMBER (T17) ────────────────────────────────────────────────
+        with sub_magic:
+            st.markdown("#### 🪄 Magic Number")
+            st.markdown(
+                "Your Magic Number is how many games you **own but have never played**. "
+                "The goal is to reach 0 at some point in the year, cut it by a checkpoint, "
+                "or play every game on a priority list. Expansions are left out."
+            )
+            owned_mn = coll[coll["own"].fillna(False).astype(bool)].drop_duplicates("objectid")
+            mn_set = challenge_settings(
+                "mn", show=["start", "end", "exclusions"],
+                labels={"end": "Count plays up to"}, games=owned_mn,
+            )
+            c1, c2 = st.columns(2)
+            with c1:
+                mn_cp = st.selectbox(
+                    "Checkpoint", [MN_ZERO, *MN_CHECKPOINTS, MN_FIXED], key="mn_checkpoint",
+                )
+            mn_fixed = None
+            if mn_cp == MN_FIXED:
+                with c2:
+                    mn_fixed = int(st.number_input("Cut it by (games)", min_value=1, value=10, step=1,
+                                                   key="mn_fixed"))
+            _mn_names = owned_mn.set_index("objectid")["name"].to_dict()
+            mn_priority = st.multiselect(
+                "Priority list (optional): games you'll play this year",
+                sorted(_mn_names, key=lambda i: str(_mn_names[i]).lower()),
+                format_func=lambda i: _mn_names.get(i, str(i)), key="mn_priority",
+            )
+
+            if st.button("Load Magic Number", key="btn_mn"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                else:
+                    _ap = st.session_state["all_plays"]
+                    pool = apply_exclusions(owned_mn, mn_set["exclusions"])
+                    mn = magic_number(pool["objectid"], _ap, mn_set["start"], mn_set["end"])
+                    cp = magic_checkpoint(len(mn["at_start"]), len(mn["now"]), mn_cp, mn_fixed)
+
+                    metric_cards([
+                        ("🪄 Magic Number now", len(mn["now"])),
+                        ("🏁 At the start", len(mn["at_start"])),
+                        ("📉 Reduction", "—" if cp["reduction_pct"] is None else f"{cp['reduction_pct']:.0f}%"),
+                        ("🎯 Checkpoint", f"≤ {cp['target']}"),
+                    ])
+                    st.caption(
+                        f"At the start = owned games with no play before {mn_set['start']}; "
+                        f"now = no play up to {mn_set['end']}. Both use your collection as it is today."
+                    )
+                    if cp["done"]:
+                        st.success(f"🎉 {mn_cp}: done ({len(mn['now'])} ≤ {cp['target']}).")
+                    else:
+                        st.info(f"{mn_cp}: play {cp['to_go']} more unplayed game(s) to get to {cp['target']}.")
+
+                    if mn_priority:
+                        _in_p = counts_in_period(_ap, mn_set["start"], mn_set["end"])
+                        pr = pd.DataFrame({"objectid": mn_priority})
+                        pr["name"] = pr["objectid"].map(_mn_names)
+                        pr["plays"] = pr["objectid"].map(_in_p).fillna(0).astype(int)
+                        done_n = int((pr["plays"] > 0).sum())
+                        st.markdown(f"##### Priority list: {done_n}/{len(pr)} played")
+                        show = pr.assign(bgg_url=bgg_url(pr["objectid"]),
+                                         status=pr["plays"].map(lambda n: "✅" if n else "⬜"))[
+                            ["status", "bgg_url", "name", "plays"]]
+                        show.columns = ["", "BGG", "Game", "Plays in period"]
+                        st.dataframe(show, use_container_width=True, hide_index=True,
+                                     column_config={"BGG": LINK_COL})
+
+                    st.markdown(f"##### Still unplayed ({len(mn['now'])})")
+                    if mn["now"]:
+                        un = pool.set_index("objectid").loc[mn["now"]].reset_index()
+                        un["bgg_url"] = bgg_url(un["objectid"])
+                        un["year"] = un["year"] if "year" in un else ""
+                        show = un.sort_values("name")[["bgg_url", "name", "year"]]
+                        show.columns = ["BGG", "Game", "Year"]
+                        st.dataframe(show, use_container_width=True, hide_index=True,
+                                     column_config={"BGG": LINK_COL})
+                    else:
+                        st.caption("None: every owned game has been played. 🎉")
+
+                    if mn["played_since"]:
+                        st.markdown(f"##### Played since the start ({len(mn['played_since'])})")
+                        ps = pool.set_index("objectid").loc[mn["played_since"]].reset_index()
+                        ps["bgg_url"] = bgg_url(ps["objectid"])
+                        show = ps.sort_values("name")[["bgg_url", "name"]]
+                        show.columns = ["BGG", "Game"]
+                        st.dataframe(show, use_container_width=True, hide_index=True,
+                                     column_config={"BGG": LINK_COL})

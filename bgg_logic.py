@@ -761,3 +761,58 @@ def diversity_levels(previous_count: int) -> dict:
         "Extreme": 200,
         "Obsessed": 250,
     }
+
+
+# ── T17: Magic Number ─────────────────────────────────────────────────────────
+MN_ZERO = "Reach 0"
+MN_FIXED = "Fixed number of games"
+# checkpoint → share of the start number to cut
+MN_CHECKPOINTS = {"Easy (−25%)": 0.25, "Normal (−50%)": 0.50, "Hard (−75%)": 0.75}
+
+
+def magic_number(owned_ids, plays: pd.DataFrame, start=None, end=None,
+                 include_incomplete: bool = True) -> dict:
+    """Owned games never played, now and at the start.
+
+    * ``now``: owned games with 0 lifetime plays up to ``end`` (None = all plays).
+    * ``at_start``: owned games with no play before ``start``. This uses today's
+      collection, because BGG doesn't say what you owned in the past.
+    * ``played_since``: games in ``at_start`` that have been played since.
+    Lists hold objectids, in the order of ``owned_ids``.
+    """
+    ids = list(dict.fromkeys(int(i) for i in owned_ids))
+    have = plays is not None and not plays.empty
+    now_c = counts_at(plays, end, include_incomplete) if have else pd.Series(dtype="int64")
+    s = _day(start)
+    start_c = (counts_at(plays, s - pd.Timedelta(days=1), include_incomplete)
+               if have and s is not None else pd.Series(dtype="int64"))
+    now = [i for i in ids if int(now_c.get(i, 0)) == 0]
+    at_start = [i for i in ids if int(start_c.get(i, 0)) == 0]
+    now_set = set(now)
+    return {"now": now, "at_start": at_start,
+            "played_since": [i for i in at_start if i not in now_set]}
+
+
+def magic_checkpoint(at_start: int, now: int, checkpoint: str, fixed: int | None = None) -> dict:
+    """Where the Magic Number has to get to for a checkpoint, and whether it's there.
+
+    * ``Reach 0`` → target 0.
+    * ``Easy / Normal / Hard`` → cut the start number by 25 / 50 / 75 %
+      (target = floor(at_start × (1 − share))).
+    * ``Fixed number of games`` → cut it by ``fixed`` games.
+
+    Returns ``{"target", "done", "to_go", "reduction_pct"}``; reduction_pct is
+    None when the number was already 0 at the start.
+    """
+    at_start, now = int(at_start), int(now)
+    if checkpoint == MN_ZERO:
+        target = 0
+    elif checkpoint in MN_CHECKPOINTS:
+        target = int(at_start * (1 - MN_CHECKPOINTS[checkpoint]) + 1e-9)
+    elif checkpoint == MN_FIXED:
+        target = max(0, at_start - int(fixed or 0))
+    else:
+        raise ValueError(f"Unknown checkpoint: {checkpoint!r}")
+    reduction = None if at_start == 0 else round((1 - now / at_start) * 100, 1)
+    return {"target": target, "done": now <= target, "to_go": max(0, now - target),
+            "reduction_pct": reduction}

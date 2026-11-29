@@ -116,7 +116,7 @@ the challenge period, **L** means lifetime plays.
 | Expansions | planned | P | Owned | owned expansions + their base game (`/thing` inbound link) | ⭐⭐ |
 | More/Most Plays | under study | L | All played | **every user's plays per game** (scheduled tally job) | ⭐⭐ |
 | GHI Support | under study | L | All played | **every user's plays per game** (scheduled tally job) | ⭐⭐ |
-| Magic Number | planned | L | Owned | — | ⭐⭐⭐ |
+| Magic Number | **built** (T17) | L | Owned | — | ⭐⭐⭐ |
 | K-Index | planned | L | Owned | acquisition date (only for the grace period) | ⭐⭐ |
 | K-I Decathlon | planned | L | Owned | **acquisition date** | ⭐ |
 | Cost Per Play | planned | L | Owned | **price paid** | ⭐ |
@@ -463,6 +463,12 @@ Reduction % = 1 − now / at start.
 **Output:** number now, number at start, reduction against the checkpoint level,
 how many Priority List games are done, and the list of unplayed games
 (oldest first if acquisition dates are entered).
+
+**Built (T17):** sub-tab 🪄 Magic Number. Checkpoints: Reach 0, Easy −25 %, Normal −50 %, Hard −75 %
+(target = floor(start × (1 − share))) or a fixed number of games. A Priority List game is done once it
+has a play in the period. Exclusions cover DST, out-of-reach or pardoned games; "played only on
+someone else's copy" isn't tracked (BGG plays don't say whose copy). The unplayed list is sorted by
+name until acquisition dates exist (T28). Code: `magic_number()`, `magic_checkpoint()` in `bgg_logic.py`.
 
 #### K-Index
 **Rules.** K-Index (KI) = the **lowest** lifetime play count among your owned games.
