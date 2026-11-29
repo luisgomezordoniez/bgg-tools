@@ -409,7 +409,8 @@ def fetch_game_details(game_ids: tuple) -> pd.DataFrame:
 @st.cache_data(ttl=300, show_spinner=False)
 def fetch_plays(username: str, start_date: str = "", end_date: str = "") -> pd.DataFrame:
     """Fetch all logged plays for a user between start_date and end_date (YYYY-MM-DD).
-    Returns DataFrame with columns: date, objectid, game_name, quantity."""
+    Returns one row per play (quantity is expanded) with columns:
+    date, objectid, game_name, incomplete (True when BGG's play@incomplete is set)."""
     all_rows = []
     page = 1
     while True:
@@ -435,11 +436,13 @@ def fetch_plays(username: str, start_date: str = "", end_date: str = "") -> pd.D
                 continue
             objectid = int(item_el.attrib.get("objectid", 0))
             game_name = item_el.attrib.get("name", "")
+            incomplete = play.attrib.get("incomplete", "0") == "1"
             for _ in range(quantity):
                 all_rows.append({
-                    "date":      date_str,
-                    "objectid":  objectid,
-                    "game_name": game_name,
+                    "date":       date_str,
+                    "objectid":   objectid,
+                    "game_name":  game_name,
+                    "incomplete": incomplete,
                 })
         # BGG paginates at 100 plays/page
         total = int(root.attrib.get("total", 0))
@@ -449,7 +452,7 @@ def fetch_plays(username: str, start_date: str = "", end_date: str = "") -> pd.D
         time.sleep(1.0)  # be kind to the API between pages
 
     if not all_rows:
-        return pd.DataFrame(columns=["date", "objectid", "game_name"])
+        return pd.DataFrame(columns=["date", "objectid", "game_name", "incomplete"])
     df = pd.DataFrame(all_rows)
     df["date"] = pd.to_datetime(df["date"], errors="coerce")
     return df.dropna(subset=["date"]).reset_index(drop=True)
@@ -485,7 +488,7 @@ with st.sidebar:
                 st.session_state["all_plays"] = fetch_plays(username)
             except Exception as e:
                 st.warning(f"⚠️ Play history failed ({e}). Challenges won't work — try loading again.")
-                st.session_state["all_plays"] = pd.DataFrame(columns=["date","objectid","game_name"])
+                st.session_state["all_plays"] = pd.DataFrame(columns=["date","objectid","game_name","incomplete"])
 
         st.session_state["collection"] = df_raw
         st.session_state["username"]   = username
