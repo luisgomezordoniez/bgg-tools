@@ -16,6 +16,7 @@ A Streamlit web app for exploring your BoardGameGeek collection.
   - 📊 **Played Each Year** — see a year-by-year breakdown of every game you've played
   - 🔟 **NxN** — play N different games N times each (e.g. 10x10), auto-picked or declared, with an N×N grid
   - 🪜 **Staircase** — 1 play of game A, 2 of game B … up to N, in Casual / Intermediate / Hardcore / Antithetical mode, with a triangle view and your largest completed staircase
+  - 📐 **H-Index** — your h-index now and at the start, the cheapest plays to reach the next h (or a target), and a plays-by-rank chart
   - Shared filters: **play-count filter** (min/max lifetime plays) in Play Purge and Five and Dime, and an **Include expansions** checkbox on the Collection tab (display only)
   - Planned challenges and their rules are in [CHALLENGES.md](CHALLENGES.md); the task list is in [docs/TASKS.csv](docs/TASKS.csv)
 

@@ -20,6 +20,7 @@ from bgg_logic import (
     NXN_AUTO, NXN_DECLARED, nxn_progress, nxn_summary,
     SC_MODES, SC_CASUAL, SC_INTERMEDIATE, SC_ANTITHETICAL,
     staircase_progress, staircase_summary, staircase_total, largest_staircase,
+    h_index, h_index_plan,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -1519,7 +1520,7 @@ with tab_challenges:
         (
             sub_calendar, sub_centuries, sub_archaeologist,
             sub_purge, sub_fivedimes, sub_byyear,
-            sub_nxn, sub_stair,
+            sub_nxn, sub_stair, sub_hindex,
         ) = st.tabs([
             "📅 Play Calendar",
             "🗂️ Centuries",
@@ -1529,6 +1530,7 @@ with tab_challenges:
             "📊 Played Each Year",
             "🔟 NxN",
             "🪜 Staircase",
+            "📐 H-Index",
         ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
@@ -2393,3 +2395,113 @@ with tab_challenges:
                     show.columns = ["Step", "BGG", "Game", "Plays", "Needed"]
                     st.dataframe(show, use_container_width=True, hide_index=True,
                                  column_config={"BGG": LINK_COL})
+
+        # ── H-INDEX (T15) ─────────────────────────────────────────────────────
+        with sub_hindex:
+            st.markdown("#### 📐 H-Index")
+            st.markdown(
+                "Your h-index is the largest **h** where your h-th most-played game has at least "
+                "**h** plays (23, 21, 18, 9, 3 → h = 4). Lifetime plays count by default."
+            )
+            hi_set = challenge_settings(
+                "hi", show=["start", "end", "historical", "scope", "exclusions", "play_count"],
+                defaults={"historical": True, "scope": SCOPE_PLAYED},
+                labels={"start": "Challenge start date (for h at the start)",
+                        "end": "Count plays up to"},
+                games=coll,
+            )
+            hi_target_in = int(st.number_input(
+                "Target h (0 = next level)", min_value=0, value=0, step=1, key="hi_target"
+            ))
+
+            if st.button("Load H-Index", key="btn_hi"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                else:
+                    _ap = st.session_state["all_plays"]
+                    pool = apply_exclusions(
+                        games_in_scope(coll, _ap, hi_set["scope"]), hi_set["exclusions"]
+                    )[["objectid", "name"]]
+                    pool = filter_by_play_count(
+                        pool, counts_at(_ap),
+                        hi_set["min_plays"], hi_set["max_plays"], hi_set["include_unplayed"],
+                    )[["objectid", "name"]].drop_duplicates("objectid")
+                    names_hi = pool.set_index("objectid")["name"]
+                    ids = pool["objectid"].astype(int)
+
+                    if hi_set["historical"]:
+                        now_c = counts_at(_ap, hi_set["end"])
+                        start_c = counts_at(_ap, pd.Timestamp(hi_set["start"]) - pd.Timedelta(days=1))
+                    else:
+                        now_c = counts_in_period(_ap, hi_set["start"], hi_set["end"])
+                        start_c = pd.Series(dtype="int64")
+                    now_c = now_c.reindex(ids, fill_value=0)
+                    start_c = start_c.reindex(ids, fill_value=0)
+                    h_now, h_start = h_index(now_c), h_index(start_c)
+                    hi_target = hi_target_in or (h_now + 1)
+                    plan = h_index_plan(now_c, hi_target)
+                    plan["name"] = plan["objectid"].map(names_hi)
+                    need = int(plan["needed"].sum())
+
+                    metric_cards([
+                        ("📐 h now", h_now),
+                        ("🏁 h at start", h_start if hi_set["historical"] else "—"),
+                        ("🎯 Target", hi_target),
+                        ("⏳ Plays needed", need if len(plan) == hi_target else "—"),
+                    ])
+                    st.caption(
+                        ("Lifetime plays up to " if hi_set["historical"] else "Plays from the start date up to ")
+                        + f"{hi_set['end']}."
+                        + (f" h at the start = lifetime plays before {hi_set['start']}."
+                           if hi_set["historical"] else "")
+                    )
+                    if len(plan) < hi_target:
+                        st.warning(
+                            f"Only {len(plan)} game(s) in scope, so h = {hi_target} can't be reached. "
+                            "Widen the scope or include unplayed games."
+                        )
+                    elif need == 0:
+                        st.success(f"🎉 You've reached h = {hi_target}.")
+
+                    st.markdown(f"##### Games to play next for h = {hi_target}")
+                    todo = plan[plan["needed"] > 0]
+                    if todo.empty:
+                        st.caption("Nothing left to play for this target.")
+                    else:
+                        show = todo.assign(bgg_url=bgg_url(todo["objectid"]))[
+                            ["rank", "bgg_url", "name", "plays", "needed"]]
+                        show.columns = ["Rank", "BGG", "Game", "Plays", "Plays needed"]
+                        st.dataframe(show, use_container_width=True, hide_index=True,
+                                     column_config={"BGG": LINK_COL})
+
+                    # Plays by rank, with the line y = rank
+                    ranked = now_c.sort_values(ascending=False)
+                    top = ranked.head(max(30, 2 * max(h_now, hi_target) + 5))
+                    chart = pd.DataFrame({
+                        "rank": range(1, len(top) + 1), "plays": top.values,
+                        "game": [names_hi.get(i, str(i)) for i in top.index],
+                    })
+                    chart["in_h"] = chart["plays"] >= chart["rank"]
+                    fig_hi = go.Figure()
+                    fig_hi.add_bar(
+                        x=chart["rank"], y=chart["plays"], customdata=chart["game"],
+                        marker_color=[THEME["accent"] if v else THEME["card_border"] for v in chart["in_h"]],
+                        hovertemplate="#%{x} %{customdata}: %{y} plays<extra></extra>", name="Plays",
+                    )
+                    fig_hi.add_scatter(
+                        x=chart["rank"], y=chart["rank"], mode="lines", name="y = rank",
+                        line=dict(color="#5b8ef5", dash="dash"),
+                    )
+                    fig_hi.update_layout(
+                        template=THEME["plotly_tmpl"], paper_bgcolor=THEME["plot_paper"],
+                        plot_bgcolor=THEME["plot_bg"], font_color=THEME["plot_font"], height=340,
+                        margin=dict(t=30, b=40), xaxis_title="Rank", yaxis_title="Plays",
+                        yaxis_range=[0, max(int(chart["plays"].head(1).max() if len(chart) else 1),
+                                            len(chart)) * 1.05 if len(chart) else 1],
+                        showlegend=False, title="Plays by rank (gold bars count towards h)",
+                    )
+                    _chart_axes(fig_hi)
+                    st.plotly_chart(fig_hi, use_container_width=True)

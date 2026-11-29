@@ -633,3 +633,35 @@ def largest_staircase(counts) -> int:
         else:
             break
     return best
+
+
+# ── T15: H-Index ──────────────────────────────────────────────────────────────
+def h_index(counts) -> int:
+    """Largest h where the h-th most-played game has at least h plays (23, 21, 18, 9, 3 → 4)."""
+    c = sorted((int(x) for x in counts), reverse=True)
+    h = 0
+    for rank, plays in enumerate(c, start=1):
+        if plays >= rank:
+            h = rank
+        else:
+            break
+    return h
+
+
+def h_index_plan(counts: pd.Series, target: int) -> pd.DataFrame:
+    """Cheapest way to reach h-index ``target``.
+
+    ``counts`` maps ``objectid`` → plays and should include every game in scope
+    (0 for unplayed ones). The cheapest plan is always the ``target`` most-played
+    games, each brought up to ``target`` plays. Returns those games (most played
+    first; ties: lower objectid first) with ``rank``, ``plays`` and ``needed`` =
+    max(0, target − plays). Fewer than ``target`` rows means there aren't enough
+    games in scope.
+    """
+    target = int(target)
+    df = pd.DataFrame({"objectid": counts.index.astype(int), "plays": counts.values.astype("int64")})
+    df = df.sort_values(["plays", "objectid"], ascending=[False, True]).head(max(0, target))
+    df = df.reset_index(drop=True)
+    df.insert(0, "rank", range(1, len(df) + 1))
+    df["needed"] = (target - df["plays"]).clip(lower=0).astype("int64")
+    return df

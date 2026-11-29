@@ -104,7 +104,7 @@ the challenge period, **L** means lifetime plays.
 | NxN (10x10) | **built** (T13) | P | All played | — | ⭐⭐⭐ |
 | Staircase | **built** (T14) | P | All played | — | ⭐⭐⭐ |
 | Lifetime Staircase | planned | L | All played | — | ⭐⭐ |
-| H-Index | planned | L | All played | — | ⭐⭐⭐ |
+| H-Index | **built** (T15) | L | All played | — | ⭐⭐⭐ |
 | Five and Dime | **exists**; date filter (T11) and level presets (T12) done | P | Owned | — | ⭐⭐⭐ |
 | Deep Dive | planned | L | All played | — | ⭐⭐⭐ |
 | Diversity | planned | P | All played | — | ⭐⭐⭐ |
@@ -127,7 +127,7 @@ the challenge period, **L** means lifetime plays.
 
 | Filter | Status | Used by | Priority |
 |---|---|---|:-:|
-| Play-count filter (min/max lifetime plays) | **exists** (T09) in Play Purge and Five and Dime; H-Index when built | Play Purge, Five and Dime, H-Index | ⭐⭐⭐ |
+| Play-count filter (min/max lifetime plays) | **exists** (T09) in Play Purge, Five and Dime and H-Index (T15) | Play Purge, Five and Dime, H-Index | ⭐⭐⭐ |
 | Include expansions checkbox | **exists** (T10), Collection tab only, off by default | Collection tab display; other tabs use base games only | ⭐⭐ |
 
 ---
@@ -222,6 +222,11 @@ Also show h at the start date compared with now.
 
 **Output:** current h, h at the start, the target, games to play next (with the plays each
 needs), and a chart of plays by rank with the line y = rank.
+
+**Built (T15):** sub-tab 📐 H-Index. Target 0 means h + 1; a bigger target lists every game
+still short of it among your top-T games. Use scope *Owned only* (with *Include unplayed*) to let
+unplayed owned games count as candidates. With historical off, only plays in the period count and
+h at the start is not shown. Code: `h_index()`, `h_index_plan()` in `bgg_logic.py`.
 
 #### Five and Dime
 **Exists:** one target applies to every owned game.
