@@ -15,6 +15,7 @@ from bgg_logic import (
     plays_in_period, counts_in_period, counts_at, games_in_scope, apply_exclusions,
     filter_by_play_count, plays_problem,
     milestones_in_period, closest_to_targets,
+    FIVE_AND_DIME_LEVELS, FD_OBSESSED, FD_CUSTOM, five_and_dime_goal,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -374,6 +375,29 @@ def metric_cards(items: list) -> None:
             unsafe_allow_html=True,
         )
     st.markdown("")
+
+
+def fd_level_summary(level, counts, custom_count, custom_mode, obsessed_all, historical):
+    """Five and Dime level card (T12): games at 5 / 10 against the chosen level."""
+    n5, n10, all_played = counts
+    g = five_and_dime_goal(level, n5, n10, custom_count, custom_mode,
+                           all_played if obsessed_all else None)
+    how = "reached in the period" if historical else "with that many plays in the period"
+    if level == FD_OBSESSED and obsessed_all:
+        tiles = [("🎯 Played games at 5+", f"{all_played[0]}/{all_played[1]}")]
+    else:
+        tiles = [("🖐️ Games at 5", n5)] + ([] if level == FD_OBSESSED else [("🔟 Games at 10", n10)])
+    metric_cards([(f"🏅 {level}", "✅ Done" if g["done"] else "In progress")] + tiles)
+    if g["done"]:
+        st.success(f"**{level}** complete: {g['goal']} ({how}).")
+    else:
+        left = []
+        if g["need_5"]:
+            left.append(f"{g['need_5']} more game(s) to 5")
+        if g["need_10"] and not (level == FD_OBSESSED):
+            left.append(f"{g['need_10']} more game(s) to 10")
+        joiner = " and " if (level in ("Normal", "Extreme") or (level == FD_CUSTOM and custom_mode == "and")) else " or "
+        st.info(f"**{level}** goal: {g['goal']} ({how}). Still needed: {joiner.join(left)}.")
 
 
 # ── BGG API helpers ─────────────────────────────────────────────────────────────
@@ -1841,6 +1865,38 @@ with tab_challenges:
                     "Play target per game", min_value=1, value=5, step=1, key="fd_target"
                 )
 
+            # T12: level presets (games that reached 5 and 10 plays)
+            fd_level_names = list(FIVE_AND_DIME_LEVELS) + [FD_OBSESSED, FD_CUSTOM]
+            lc1, lc2, lc3 = st.columns(3)
+            with lc1:
+                fd_level = st.selectbox(
+                    "Level", fd_level_names, index=1, key="fd_level",
+                    help="Easy: 5 games to 5 or 10 plays · Normal: 5 to 5 and 5 to 10 · "
+                         "Hard: 10 to 5 or 10 · Extreme: 10 to 5 and 10 to 10 · "
+                         "Obsessed: your own number of games to 5, or every played game to 5.",
+                )
+            fd_custom_count, fd_custom_mode, fd_obsessed_all = None, "or", False
+            if fd_level == FD_OBSESSED:
+                with lc2:
+                    fd_obsessed_all = st.radio(
+                        "Obsessed goal", ["A number of games to 5", "All played games to 5"],
+                        key="fd_obsessed_goal",
+                    ) == "All played games to 5"
+                if not fd_obsessed_all:
+                    with lc3:
+                        fd_custom_count = st.number_input(
+                            "Games to 5 plays", min_value=1, value=20, step=1, key="fd_obsessed_count"
+                        )
+            elif fd_level == FD_CUSTOM:
+                with lc2:
+                    fd_custom_count = st.number_input(
+                        "Games per target", min_value=1, value=5, step=1, key="fd_custom_count"
+                    )
+                with lc3:
+                    fd_custom_mode = "and" if st.radio(
+                        "Need", ["5 plays or 10 plays", "5 plays and 10 plays"], key="fd_custom_mode",
+                    ).endswith("and 10 plays") else "or"
+
             if st.button("Load Five and Dime", key="btn_fd"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -1866,7 +1922,13 @@ with tab_challenges:
                     if fd_set["historical"]:
                         # T11: which games reached 5 / 10 lifetime plays in the period
                         ms = milestones_in_period(
-                            _ap, owned_fd["objectid"], fd_set["start"], fd_set["end"], fd_targets
+                            _ap, owned_fd["objectid"], fd_set["start"], fd_set["end"],
+                            sorted(set(fd_targets) | {5, 10}),
+                        )
+                        _played = ms["plays_at_end"] > 0
+                        fd_counts = (
+                            int(ms["reached_5"].sum()), int(ms["reached_10"].sum()),
+                            (int((ms["plays_at_end"] >= 5).sum()), int(_played.sum())),
                         )
                         ms["name"] = ms["objectid"].map(names_fd)
                         ms["bgg_url"] = bgg_url(ms["objectid"])
@@ -1876,6 +1938,8 @@ with tab_challenges:
                             + [(scope_label, len(ms))]
                         )
                         st.caption(f"Period: {period_txt}. Plays before = lifetime plays up to the day before the start.")
+                        fd_level_summary(fd_level, fd_counts, fd_custom_count, fd_custom_mode,
+                                         fd_obsessed_all, fd_set["historical"])
 
                         for t in fd_targets:
                             hit = ms[ms[f"reached_{t}"]].sort_values(f"date_{t}")
@@ -1889,7 +1953,12 @@ with tab_challenges:
                             st.dataframe(show, use_container_width=True, hide_index=True,
                                          column_config={"BGG": LINK_COL})
 
-                        close = closest_to_targets(ms, n=15)
+                        _ms_t = ms.copy()
+                        _ms_t["next_target"] = pd.array([None] * len(_ms_t), dtype="Int64")
+                        for _t in reversed(fd_targets):
+                            _ms_t["next_target"] = _ms_t["next_target"].mask(_ms_t["plays_at_end"] < _t, _t)
+                        _ms_t["to_go"] = (_ms_t["next_target"] - _ms_t["plays_at_end"]).astype("Int64")
+                        close = closest_to_targets(_ms_t, n=15)
                         st.markdown(f"##### Closest to {' or '.join(map(str, fd_targets))}")
                         if close.empty:
                             st.caption("Every game in scope has reached every target.")
@@ -1907,6 +1976,11 @@ with tab_challenges:
                         fd_df["remaining"] = (fd_target - fd_df["plays_in_range"]).clip(lower=0)
                         fd_df["bgg_url"] = bgg_url(fd_df["objectid"])
 
+                        _pr = fd_df["plays_in_range"]
+                        fd_counts = (
+                            int((_pr >= 5).sum()), int((_pr >= 10).sum()),
+                            (int((_pr >= 5).sum()), int((_pr > 0).sum())),
+                        )
                         completed = int((fd_df["plays_in_range"] >= fd_target).sum())
                         in_progress = int(((fd_df["plays_in_range"] > 0) & (fd_df["plays_in_range"] < fd_target)).sum())
                         not_started = int((fd_df["plays_in_range"] == 0).sum())
@@ -1916,6 +1990,8 @@ with tab_challenges:
                             ("⬜ Not started", not_started), (scope_label, len(fd_df)),
                         ])
                         st.caption(f"Period: {period_txt}.")
+                        fd_level_summary(fd_level, fd_counts, fd_custom_count, fd_custom_mode,
+                                         fd_obsessed_all, fd_set["historical"])
 
                         # Progress donut
                         fig_donut = go.Figure(go.Pie(

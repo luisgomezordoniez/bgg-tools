@@ -100,3 +100,52 @@ def test_closest_orders_by_plays_to_go_with_ties_by_plays():
     # games 1 (4→5) and 2 (9→10) both need 1; the one with more plays comes first
     assert list(c["objectid"]) == [2, 1, 3]
     assert 4 not in set(c["objectid"])  # already at 10
+
+
+# ── T12: levels ───────────────────────────────────────────────────────────────
+import pytest  # noqa: E402
+
+from bgg_logic import FIVE_AND_DIME_LEVELS, five_and_dime_goal  # noqa: E402
+
+
+@pytest.mark.parametrize("level,n5,n10,done", [
+    ("Easy", 5, 0, True), ("Easy", 0, 5, True), ("Easy", 4, 4, False),
+    ("Normal", 5, 5, True), ("Normal", 5, 4, False), ("Normal", 9, 0, False),
+    ("Hard", 10, 0, True), ("Hard", 0, 10, True), ("Hard", 9, 9, False),
+    ("Extreme", 10, 10, True), ("Extreme", 10, 9, False),
+    ("Easy", 0, 0, False),
+])
+def test_preset_levels(level, n5, n10, done):
+    assert five_and_dime_goal(level, n5, n10)["done"] is done
+
+
+def test_needs_are_what_is_left():
+    g = five_and_dime_goal("Normal", 3, 5)
+    assert (g["need_5"], g["need_10"]) == (2, 0)
+    assert "5 games to 5 plays and 5 games to 10 plays" == g["goal"]
+
+
+def test_custom_level_or_and():
+    assert five_and_dime_goal("Custom", 3, 0, custom_count=3, custom_mode="or")["done"]
+    assert not five_and_dime_goal("Custom", 3, 0, custom_count=3, custom_mode="and")["done"]
+
+
+def test_obsessed_custom_count_only_counts_fives():
+    assert not five_and_dime_goal("Obsessed", 19, 50, custom_count=20)["done"]
+    assert five_and_dime_goal("Obsessed", 20, 0, custom_count=20)["done"]
+
+
+def test_obsessed_all_played_games():
+    g = five_and_dime_goal("Obsessed", 0, 0, all_played=(40, 42))
+    assert not g["done"] and g["need_5"] == 2
+    assert five_and_dime_goal("Obsessed", 0, 0, all_played=(0, 0))["done"]  # nothing played yet
+
+
+def test_unknown_level_raises():
+    with pytest.raises(ValueError):
+        five_and_dime_goal("Legendary", 1, 1)
+
+
+def test_levels_table_matches_spec():
+    assert FIVE_AND_DIME_LEVELS == {"Easy": (5, "or"), "Normal": (5, "and"),
+                                    "Hard": (10, "or"), "Extreme": (10, "and")}

@@ -105,7 +105,7 @@ the challenge period, **L** means lifetime plays.
 | Staircase | planned | P | All played | — | ⭐⭐⭐ |
 | Lifetime Staircase | planned | L | All played | — | ⭐⭐ |
 | H-Index | planned | L | All played | — | ⭐⭐⭐ |
-| Five and Dime | **exists**; date filter done (T11), needs level presets | P | Owned | — | ⭐⭐⭐ |
+| Five and Dime | **exists**; date filter (T11) and level presets (T12) done | P | Owned | — | ⭐⭐⭐ |
 | Deep Dive | planned | L | All played | — | ⭐⭐⭐ |
 | Diversity | planned | P | All played | — | ⭐⭐⭐ |
 | Centuries | **exists**, needs extending | P | All played | ranking snapshot | ⭐⭐ |
@@ -225,8 +225,12 @@ needs), and a chart of plays by rank with the line y = rank.
 | Extreme | 10 games to 5 plays **and** 10 games to 10 plays |
 | Obsessed | custom count, or all owned-and-played games up to 5 |
 
-**Changes needed:** add the level presets (counting games that reached ≥5 and ≥10),
-and use the global historical toggle. Is it "plays this year" or lifetime totals?
+**Level presets (built in T12):** a Level selector counts the games at ≥5 and ≥10 plays
+(reached in the period with historical on, plays in the period with it off) against the table above.
+*Obsessed* is either your own number of games to 5, or every played game in scope to 5 (lifetime
+plays at the end date with historical on). *Custom* sets the number of games and whether 5 **or**/**and**
+10 is needed. Code: `five_and_dime_goal()` and `FIVE_AND_DIME_LEVELS` in `bgg_logic.py`.
+It uses the global historical toggle. Is it "plays this year" or lifetime totals?
 The community runs it both ways, so default to plays in the period.
 
 **Start/end date filter** (request: Chuck Berry; **built in T11**). With the historical toggle **on**, the

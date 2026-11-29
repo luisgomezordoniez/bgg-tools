@@ -263,3 +263,63 @@ def closest_to_targets(milestones: pd.DataFrame, n: int = 10) -> pd.DataFrame:
     left = milestones[milestones["next_target"].notna()]
     return left.sort_values(["to_go", "plays_at_end", "objectid"], ascending=[True, False, True]).head(n)
 
+
+
+# ── T12: Five and Dime levels ─────────────────────────────────────────────────
+FD_OBSESSED = "Obsessed"
+FD_CUSTOM = "Custom"
+# level → (games needed, "or" / "and"): "or" = that many games to 5 OR to 10 plays,
+# "and" = that many games to 5 AND that many to 10.
+FIVE_AND_DIME_LEVELS = {
+    "Easy":    (5, "or"),
+    "Normal":  (5, "and"),
+    "Hard":    (10, "or"),
+    "Extreme": (10, "and"),
+}
+
+
+def five_and_dime_goal(
+    level: str,
+    n5: int,
+    n10: int,
+    custom_count: int | None = None,
+    custom_mode: str = "or",
+    all_played: tuple[int, int] | None = None,
+) -> dict:
+    """Is a Five and Dime level met?
+
+    * ``n5`` / ``n10`` = games that reached 5 / 10 plays (however the tab counts them).
+    * Easy … Extreme use FIVE_AND_DIME_LEVELS.
+    * ``Custom``: ``custom_count`` games, with ``custom_mode`` "or" / "and".
+    * ``Obsessed``: ``custom_count`` games to 5, or, when ``all_played=(at_5, played)``
+      is given, every played game in scope to 5 (``at_5`` of ``played`` are there).
+
+    Returns ``{"goal": str, "done": bool, "need_5": int, "need_10": int}``; need_* is
+    how many more games are still needed for that target (0 when it isn't required
+    or is met; for "or" levels both show what's left on each side).
+    """
+    if level == FD_OBSESSED:
+        if all_played is not None:
+            at5, played = all_played
+            need = max(0, int(played) - int(at5))
+            return {"goal": f"All {played} played games to 5 plays", "done": need == 0,
+                    "need_5": need, "need_10": 0}
+        count = int(custom_count or 0)
+        need = max(0, count - int(n5))
+        return {"goal": f"{count} games to 5 plays", "done": need == 0, "need_5": need, "need_10": 0}
+    if level == FD_CUSTOM:
+        count, mode = int(custom_count or 0), custom_mode
+    elif level in FIVE_AND_DIME_LEVELS:
+        count, mode = FIVE_AND_DIME_LEVELS[level]
+    else:
+        raise ValueError(f"Unknown Five and Dime level: {level!r}")
+    need5, need10 = max(0, count - int(n5)), max(0, count - int(n10))
+    if mode == "or":
+        done = need5 == 0 or need10 == 0
+        goal = f"{count} games to 5 plays or {count} games to 10 plays"
+    elif mode == "and":
+        done = need5 == 0 and need10 == 0
+        goal = f"{count} games to 5 plays and {count} games to 10 plays"
+    else:
+        raise ValueError(f"Unknown mode: {mode!r}")
+    return {"goal": goal, "done": done, "need_5": need5, "need_10": need10}
