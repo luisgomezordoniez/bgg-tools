@@ -1927,7 +1927,7 @@ with tab_challenges:
 
             fd_set = challenge_settings(
                 "fd", show=["start", "end", "historical", "scope", "exclusions", "play_count"],
-                defaults={"historical": False},
+                defaults={"historical": True},  # lifetime version by default (Luis, 2026-11-29)
                 games=coll,
             )
             fd_targets = sorted(st.multiselect(

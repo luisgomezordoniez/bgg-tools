@@ -105,7 +105,7 @@ the challenge period, **L** means lifetime plays.
 | Staircase | **built** (T14) | P | All played | — | ⭐⭐⭐ |
 | Lifetime Staircase | planned | L | All played | — | ⭐⭐ |
 | H-Index | **built** (T15) | L | All played | — | ⭐⭐⭐ |
-| Five and Dime | **exists**; date filter (T11) and level presets (T12) done | P | Owned | — | ⭐⭐⭐ |
+| Five and Dime | **exists**; date filter (T11) and level presets (T12) done | L (P optional) | Owned | — | ⭐⭐⭐ |
 | Deep Dive | **built** (T18) | L | All played | — | ⭐⭐⭐ |
 | Diversity | **built** (T16) | P | All played | — | ⭐⭐⭐ |
 | Centuries | **exists**, needs extending | P | All played | ranking snapshot | ⭐⭐ |
@@ -246,8 +246,9 @@ h at the start is not shown. Code: `h_index()`, `h_index_plan()` in `bgg_logic.p
 *Obsessed* is either your own number of games to 5, or every played game in scope to 5 (lifetime
 plays at the end date with historical on). *Custom* sets the number of games and whether 5 **or**/**and**
 10 is needed. Code: `five_and_dime_goal()` and `FIVE_AND_DIME_LEVELS` in `bgg_logic.py`.
-It uses the global historical toggle. Is it "plays this year" or lifetime totals?
-The community runs it both ways, so default to plays in the period.
+It uses the global historical toggle. The community runs it both ways; **the app defaults to the
+lifetime version (Count historical plays ON)**: a game counts when its lifetime plays reach 5 or 10
+during the period. Turning the toggle OFF is the alternative: only plays in the period count.
 
 **Start/end date filter** (request: Chuck Berry; **built in T11**). With the historical toggle **on**, the
 question becomes "which games *reached* 5 or 10 lifetime plays during the period?"
