@@ -276,9 +276,14 @@ geeklist / forum BBCode to paste on BGG and then keep updating by hand (copy but
   (y = the level's game count). Row = strip of t badges (min(S, t) before, then min(P, t − that) in period,
   the rest slots) + TAB + name + TAB + S, or the new-game badge when S = 0 (S = plays before the start,
   P = plays in the period).
-- *Order:* completed games in the order they reached t, a blank line, then candidates (Fives S < 5,
-  Dimes 5 ≤ S < 10): new games first, then S ascending, then name. Uses the tab's scope, exclusions
-  and play-count filter.
+- *Order:* completed games in the order they reached t, a blank line, then candidates: new games first,
+  then S ascending, then name. Uses the tab's scope, exclusions and play-count filter.
+- *One section per game* (`five_and_dime_sections()`): a game counts for Fives **or** Dimes, never both.
+  Fives completed = S < 5 ≤ E; Dimes completed = S < 10 ≤ E. With both targets, Fives keeps only the
+  first *y* games to reach 5, and later ones move up to the Dimes candidates. A game that went from under
+  5 to 10+ counts for Dimes, unless Fives is short and Dimes has more than *y*. Fives candidates: E < 5.
+  Dimes candidates: S < 10 and E < 10 that started at 5+ **or** reached 5+ by the end date (e.g. Sky Team
+  at 4 → 9 in the 2025 post), and aren't already listed under Fives.
 - *Code:* `build_five_and_dime_post()` and the reusable `badge_strip()` in `bgg_logic.py`.
 
 #### Deep Dive

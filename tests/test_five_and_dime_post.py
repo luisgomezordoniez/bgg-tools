@@ -167,3 +167,63 @@ def test_custom_badges():
 def test_zero_games():
     text = post(make([]), [], targets=(5, 10))
     assert "[b]Progress: 0/5[/b]" in text
+
+
+# ── one section per game (Sky Team rule) ──────────────────────────────────────
+from bgg_logic import five_and_dime_sections  # noqa: E402
+
+
+def sections(plays, ids, targets=(5, 10), cap=5):
+    m = milestones_in_period(plays, ids, "2025-01-01", "2025-12-31", (5, 10))
+    m["name"] = m["objectid"].map(lambda i: NAMES.get(i, f"G{i}"))
+    sec = five_and_dime_sections(m, targets, cap)
+    ids_of = lambda idx: [int(m.at[i, "objectid"]) for i in idx]  # noqa: E731
+    return {t: {k: ids_of(v) for k, v in d.items()} for t, d in sec.items()}
+
+
+def test_extra_fives_move_up_to_dimes_candidates():
+    # 6 games go 4 → 5..9 in 2025 (cap 5): the last one to reach 5 moves to Dimes
+    rows = [("2024-01-01", g, 4) for g in range(1, 7)]
+    rows += [(f"2025-0{g}-01", g, 1 + (g == 6) * 4) for g in range(1, 7)]  # game 6 ends at 9
+    sec = sections(make(rows), range(1, 7))
+    assert sec[5]["completed"] == [1, 2, 3, 4, 5]
+    assert sec[10]["candidates"] == [6]
+    assert sec[10]["completed"] == []
+
+
+def test_game_under_five_at_start_but_five_by_end_is_a_dimes_candidate_when_fives_full():
+    # Sky Team: 4 at the start, 9 at the end; Fives already has 5 others
+    rows = [("2024-01-01", g, 4) for g in range(1, 6)] + [("2025-01-0%d" % g, g, 1) for g in range(1, 6)]
+    rows += [("2024-01-01", 7, 4), ("2025-06-01", 7, 5)]
+    text = post(make(rows), list(range(1, 6)) + [7], year=2025)
+    lines = text.split("\n")
+    dimes = lines.index("[b]Dimes[/b]")
+    assert f"{strip((B, 4), (I, 5), (S, 1))}\tGizmos\t4" in lines[dimes:]
+    assert sum("\tGizmos\t" in line for line in lines) == 1  # listed once only
+
+
+def test_under_five_to_ten_counts_once_and_prefers_dimes():
+    plays = make([("2025-02-01", 1, 10)])            # 0 → 10
+    sec = sections(plays, [1])
+    assert sec[10]["completed"] == [1] and sec[5]["completed"] == []
+
+
+def test_under_five_to_ten_moves_back_to_fives_when_dimes_has_spare():
+    rows = [("2024-01-01", g, 6) for g in (11, 12)] + [("2025-03-01", g, 4) for g in (11, 12)]  # 6 → 10
+    rows += [("2025-01-10", 1, 10)]                  # 0 → 10, could fill Fives
+    sec = sections(make(rows), [1, 11, 12], cap=2)
+    assert sec[10]["completed"] == [11, 12]
+    assert sec[5]["completed"] == [1]
+
+
+def test_each_game_in_one_section_only():
+    rows = [("2024-01-01", g, g % 9) for g in range(1, 20)] + [("2025-05-01", g, g % 6) for g in range(1, 20)]
+    sec = sections(make(rows), range(1, 20), cap=3)
+    listed = [g for t in sec.values() for part in t.values() for g in part]
+    assert len(listed) == len(set(listed))
+
+
+def test_only_dimes_selected_includes_games_reaching_five():
+    plays = make([("2024-01-01", 1, 3), ("2025-02-01", 1, 3)])  # 3 → 6
+    sec = sections(plays, [1], targets=(10,))
+    assert sec == {10: {"completed": [], "candidates": [1]}}

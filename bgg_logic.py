@@ -370,6 +370,72 @@ def five_and_dime_level_count(level: str, custom_count: int | None = None,
     return int(custom_count or 0)
 
 
+def five_and_dime_sections(milestones: pd.DataFrame, targets=(5, 10), level_count: int | None = None) -> dict:
+    """Split games between the Fives and Dimes sections of the BGG post.
+
+    S = plays before the period, E = lifetime plays at the end. **A game counts
+    in one section only.**
+
+    * Fives completed: S < 5 <= E, in the order they reached 5 (``date_5``).
+    * Dimes completed: S < 10 <= E, in the order they reached 10 (``date_10``).
+    * A game that went from under 5 to 10+ in the period could fill either.
+      It goes to Dimes, unless Fives is short of ``level_count`` and Dimes has
+      more than it needs; then the latest such games move back to Fives.
+    * With both targets, Fives keeps only the first ``level_count`` games that
+      reached 5. Later ones (still under 10) move up to the Dimes candidates.
+    * Fives candidates: S < 5 and E < 5. Dimes candidates: S < 10, not at 10,
+      that started at 5+ **or** reached 5+ by the end (like Sky Team in the
+      2025 post), and aren't already listed under Fives.
+
+    ``level_count`` None means no cap. Returns ``{target: {"completed": [index…],
+    "candidates": [index…]}}`` for the selected targets (index labels of
+    ``milestones``).
+    """
+    m = milestones
+    S = m["plays_before"].astype(int)
+    E = m["plays_at_end"].astype(int)
+    tset = set(int(t) for t in targets)
+    cap = None if level_count is None else int(level_count)
+
+    def by_date(idx, col):
+        return list(m.loc[list(idx)].assign(_d=lambda d: d[col])
+                    .sort_values(["_d", "name"], kind="stable").index)
+
+    def cands(mask):
+        sel = m[mask].assign(_s=lambda d: d["plays_before"], _new=lambda d: d["plays_before"] != 0)
+        return list(sel.sort_values(["_new", "_s", "name"], kind="stable").index)
+
+    only5 = set(m.index[(S < 5) & (E >= 5) & (E < 10)])
+    both = set(m.index[(S < 5) & (E >= 10)])
+    dimes_only = set(m.index[(S >= 5) & (S < 10) & (E >= 10)])
+    out = {}
+    if 10 not in tset:
+        fives = by_date(only5 | both, "date_5")
+        out[5] = {"completed": fives, "candidates": cands((S < 5) & (E < 5))}
+        return out
+    if 5 not in tset:
+        out[10] = {"completed": by_date(dimes_only | both, "date_10"),
+                   "candidates": cands((S < 10) & (E < 10) & ((S >= 5) | (E >= 5)))}
+        return out
+
+    dimes = by_date(dimes_only | both, "date_10")
+    fives = by_date(only5, "date_5")
+    # Fives short and Dimes has spare games that also reached 5: move the latest back
+    movable = [i for i in reversed(dimes) if i in both]
+    while cap is not None and len(fives) < cap and len(dimes) > cap and movable:
+        i = movable.pop(0)
+        dimes.remove(i)
+        fives.append(i)
+    fives = by_date(fives, "date_5")
+    if cap is not None and len(fives) > cap:
+        fives = fives[:cap]  # the rest (still under 10) become Dimes candidates below
+    in_fives = set(fives)
+    dimes_cand = cands((S < 10) & (E < 10) & ((S >= 5) | (E >= 5)) & ~m.index.isin(list(in_fives)))
+    out[5] = {"completed": fives, "candidates": cands((S < 5) & (E < 5))}
+    out[10] = {"completed": dimes, "candidates": dimes_cand}
+    return out
+
+
 def build_five_and_dime_post(
     milestones: pd.DataFrame,
     level: str,
@@ -390,10 +456,10 @@ def build_five_and_dime_post(
     ``name`` column added. For each game: S = plays before the period
     (``plays_before``) and P = plays in the period (``plays_at_end - plays_before``).
 
-    * A game is **completed** for target t when S < t <= S + P; completed rows come
-      first, in the order they reached t (``date_<t>``), then a blank line, then
-      the candidates: Fives S < 5, Dimes 5 <= S < 10 (new games, S = 0, first,
-      then S ascending, then name).
+    * Which game goes in which section is decided by ``five_and_dime_sections``:
+      each game is listed in one section only. Completed rows come first, in the
+      order they reached the target, then a blank line, then the candidates
+      (new games, S = 0, first, then S ascending, then name).
     * Row = badge strip of t badges (min(S, t) before-period, then
       min(P, t − that) in-period, the rest slots) + TAB + name + TAB + S, or the
       new-game badge when S = 0.
@@ -409,14 +475,15 @@ def build_five_and_dime_post(
     E = m["plays_at_end"].astype(int)
     targets = [t for t in (5, 10) if t in set(int(x) for x in targets)]
 
-    done = {t: (S < t) & (E >= t) for t in (5, 10)}
     played_total = int((E > 0).sum())
     at5 = int((E >= 5).sum())
+    y = five_and_dime_level_count(level, custom_count, played_total if obsessed_all else None)
+    sections = five_and_dime_sections(m, targets, y)
     goal = five_and_dime_goal(
-        level, int(done[5].sum()), int(done[10].sum()), custom_count, custom_mode,
+        level, len(sections.get(5, {}).get("completed", [])),
+        len(sections.get(10, {}).get("completed", [])), custom_count, custom_mode,
         (at5, played_total) if obsessed_all else None,
     )
-    y = five_and_dime_level_count(level, custom_count, played_total if obsessed_all else None)
 
     if year is not None:
         in_p, before_p, new_p, start_p = (f"from {year}", f"from before {year}",
@@ -444,18 +511,11 @@ def build_five_and_dime_post(
         return f"{strip}\t{m.at[i, 'name']}\t{start}"
 
     for t in targets:
-        lo = 0 if t == 5 else 5
-        # (assign with a lambda: a Series would add rows back to an empty frame)
-        completed = m[done[t]].assign(_d=lambda d: d[f"date_{t}"])
-        completed = completed.sort_values(["_d", "name"], kind="stable")
-        cand = m[~done[t] & (S >= lo) & (S < t)].assign(
-            _s=lambda d: d["plays_before"], _new=lambda d: d["plays_before"] != 0
-        )
-        cand = cand.sort_values(["_new", "_s", "name"], kind="stable")
-        lines += ["", f"[b]{FD_SECTION_NAMES[t]}[/b]", "", f"[b]Progress: {len(completed)}/{y}[/b]"]
-        lines += [row(i, t) for i in completed.index]
+        sec = sections[t]
+        lines += ["", f"[b]{FD_SECTION_NAMES[t]}[/b]", "", f"[b]Progress: {len(sec['completed'])}/{y}[/b]"]
+        lines += [row(i, t) for i in sec["completed"]]
         lines.append("")
-        lines += [row(i, t) for i in cand.index]
+        lines += [row(i, t) for i in sec["candidates"]]
     while lines and lines[-1] == "":
         lines.pop()
     return "\n".join(lines) + "\n"
