@@ -1,0 +1,67 @@
+Comment for claude: Here I aimed for at least three plays per each date.
+
+I'll try to get close to three plays per date on at least 50% of my missing days!
+
+Progress: 17/25
+
+
+[microbadge=39148]	jan-17	:star: ⭐ ⭐
+[microbadge=39149]	jan-21	:star: :star: [microbadge=39149]
+[microbadge=39149]	jan-29	:star: [microbadge=39149] [microbadge=39149]
+
+[microbadge=39149]	feb-29	:star: :star: [microbadge=39149]
+
+[microbadge=39149]	mar-06	:star: [microbadge=39149] [microbadge=39149]
+[microbadge=39149]      mar-12	:star: :star: [microbadge=39149]
+[microbadge=39148]	mar-24	:star: :star: :star:
+
+[microbadge=39149]     apr-17	:star: :star: [microbadge=39149]
+
+[microbadge=39149]      may-18	 [microbadge=39149]  [microbadge=39149]  [microbadge=39149]
+[microbadge=39148]	may-29	:star: :star: :star:
+[microbadge=39149]	may-30	:star: :star: :nostar:
+
+[microbadge=39148]	jun-03	:star: :star: :star:
+[microbadge=39148]	jun-04	:star: :star: :star:
+[microbadge=39148]	jun-10	:star: :nostar: :star:
+
+[microbadge=39148]	jul-03	:star: :star: :star:
+[microbadge=39149]	jul-11	:star: :star: :nostar:
+[microbadge=39149]	jul-29	:star: :nostar: :nostar:
+
+[microbadge=39149]	aug-06	:star: :star: :nostar:
+[microbadge=39149]	aug-11	:star: :star: :nostar:
+[microbadge=39149]	aug-27	:star: :nostar: :nostar:
+[microbadge=39148]	aug-30	:star: :star: :star:
+[microbadge=39148]	aug-31	:star: :star: :star:
+
+[microbadge=39148]	sep-07	:star: :star: :star:
+[microbadge=39148]	sep-09	:star: :star: :star:
+[microbadge=39148]	sep-11	:star: :star: :star:
+[microbadge=39149]	sep-15	:star: :star: :nostar:
+[microbadge=39149]	sep-18	:star: :star: :nostar:
+[microbadge=39149]	sep-22	:nostar: :nostar: :nostar:
+[microbadge=39149]	sep-25	:star: :nostar: :nostar:
+[microbadge=39149]	sep-30	:star: :nostar: :nostar:
+
+[microbadge=39149]	oct-01	:star: :star: :nostar:
+[microbadge=39148]	oct-02	:star: :star: :star:
+[microbadge=39148]	oct-04	:star: :star: :star:
+[microbadge=39149]	oct-09	:nostar: :nostar: :nostar:
+[microbadge=39149]	oct-13	:star: :star: :nostar:
+[microbadge=39149]	oct-16	:star: :star: :nostar:
+[microbadge=39148]	oct-17	:star: :star: :star:
+[microbadge=39149]	oct-20	:nostar: :nostar: :nostar:
+[microbadge=39148]	oct-23	:star: :star: :star:
+[microbadge=39149]	oct-30	:star: :nostar: :nostar:
+
+[microbadge=39148]	nov-06	:star: :star: :nostar:
+[microbadge=39149]	nov-07	:nostar: :nostar: :nostar:
+[microbadge=39149]	nov-12	:star: :star: :nostar:
+[microbadge=39149]	nov-18	:nostar: :nostar: :nostar:
+[microbadge=39144]	nov-26	:star: :star: :nostar:
+[microbadge=39144]	nov-28	:star: :nostar: :nostar:
+[microbadge=39144]	nov-29	:star: :nostar: :nostar:
+
+[microbadge=39144]	dec-06	:star: :nostar: :nostar:
+[microbadge=39144]	dec-11	:star: :star: :nostar:
