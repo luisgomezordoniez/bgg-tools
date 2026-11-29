@@ -1057,3 +1057,36 @@ def expansions_challenge(
     out["n_expansions"] = out["n_expansions"].astype("int64")
     out["covered"] = (out["expansions_played"] > 0) if require_expansion_play else (out["base_plays"] > 0)
     return out[cols].sort_values(["covered", "base_name"], ascending=[False, True]).reset_index(drop=True)
+
+
+# ── T21: /thing details (mechanics, categories, families, designers) ─────────
+DETAIL_LIST_COLS = ["mechanics", "categories", "families", "designers"]
+DETAIL_COLUMNS = [
+    "objectid", "name", "year", "year_int", "type", "rank", "thumbnail",
+    "avgweight", "baverage", "playingtime", "mechanic", *DETAIL_LIST_COLS,
+]
+
+
+def details_frame(things: list[dict]) -> pd.DataFrame:
+    """``game_details`` from ``bgg_api.parse_thing_details`` output.
+
+    One row per (game, mechanic) — games with no mechanic get one row with
+    ``mechanic == ""`` — so the Mechanics tab keeps working. Per-game columns:
+    ``year`` (string, "" when unknown, like the collection), ``year_int``,
+    ``type``, ``rank`` and the link lists as tuples (hashable).
+    """
+    rows = []
+    for t in things:
+        base = {k: t.get(k) for k in ("objectid", "name", "type", "rank", "thumbnail",
+                                       "avgweight", "baverage", "playingtime")}
+        base["year"] = str(t["year"]) if t.get("year") else ""
+        base["year_int"] = t.get("year")
+        for k in DETAIL_LIST_COLS:
+            base[k] = tuple(t.get(k) or ())
+        for mech in base["mechanics"] or ("",):
+            rows.append({**base, "mechanic": mech})
+    df = pd.DataFrame(rows, columns=DETAIL_COLUMNS)
+    df["year_int"] = pd.to_numeric(df["year_int"], errors="coerce")
+    df["rank"] = pd.to_numeric(df["rank"], errors="coerce").astype("Int64")
+    return df
+

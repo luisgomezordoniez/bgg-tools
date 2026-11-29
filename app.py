@@ -9,7 +9,10 @@ import plotly.express as px
 import plotly.graph_objects as go
 import datetime as dt
 
-from bgg_api import BGGError, BGGAuthError, get_xml as bgg_get_xml, parse_thing_links
+from bgg_api import (
+    BGGError, BGGAuthError, get_xml as bgg_get_xml, parse_thing_links,
+    parse_thing_details, THING_BATCH,
+)
 from bgg_logic import (
     SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_PLAYED, SCOPE_RATED,
     plays_in_period, counts_in_period, counts_at, games_in_scope, apply_exclusions,
@@ -25,6 +28,7 @@ from bgg_logic import (
     MN_ZERO, MN_FIXED, MN_CHECKPOINTS, magic_number, magic_checkpoint,
     DEEP_DIVE_LEVELS, DD_CUSTOM, deep_dive, deep_dive_totals, deep_dive_goal,
     expansion_base_links, expansions_challenge,
+    details_frame,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -590,12 +594,16 @@ def fetch_collection(username: str, expansions: bool = False) -> pd.DataFrame:
 
 
 def _fetch_game_details_uncached(game_ids: tuple) -> pd.DataFrame:
-    """Fetch name, year, mechanics, weight, rating, thumbnail for a list of game IDs.
-    Chunk size 50 — safe for BGG rate limits. Raises if all chunks fail."""
-    chunk_size = 50
-    all_rows = []
+    """Fetch /thing details for a list of game IDs (see ``details_frame``).
+
+    One row per (game, mechanic), as the Mechanics and Compatibility tabs expect,
+    plus per-game columns: type, year_int, rank, and categories / families /
+    designers / mechanics as tuples (T21: all from the same /thing request).
+    BGG allows 20 ids per request (THING_BATCH). Raises if all chunks fail."""
+    chunk_size = THING_BATCH
+    things = []
     failed_chunks = 0
-    ids_list = [gid for gid in game_ids if isinstance(gid, int) and gid > 0]
+    ids_list = sorted({int(gid) for gid in game_ids if int(gid) > 0})
     total_chunks = max(1, (len(ids_list) + chunk_size - 1) // chunk_size)
 
     for i in range(0, len(ids_list), chunk_size):
@@ -611,46 +619,15 @@ def _fetch_game_details_uncached(game_ids: tuple) -> pd.DataFrame:
         if root is None:
             failed_chunks += 1
             continue
-        for item in root.findall("item"):
-            gid = int(item.attrib.get("id", 0))
-            name_el = item.find("name[@type='primary']")
-            name = name_el.attrib.get("value", "") if name_el is not None else ""
-            year_el = item.find("yearpublished")
-            year = year_el.attrib.get("value", "") if year_el is not None else ""
-            thumb_el = item.find("thumbnail")
-            thumbnail = thumb_el.text.strip() if thumb_el is not None and thumb_el.text else ""
-            weight_el = item.find("statistics/ratings/averageweight")
-            avg_weight = float(weight_el.attrib.get("value", 0)) if weight_el is not None else 0.0
-            bavg_el = item.find("statistics/ratings/bayesaverage")
-            baverage = float(bavg_el.attrib.get("value", 0)) if bavg_el is not None else 0.0
-            playtime_el = item.find("playingtime")
-            playtime = int(playtime_el.attrib.get("value", 0)) if playtime_el is not None else 0
-            mechanics = [
-                lnk.attrib.get("value", "")
-                for lnk in item.findall("link[@type='boardgamemechanic']")
-            ]
-            if not mechanics:
-                mechanics = [""]
-            for mech in mechanics:
-                all_rows.append({
-                    "objectid": gid, "name": name, "year": year,
-                    "thumbnail": thumbnail, "avgweight": avg_weight,
-                    "baverage": baverage, "playingtime": playtime,
-                    "mechanic": mech,
-                })
+        things += parse_thing_details(root)
 
-    if failed_chunks == total_chunks:
+    if ids_list and failed_chunks == total_chunks:
         st.warning(
             f"⚠️ BGG returned no data for all {total_chunks} request(s). "
             "This usually means rate limiting — wait 30 seconds and try again."
         )
-        return pd.DataFrame(
-            columns=["objectid","name","year","thumbnail","avgweight","baverage","playingtime","mechanic"]
-        )
-
-    return pd.DataFrame(all_rows) if all_rows else pd.DataFrame(
-        columns=["objectid","name","year","thumbnail","avgweight","baverage","playingtime","mechanic"]
-    )
+        return details_frame([])
+    return details_frame(things)
 
 
 @st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
@@ -1388,7 +1365,7 @@ with tab_mechanics:
 
             # Fetch on demand — @st.cache_data (1 hour, BGG_CACHE_TTL) avoids repeat API calls.
             if "game_details" not in st.session_state or st.session_state["game_details"].empty:
-                n_chunks = max(1, (len(owned_ids) + 49) // 50)
+                n_chunks = max(1, (len(owned_ids) + THING_BATCH - 1) // THING_BATCH)
                 with st.spinner(f"Fetching mechanics for {len(owned_ids)} games ({n_chunks} requests, ~{n_chunks*2}s)…"):
                     try:
                         details = fetch_game_details(owned_ids)
