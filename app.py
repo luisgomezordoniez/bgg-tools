@@ -21,6 +21,7 @@ from bgg_logic import (
     SC_MODES, SC_CASUAL, SC_INTERMEDIATE, SC_ANTITHETICAL,
     staircase_progress, staircase_summary, staircase_total, largest_staircase,
     h_index, h_index_plan,
+    DIV_RESTRICTIONS, diversity_games, diversity_filter, cumulative_distinct, diversity_levels,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -1520,7 +1521,7 @@ with tab_challenges:
         (
             sub_calendar, sub_centuries, sub_archaeologist,
             sub_purge, sub_fivedimes, sub_byyear,
-            sub_nxn, sub_stair, sub_hindex,
+            sub_nxn, sub_stair, sub_hindex, sub_diversity,
         ) = st.tabs([
             "📅 Play Calendar",
             "🗂️ Centuries",
@@ -1531,6 +1532,7 @@ with tab_challenges:
             "🔟 NxN",
             "🪜 Staircase",
             "📐 H-Index",
+            "🌈 Diversity",
         ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
@@ -2505,3 +2507,113 @@ with tab_challenges:
                     )
                     _chart_axes(fig_hi)
                     st.plotly_chart(fig_hi, use_container_width=True)
+
+        # ── DIVERSITY (T16) ───────────────────────────────────────────────────
+        with sub_diversity:
+            st.markdown("#### 🌈 Diversity")
+            st.markdown(
+                "Play as many **different** games as you can in the period. Base games count once "
+                "each; only plays in the period count, even if you join late. "
+                "**NTM** = new to me (first-ever play in the period), **Dusty** = not played in "
+                "the 3 years before the start."
+            )
+            # Easy = different games in the same-length period just before the start, + 3
+            _dv_ap = st.session_state.get("all_plays")
+            _dv_start = st.session_state.get("dv_set_start", dt.date(dt.date.today().year, 1, 1))
+            _dv_end = st.session_state.get("dv_set_end", dt.date(dt.date.today().year, 12, 31))
+            _dv_len = (pd.Timestamp(_dv_end) - pd.Timestamp(_dv_start)).days + 1
+            _dv_prev_start = pd.Timestamp(_dv_start) - pd.Timedelta(days=_dv_len)
+            _dv_prev = 0
+            if _dv_ap is not None and not _dv_ap.empty:
+                _dv_prev = len(diversity_games(
+                    _dv_ap, _dv_prev_start, pd.Timestamp(_dv_start) - pd.Timedelta(days=1),
+                    include_expansions=bool(st.session_state.get("dv_expansions", False)),
+                ))
+            dv_set = challenge_settings(
+                "dv", show=["start", "end", "difficulty"],
+                defaults={"difficulty": "Normal"}, levels=diversity_levels(_dv_prev),
+            )
+            st.caption(f"Easy = the {_dv_prev} different games you played in the previous period, + 3.")
+            c1, c2 = st.columns(2)
+            with c1:
+                dv_restriction = st.selectbox(
+                    "Count", DIV_RESTRICTIONS, key="dv_restriction",
+                    help="Optional restriction: only count owned, NTM or Dusty games.",
+                )
+            with c2:
+                st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
+                dv_exp = st.checkbox(
+                    "Count expansion plays", value=False, key="dv_expansions",
+                    help="Off: plays logged against an expansion are left out "
+                         "(standalone expansions can't be told apart yet).",
+                )
+
+            if st.button("Load Diversity", key="btn_dv"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                else:
+                    _ap = st.session_state["all_plays"]
+                    owned_ids = coll.loc[coll["own"].fillna(False).astype(bool), "objectid"]
+                    dv_all = diversity_games(
+                        _ap, dv_set["start"], dv_set["end"], owned_ids, include_expansions=dv_exp
+                    )
+                    dv = diversity_filter(dv_all, dv_restriction)
+                    names_dv = coll.drop_duplicates("objectid").set_index("objectid")["name"]
+                    dv = dv.assign(name=dv["objectid"].map(names_dv).fillna(dv["game_name"]))
+                    target = int(dv_set["target"] or 1)
+
+                    metric_cards([
+                        ("🌈 Different games", f"{len(dv)}/{target}"),
+                        ("🆕 NTM", int(dv["ntm"].sum())),
+                        ("🕸️ Dusty", int(dv["dusty"].sum())),
+                        ("🏠 Owned", int(dv["owned"].sum())),
+                    ])
+                    st.caption(
+                        f"Period: {dv_set['start']} → {dv_set['end']} · counting: {dv_restriction}"
+                        + ("" if dv_exp else " · expansion plays left out")
+                    )
+                    if len(dv) >= target:
+                        st.success(f"🎉 {dv_set['difficulty']} target reached: {len(dv)} different games.")
+                    else:
+                        st.info(f"{target - len(dv)} more different game(s) to reach {target}.")
+                    if dv_set["difficulty"] == "Obsessed":
+                        nd = int((dv["ntm"] | dv["dusty"]).sum())
+                        st.markdown(
+                            f"Obsessed also needs **100 new or dusty games**: you have **{nd}**"
+                            + (" ✅" if nd >= 100 else f" ({100 - nd} to go).")
+                        )
+
+                    cum = cumulative_distinct(dv)
+                    if not cum.empty:
+                        fig_dv = go.Figure()
+                        fig_dv.add_scatter(
+                            x=cum["date"], y=cum["distinct"], mode="lines", line_shape="hv",
+                            line=dict(color=THEME["accent"]), name="Different games",
+                        )
+                        fig_dv.add_hline(y=target, line=dict(color="#5b8ef5", dash="dash"),
+                                         annotation_text=f"Target {target}")
+                        fig_dv.update_layout(
+                            template=THEME["plotly_tmpl"], paper_bgcolor=THEME["plot_paper"],
+                            plot_bgcolor=THEME["plot_bg"], font_color=THEME["plot_font"], height=320,
+                            margin=dict(t=30, b=40), showlegend=False,
+                            title="Different games so far", yaxis_title="Different games",
+                        )
+                        _chart_axes(fig_dv)
+                        st.plotly_chart(fig_dv, use_container_width=True)
+
+                    st.markdown(f"##### Games ({len(dv)})")
+                    tags = dv.apply(
+                        lambda r: " ".join(t for t, on in (("🆕 NTM", r.ntm), ("🕸️ Dusty", r.dusty),
+                                                           ("🏠 Owned", r.owned)) if on), axis=1,
+                    ) if not dv.empty else pd.Series(dtype=str)
+                    show = dv.assign(
+                        bgg_url=bgg_url(dv["objectid"]) if not dv.empty else pd.Series(dtype=str),
+                        first=dv["first_play"].dt.strftime("%Y-%m-%d") if not dv.empty else pd.Series(dtype=str),
+                        tags=tags,
+                    )[["bgg_url", "name", "first", "plays", "tags"]]
+                    show.columns = ["BGG", "Game", "First play in period", "Plays", "Tags"]
+                    st.dataframe(show, use_container_width=True, hide_index=True,
+                                 column_config={"BGG": LINK_COL})

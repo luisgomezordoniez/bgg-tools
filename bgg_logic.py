@@ -665,3 +665,99 @@ def h_index_plan(counts: pd.Series, target: int) -> pd.DataFrame:
     df.insert(0, "rank", range(1, len(df) + 1))
     df["needed"] = (target - df["plays"]).clip(lower=0).astype("int64")
     return df
+
+
+# ── T16: Diversity ────────────────────────────────────────────────────────────
+DIV_ALL = "All games"
+DIV_OWNED = "Owned only"
+DIV_NTM = "New to me (NTM) only"
+DIV_DUSTY = "Dusty only"
+DIV_NTM_OR_DUSTY = "NTM or Dusty"
+DIV_RESTRICTIONS = [DIV_ALL, DIV_OWNED, DIV_NTM, DIV_DUSTY, DIV_NTM_OR_DUSTY]
+
+
+def drop_expansion_plays(plays: pd.DataFrame) -> pd.DataFrame:
+    """Plays of base games only (rows with ``is_expansion`` True are dropped, if the column exists)."""
+    if plays is None or "is_expansion" not in plays.columns:
+        return plays
+    return plays[~plays["is_expansion"].fillna(False).astype(bool)]
+
+
+def diversity_games(
+    plays: pd.DataFrame,
+    start=None,
+    end=None,
+    owned_ids=(),
+    include_expansions: bool = False,
+    dusty_years: int = 3,
+    include_incomplete: bool = True,
+) -> pd.DataFrame:
+    """One row per **different** game played between ``start`` and ``end``.
+
+    Columns: ``objectid``, ``game_name``, ``plays`` (in the period), ``first_play``
+    (first play in the period), and tags from the play history before ``start``:
+    ``ntm`` (New To Me: no play before the start), ``dusty`` (played before, but
+    not in the ``dusty_years`` years before the start) and ``owned``.
+    Expansion plays are left out unless ``include_expansions``.
+    """
+    cols = ["objectid", "game_name", "plays", "first_play", "ntm", "dusty", "owned"]
+    if plays is None or plays.empty:
+        return pd.DataFrame(columns=cols)
+    p = plays if include_expansions else drop_expansion_plays(plays)
+    p = _complete_only(p, include_incomplete)
+    sel = plays_in_period(p, start, end)
+    if sel.empty:
+        return pd.DataFrame(columns=cols)
+    sel = sel.assign(_d=pd.to_datetime(sel["date"]).dt.normalize())
+    name_col = "game_name" if "game_name" in sel else "objectid"
+    out = sel.groupby("objectid").agg(
+        game_name=(name_col, "first"), plays=("_d", "size"), first_play=("_d", "min")
+    ).reset_index()
+    s = _day(start)
+    if s is None:
+        out["ntm"], out["dusty"] = True, False
+    else:
+        before = p[pd.to_datetime(p["date"]).dt.normalize() < s]
+        last_before = before.assign(_d=pd.to_datetime(before["date"]).dt.normalize()).groupby("objectid")["_d"].max()
+        lb = out["objectid"].map(last_before)
+        out["ntm"] = lb.isna()
+        cutoff = s - pd.DateOffset(years=int(dusty_years))
+        out["dusty"] = lb.notna() & (lb < cutoff)
+    out["owned"] = out["objectid"].isin(set(int(i) for i in owned_ids))
+    out["plays"] = out["plays"].astype("int64")
+    return out[cols].sort_values(["first_play", "objectid"]).reset_index(drop=True)
+
+
+def diversity_filter(games: pd.DataFrame, restriction: str) -> pd.DataFrame:
+    """Keep the games that count under a Diversity restriction (see DIV_RESTRICTIONS)."""
+    if restriction == DIV_ALL:
+        return games
+    if restriction == DIV_OWNED:
+        return games[games["owned"]]
+    if restriction == DIV_NTM:
+        return games[games["ntm"]]
+    if restriction == DIV_DUSTY:
+        return games[games["dusty"]]
+    if restriction == DIV_NTM_OR_DUSTY:
+        return games[games["ntm"] | games["dusty"]]
+    raise ValueError(f"Unknown restriction: {restriction!r}")
+
+
+def cumulative_distinct(games: pd.DataFrame) -> pd.DataFrame:
+    """Running count of different games by date (from each game's ``first_play``)."""
+    if games.empty:
+        return pd.DataFrame(columns=["date", "distinct"])
+    daily = games.groupby("first_play").size().sort_index().cumsum()
+    return pd.DataFrame({"date": daily.index, "distinct": daily.values.astype("int64")})
+
+
+def diversity_levels(previous_count: int) -> dict:
+    """Diversity level → target. Easy = last period's different games + 3."""
+    return {
+        "Entry": 1,
+        "Easy": int(previous_count) + 3,
+        "Normal": 100,
+        "Hard": 150,
+        "Extreme": 200,
+        "Obsessed": 250,
+    }

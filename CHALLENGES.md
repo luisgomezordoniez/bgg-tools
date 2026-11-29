@@ -107,7 +107,7 @@ the challenge period, **L** means lifetime plays.
 | H-Index | **built** (T15) | L | All played | — | ⭐⭐⭐ |
 | Five and Dime | **exists**; date filter (T11) and level presets (T12) done | P | Owned | — | ⭐⭐⭐ |
 | Deep Dive | planned | L | All played | — | ⭐⭐⭐ |
-| Diversity | planned | P | All played | — | ⭐⭐⭐ |
+| Diversity | **built** (T16) | P | All played | — | ⭐⭐⭐ |
 | Centuries | **exists**, needs extending | P | All played | ranking snapshot | ⭐⭐ |
 | Through the Years | planned | P | All played | year published for unowned games | ⭐⭐ |
 | Old but Good | planned | P | All played | year published | ⭐⭐ |
@@ -330,6 +330,15 @@ in the period) · **Dusty** (not played in the 3 years before the start) · cap 
 NTM, Dusty, or Owned using the play history before the start date.
 
 **Output:** distinct-games count against the target, a split by tag, a cumulative line chart by date, and a list of games.
+
+**Built (T16):** sub-tab 🌈 Diversity. Levels: Entry 1, **Easy = different games in the previous
+period of the same length + 3**, Normal 100, Hard 150, Extreme 200, Obsessed 250 (plus a check for 100
+NTM or Dusty games); Custom for any other target (e.g. a 365 or 500 cap). Restrictions: All games,
+Owned only, NTM only, Dusty only, NTM or Dusty. Dusty = played before, but not in the 3 years before
+the start (a play exactly 3 years before still counts as recent). **Expansion plays are left out by
+default** (a *Count expansion plays* checkbox adds them), because standalone expansions can't be told
+apart without extra `/thing` calls. Code: `diversity_games()`, `diversity_filter()`,
+`cumulative_distinct()`, `diversity_levels()` in `bgg_logic.py`.
 
 #### Centuries
 **Exists:** 100-rank bands, using live ranks and collection games only.
