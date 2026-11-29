@@ -1,16 +1,16 @@
 ﻿ID,Task,Area,Phase,Priority,Status,Depends on,Requested by,Notes
-T01,Darker text in the BGG username field,Forum request,1,⭐⭐⭐,To do,,TA MN,Light grey on white is hard to read. Promised in the Oct 10 reply.
-T02,Add spec sections to CHALLENGES.md for the new work,Docs,1,⭐⭐⭐,To do,,You,"Checklist step 1: Expansions challenge, More/Most Plays, GHI Support, Five and Dime date filter, play-count and expansions filters. Update the overview table and README."
+T01,Darker text in the BGG username field,Forum request,1,⭐⭐⭐,Done,,TA MN,Light grey on white is hard to read. Promised in the Oct 10 reply.
+T02,Add spec sections to CHALLENGES.md for the new work,Docs,1,⭐⭐⭐,Done,,You,"Checklist step 1: Expansions challenge, More/Most Plays, GHI Support, Five and Dime date filter, play-count and expansions filters. Update the overview table and README."
 T03,Reply on the forum thread,Community,1,⭐⭐,To do,,You,"Chuck: Five and Dime date filter is coming, past-years bonus won't be built, More/Most Plays + GHI under study. Filipa/David: Mechanics tab planned. Maria: ask for the rated-games test result."
-T04,Fix the date_acquired bug in fetch_collection,Bug,1,⭐⭐,To do,,Spec,"It fills from acquiredfrom (seller/source, private). Fix or remove the column before relying on it."
-T05,Global settings panel,Building block,1,⭐⭐⭐,To do,,Spec,"Start/end date, historical toggle, game scope, ranking snapshot, difficulty, exclusions. Each challenge shows only the settings it needs."
-T06,plays_in_period() and counts_at(date) helpers,Building block,1,⭐⭐⭐,To do,,Spec,"Shared by most challenges (Deep Dive, Five and Dime, H-Index at start, Magic Number at start)."
-T07,Store play@incomplete as a column,Building block,1,⭐⭐,To do,,Spec,Each challenge decides whether incomplete plays count.
-T08,Game scope filter,Building block,1,⭐⭐⭐,To do,T05,Spec,Owned only · All in collection · All played games · All rated games.
-T09,Play-count filter (min/max lifetime plays),Forum request,1,⭐⭐⭐,To do,T05,"Olaf Slomp, TA MN","Include/exclude unplayed games and thresholds like under 5 or under 10. Use in Play Purge, Five and Dime and H-Index. Promised Oct 10."
-T10,Expansions filter (include/exclude),Forum request,1,⭐⭐,To do,T05,TA MN,"Load expansions once with the collection (subtype=boardgameexpansion) and keep them in their own DataFrame. Add an Include expansions checkbox on the Collection tab only, as a display option (no reload). Challenges, Compatibility and other tabs stay base-games only."
-T11,Five and Dime: start/end date filter,Challenge change,2,⭐⭐⭐,To do,"T05, T06",Chuck Berry,"Show games that reached 5 or 10 lifetime plays within the range (count before start < target, count at end ≥ target), and games closest to 5 or 10."
-T12,Five and Dime: level presets,Challenge change,2,⭐⭐,To do,T11,Spec,"Easy / Normal / Hard / Extreme / Obsessed; count games that reached ≥5 and ≥10."
+T04,Fix the date_acquired bug in fetch_collection,Bug,1,⭐⭐,Done,,Spec,"It fills from acquiredfrom (seller/source, private). Fix or remove the column before relying on it."
+T05,Global settings panel,Building block,1,⭐⭐⭐,Done,,Spec,"Start/end date, historical toggle, game scope, ranking snapshot, difficulty, exclusions. Each challenge shows only the settings it needs."
+T06,plays_in_period() and counts_at(date) helpers,Building block,1,⭐⭐⭐,Done,,Spec,"Shared by most challenges (Deep Dive, Five and Dime, H-Index at start, Magic Number at start)."
+T07,Store play@incomplete as a column,Building block,1,⭐⭐,Done,,Spec,Each challenge decides whether incomplete plays count.
+T08,Game scope filter,Building block,1,⭐⭐⭐,Done,T05,Spec,Owned only · All in collection · All played games · All rated games.
+T09,Play-count filter (min/max lifetime plays),Forum request,1,⭐⭐⭐,Done,T05,"Olaf Slomp, TA MN","Include/exclude unplayed games and thresholds like under 5 or under 10. Use in Play Purge, Five and Dime and H-Index. Promised Oct 10."
+T10,Expansions filter (include/exclude),Forum request,1,⭐⭐,Done,T05,TA MN,"Collection currently excludes expansions; make it a toggle (excludesubtype=boardgameexpansion). Decide per challenge whether expansion plays count."
+T11,Five and Dime: start/end date filter,Challenge change,2,⭐⭐⭐,In progress,"T05, T06",Chuck Berry,"Show games that reached 5 or 10 lifetime plays within the range (count before start < target, count at end ≥ target), and games closest to 5 or 10."
+T12,Five and Dime: level presets,Challenge change,2,⭐⭐,In progress,T11,Spec,"Easy / Normal / Hard / Extreme / Obsessed; count games that reached ≥5 and ≥10."
 T13,Create NxN (10x10) challenge,New challenge,2,⭐⭐⭐,To do,"T05, T06",Spec,"Auto or declared games; N×N grid and per-game progress bars."
 T14,Create Staircase challenge,New challenge,2,⭐⭐⭐,To do,"T05, T06",Spec,"Casual / Intermediate / Hardcore / Antithetical modes; triangle view; largest completed staircase."
 T15,Create H-Index challenge,New challenge,2,⭐⭐⭐,To do,"T05, T06",Spec,"h now vs at start; cheapest plays to reach h+1; plays-by-rank chart."
@@ -37,3 +37,18 @@ T35,"Scheduled play-tally job (all users' plays per game, cached)",Building bloc
 T36,Create More/Most Plays challenge,New challenge,7,⭐⭐,To do,T35,Chuck Berry,"User's rank by play count per game (top logger, top 10…). Brings back the Bootleby Report."
 T37,Create GHI Support challenge,New challenge,7,⭐⭐,To do,T35,Chuck Berry,"Game H-index = largest h with h users at ≥ h plays; count games where the user's plays ≥ h."
 T38,Games used in past years (bonus tracking),Forum request,,,Won't do,,Chuck Berry,Decided not to build.
+T39,BGG post export: Five and Dime + shared badge-strip helper,Challenge change,2,⭐⭐⭐,In progress,"T11, T12",You,"BBCode with microbadges (54120 before period, 54118 in period, 54126 new game, 54116 slot; configurable). Fives/Dimes sections, Progress line, completed rows first. Copy + .txt download. Reference: docs/examples/five_and_dime_2025.txt."
+T40,BGG post export: NxN,Challenge change,2,⭐⭐,To do,"T13, T39",You,Waiting for an example post.
+T41,BGG post export: Staircase,Challenge change,2,⭐⭐,To do,"T14, T39",You,Waiting for an example post. Keith's post-generator script (vkkoskie/staircase-challenge) may define the format.
+T42,BGG post export: H-Index,Challenge change,2,⭐,To do,"T15, T39",You,Waiting for an example post.
+T43,BGG post export: Diversity,Challenge change,2,⭐,To do,"T16, T39",You,Waiting for an example post.
+T44,BGG post export: Magic Number,Challenge change,2,⭐⭐,To do,"T17, T39",You,Waiting for an example post.
+T45,BGG post export: Deep Dive,Challenge change,2,⭐,To do,"T18, T39",You,Waiting for an example post.
+T46,BGG post export: Expansions,Challenge change,2,⭐,To do,"T19, T39",You,Waiting for an example post.
+T47,BGG post export: Families / Categories / Mechanics,Challenge change,3,⭐⭐,To do,"T22, T39",You,Waiting for an example post. Filling this list by hand is what Filipa and David said takes hours.
+T48,BGG post export: Favorite Designer,Challenge change,3,⭐,To do,"T23, T39",You,Waiting for an example post.
+T49,BGG post export: Through the Years,Challenge change,3,⭐,To do,"T24, T39",You,Waiting for an example post.
+T50,BGG post export: Old but Good,Challenge change,3,⭐,To do,"T25, T39",You,Waiting for an example post.
+T51,BGG post export: Centuries (and Archaeologist),Challenge change,3,⭐⭐,To do,"T26, T39",You,Waiting for an example post.
+T52,BGG post export: K-Index,Challenge change,5,⭐,To do,"T29, T39",You,Waiting for an example post.
+T53,BGG post export: Lifetime Staircase,Challenge change,6,⭐,To do,"T32, T39",You,Waiting for an example post.
