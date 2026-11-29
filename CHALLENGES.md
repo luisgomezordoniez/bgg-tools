@@ -111,7 +111,7 @@ the challenge period, **L** means lifetime plays.
 | Centuries (+ Decades, Millennia = Archaeologist) | **built** (T26) | P | All played | ranking snapshot (live ranks for now) | ⭐⭐ |
 | Through the Years | planned | P | All played | year published for unowned games | ⭐⭐ |
 | Old but Good | planned | P | All played | year published | ⭐⭐ |
-| Families / Categories / Mechanics | planned | P | Owned / All rated | families, categories (`/thing`) | ⭐⭐ |
+| Families / Categories / Mechanics | **built** (T22) | P | Owned / All rated | families, categories (`/thing`) | ⭐⭐ |
 | Favorite Designer | planned | P | Owned / All played | designers (`/thing`) | ⭐⭐ |
 | Expansions | **built** (T19) | P | Owned | owned expansions + their base game (`/thing` inbound link) | ⭐⭐ |
 | More/Most Plays | under study | L | All played | **every user's plays per game** (scheduled tally job) | ⭐⭐ |
@@ -424,6 +424,10 @@ with a selector**: Family · Category · Mechanic.
 
 **Output:** placed games against the level, items filled (k games each) against the total,
 and a table that can be expanded per item (Item · Games played · Unplayed options in scope).
+
+**Built (T22):** sub-tab 🧬 Families / Categories / Mechanics with a Type selector. Scope defaults to
+*Owned only*; details come from `/thing` (cached 24 h). Placement v1 = fewest-options-first
+(`place_games()`), cap 3 per item. Code: `game_links()`, `place_games()`, `fcm_challenge()`, `fcm_summary()`.
 
 #### Favorite Designer
 **Rules.** Choose favorite designers and play several different games by each.

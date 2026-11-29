@@ -31,6 +31,7 @@ from bgg_logic import (
     expansion_base_links, expansions_challenge,
     details_frame, unowned_played_ids, played_extra_games,
     BAND_KINDS, BAND_MILLENNIA, rank_bands, centuries_progress, centuries_summary,
+    FCM_KINDS, FCM_LEVELS, FCM_CAP, game_links, fcm_challenge, fcm_summary,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -496,6 +497,17 @@ def scope_extra(need_details: bool = False) -> pd.DataFrame:
     parts = [st.session_state.get(k) for k in ("expansions", "played_extra")]
     parts = [p for p in parts if p is not None and not p.empty]
     return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+
+
+def scope_links(scope_games: pd.DataFrame, col: str, what: str = "games in scope") -> dict:
+    """``objectid`` → families / categories / mechanics / designers (``col``) for the
+    games in scope (T21). Collection games are fetched from /thing (cached 24 h,
+    with a progress bar); played games outside the collection use ``played_extra``."""
+    extra = st.session_state.get("played_extra")
+    known = set(extra["objectid"].astype(int)) if extra is not None and not extra.empty else set()
+    ids = [int(i) for i in scope_games["objectid"] if int(i) not in known] if not scope_games.empty else []
+    details = details_with_progress(ids, what) if ids else pd.DataFrame()
+    return game_links(details, extra, col=col)
 
 
 def games_in_scope(coll, plays, scope, extra=None, need_details: bool = False):
@@ -1639,7 +1651,7 @@ with tab_challenges:
             sub_calendar, sub_centuries,
             sub_purge, sub_fivedimes, sub_byyear,
             sub_nxn, sub_stair, sub_hindex, sub_diversity, sub_magic, sub_deepdive,
-            sub_expansions,
+            sub_expansions, sub_fcm,
         ) = st.tabs([
             "📅 Play Calendar",
             "🗂️ Centuries",
@@ -1653,6 +1665,7 @@ with tab_challenges:
             "🪄 Magic Number",
             "🤿 Deep Dive",
             "🧩 Expansions",
+            "🧬 Families / Categories / Mechanics",
         ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
@@ -2941,3 +2954,83 @@ with tab_challenges:
                             st.caption("Every base game is covered. 🎉")
                         else:
                             _table(todo)
+
+        # ── FAMILIES / CATEGORIES / MECHANICS (T22) ───────────────────────────
+        with sub_fcm:
+            st.markdown("#### 🧬 Families / Categories / Mechanics")
+            st.markdown(
+                "Three BGG geeklists with the same rules: play games from as many **families**, "
+                "**categories** or **mechanics** as you can this year. Each game counts for one "
+                "item only, and up to 3 games count per item. The level is the number of games "
+                "placed. Games are placed by filling the items with the fewest played games first."
+            )
+            fcm_kind = st.radio("Type", list(FCM_KINDS), index=2, horizontal=True, key="fcm_kind")
+            fcm_set = challenge_settings(
+                "fcm", show=["start", "end", "scope", "difficulty", "exclusions"],
+                defaults={"scope": SCOPE_OWNED}, levels=FCM_LEVELS,
+                labels={"difficulty": "Level (games placed)"}, games=coll,
+            )
+            fcm_per = st.number_input(
+                "Games per item you're aiming for", min_value=1, max_value=FCM_CAP, value=1, step=1,
+                key="fcm_per", help="An item is filled when it has this many games placed (the cap is 3).",
+            )
+            if st.button("Load Families / Categories / Mechanics", key="btn_fcm"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                else:
+                    _ap = st.session_state["all_plays"]
+                    fcm_scope = apply_exclusions(
+                        games_in_scope(coll, _ap, fcm_set["scope"], need_details=True),
+                        fcm_set["exclusions"],
+                    )
+                    try:
+                        fcm_links = scope_links(fcm_scope, FCM_KINDS[fcm_kind])
+                    except BGGError as e:
+                        st.error(f"Couldn't load game details from BGG: {e}")
+                        fcm_links = {}
+                    fcm_items = fcm_challenge(
+                        fcm_scope, fcm_links, _ap, fcm_set["start"], fcm_set["end"], cap=FCM_CAP
+                    )
+                    fcm_sum = fcm_summary(fcm_items, int(fcm_per))
+                    fcm_target = int(fcm_set["target"] or 0)
+                    _word = {"Family": "families", "Category": "categories", "Mechanic": "mechanics"}[fcm_kind]
+                    metric_cards([
+                        ("Games placed", f"{fcm_sum['placed']} / {fcm_target}"),
+                        (f"{_word.capitalize()} filled ({int(fcm_per)}+ games)",
+                         f"{fcm_sum['filled']} / {fcm_sum['items']}"),
+                        ("Games played in scope", fcm_sum["played"]),
+                    ])
+                    if fcm_target and fcm_sum["placed"] >= fcm_target:
+                        st.success(f"🎉 {fcm_set['difficulty']} level reached: {fcm_sum['placed']} games placed.")
+                    elif fcm_target:
+                        st.caption(f"{fcm_target - fcm_sum['placed']} more games to place for "
+                                   f"{fcm_set['difficulty']}.")
+                    if fcm_items.empty:
+                        st.info(f"No {_word} found for the games in this scope.")
+                    else:
+                        def _names(x, n=6):
+                            return ", ".join(x[:n]) + (f" … (+{len(x) - n})" if len(x) > n else "") or "—"
+                        _ids_names = fcm_scope.drop_duplicates("objectid").set_index("objectid")["name"].astype(str)
+                        fcm_tbl = pd.DataFrame({
+                            fcm_kind: fcm_items["item"],
+                            "Placed": fcm_items["n_placed"].astype(int),
+                            "Games placed": fcm_items["placed_names"].map(_names),
+                            "Other games played": [
+                                _names([_ids_names[g] for g in pl if g not in set(pc)])
+                                for pl, pc in zip(fcm_items["played"], fcm_items["placed"])
+                            ],
+                            "Unplayed options": fcm_items["n_options"].astype(int),
+                            "Options in scope": fcm_items["option_names"].map(_names),
+                        })
+                        st.markdown(f"##### {_word.capitalize()} with games placed")
+                        st.dataframe(fcm_tbl[fcm_tbl["Placed"] > 0], width="stretch", hide_index=True)
+                        st.markdown(f"##### Not started ({int((fcm_tbl['Placed'] == 0).sum())})")
+                        st.caption("Your options: games in scope with this item that you haven't played in the period.")
+                        st.dataframe(
+                            fcm_tbl[fcm_tbl["Placed"] == 0].sort_values("Unplayed options", ascending=False),
+                            width="stretch", hide_index=True,
+                        )
+

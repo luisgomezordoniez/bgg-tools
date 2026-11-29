@@ -1243,3 +1243,97 @@ def centuries_summary(progress: pd.DataFrame, per_band: int = 1) -> dict:
     return {"bands": n, "covered": covered, "placed": placed,
             "needed": n * int(per_band), "done": n > 0 and covered == n}
 
+
+
+# ── T22: Families / Categories / Mechanics ─────────────────────────────────────
+FCM_KINDS = {"Family": "families", "Category": "categories", "Mechanic": "mechanics"}
+FCM_LEVELS = {"Easy": 25, "Normal": 50, "Hard": 75, "Insane": 100}
+FCM_CAP = 3  # at most 3 games count for each family / category / mechanic
+
+
+def game_links(*frames: pd.DataFrame | None, col: str) -> dict:
+    """``objectid`` → tuple of names in ``col`` (e.g. "designers") from
+    ``game_details`` and/or ``played_extra`` frames. The first frame that knows a
+    game wins; games with no data are left out."""
+    out = {}
+    for df in frames:
+        if df is None or df.empty or col not in df:
+            continue
+        for oid, vals in zip(df["objectid"], df[col]):
+            oid = int(oid)
+            if oid not in out and isinstance(vals, (tuple, list)):
+                out[oid] = tuple(v for v in vals if v)
+    return out
+
+
+def place_games(item_games: dict, cap: int = FCM_CAP, game_items: dict | None = None,
+                order: dict | None = None) -> dict:
+    """Place each game in at most one item, up to ``cap`` games per item.
+
+    Version 1 of the capacity-k matching (CHALLENGES.md): items with the fewest
+    games are filled first; within an item, games that belong to fewer items go
+    first (then ``order``, e.g. first play date, then id), so flexible games stay
+    free for later items. Returns ``item → [objectid, …]`` for every item.
+    """
+    game_items = game_items or {}
+    order = order or {}
+    placed, out = set(), {}
+    for item in sorted(item_games, key=lambda i: (len(item_games[i]), str(i).lower())):
+        free = [g for g in item_games[item] if g not in placed]
+        free.sort(key=lambda g: (len(game_items.get(g, ())), order.get(g, 0), g))
+        out[item] = free[:cap]
+        placed.update(out[item])
+    return out
+
+
+def fcm_challenge(scope_games: pd.DataFrame, links: dict, plays: pd.DataFrame,
+                  start=None, end=None, cap: int = FCM_CAP,
+                  include_incomplete: bool = True) -> pd.DataFrame:
+    """One row per family / category / mechanic found among the games in scope.
+
+    ``links`` is ``game_links(..., col=…)`` (``objectid`` → item names). A game
+    counts when it's in scope and has a play in the period; it's placed in one item
+    only (``place_games``). Columns: ``item``, ``placed``, ``placed_names``,
+    ``n_placed``, ``played`` (all games played in the period in that item),
+    ``n_played``, ``options`` (unplayed games in scope), ``option_names``,
+    ``n_options``. Sorted by placed games (most first), then item name.
+    """
+    cols = ["item", "placed", "placed_names", "n_placed", "played", "n_played",
+            "options", "option_names", "n_options"]
+    if scope_games is None or scope_games.empty or not links:
+        return pd.DataFrame(columns=cols)
+    names = scope_games.drop_duplicates("objectid").set_index("objectid")["name"].astype(str).to_dict()
+    first = first_play_dates(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="datetime64[ns]")
+    played = {int(g) for g in first.index} & set(names)
+    order = {int(g): d.value for g, d in first.items()}
+    item_all, item_played = {}, {}
+    for g in names:
+        for item in links.get(g, ()):
+            item_all.setdefault(item, []).append(g)
+            if g in played:
+                item_played.setdefault(item, []).append(g)
+    placement = place_games(item_played, cap, {g: links.get(g, ()) for g in played}, order)
+    rows = []
+    for item, games in item_all.items():
+        pl = placement.get(item, [])
+        pd_ = sorted(item_played.get(item, []), key=lambda g: (order.get(g, 0), names[g]))
+        opts = sorted((g for g in games if g not in played), key=lambda g: names[g].lower())
+        rows.append({
+            "item": item, "placed": pl, "placed_names": [names[g] for g in pl], "n_placed": len(pl),
+            "played": pd_, "n_played": len(pd_), "options": opts,
+            "option_names": [names[g] for g in opts], "n_options": len(opts),
+        })
+    out = pd.DataFrame(rows, columns=cols)
+    return out.sort_values(["n_placed", "item"], ascending=[False, True], kind="stable").reset_index(drop=True)
+
+
+def fcm_summary(items: pd.DataFrame, per_item: int = 1) -> dict:
+    """Games placed, items filled with at least ``per_item`` games, items found."""
+    if items is None or items.empty:
+        return {"placed": 0, "filled": 0, "items": 0, "played": 0}
+    played = set()
+    for g in items["played"]:
+        played.update(g)
+    return {"placed": int(items["n_placed"].sum()),
+            "filled": int((items["n_placed"] >= int(per_item)).sum()),
+            "items": len(items), "played": len(played)}
