@@ -9,6 +9,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import datetime as dt
 
+from bgg_api import BGGError, BGGAuthError, get_xml as bgg_get_xml
 from bgg_logic import (
     SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_RATED,
     plays_in_period, counts_at, games_in_scope, apply_exclusions,
@@ -362,33 +363,13 @@ def get_headers():
         return {"Authorization": f"Bearer {token}"}
     return {}
 
-def _get_xml(url: str, params: dict, retries: int = 8) -> ET.Element | None:
-    for attempt in range(retries):
-        try:
-            resp = requests.get(url, params=params, headers=get_headers(), timeout=20)
-        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
-            wait = min(3 * 2 ** attempt, 30)
-            time.sleep(wait)
-            continue
-        if resp.status_code == 200:
-            return ET.fromstring(resp.content)
-        if resp.status_code == 202:
-            time.sleep(3 + attempt * 2)
-            continue
-        if resp.status_code == 429:
-            wait = min(5 * 2 ** attempt, 60)
-            time.sleep(wait)
-            continue
-        if resp.status_code in (500, 502, 503, 504):
-            wait = min(3 * 2 ** attempt, 30)
-            time.sleep(wait)
-            continue
-        if resp.status_code == 400:
-            # Bad request — usually an invalid ID in the batch; skip this chunk
-            return None
-        wait = min(3 * 2 ** attempt, 30)
-        time.sleep(wait)
-    return None
+def _get_xml(url: str, params: dict) -> ET.Element | None:
+    """BGG GET with a timeout and capped retries (see bgg_api.get_xml).
+
+    Returns None for 400/404, raises BGGAuthError on 401/403 and BGGError
+    once retries run out, so the app shows an error instead of spinning.
+    """
+    return bgg_get_xml(url, params, token=get_headers().get("Authorization", "").removeprefix("Bearer "))
 
 @st.cache_data(ttl=300, show_spinner=False)
 def fetch_collection(username: str, expansions: bool = False) -> pd.DataFrame:
@@ -515,7 +496,12 @@ def _fetch_game_details_uncached(game_ids: tuple) -> pd.DataFrame:
         if i > 0:
             time.sleep(1.5)
         chunk = ids_list[i: i + chunk_size]
-        root = _get_xml(f"{BGG_API}/thing", {"id": ",".join(map(str, chunk)), "stats": 1})
+        try:
+            root = _get_xml(f"{BGG_API}/thing", {"id": ",".join(map(str, chunk)), "stats": 1})
+        except BGGAuthError:
+            raise
+        except BGGError:
+            root = None
         if root is None:
             failed_chunks += 1
             continue
@@ -638,11 +624,20 @@ with st.sidebar:
         fetch_plays.clear()
 
         # Step 1 — collection (base games only; every tab uses this)
-        df_raw = fetch_collection(username)
+        try:
+            df_raw = fetch_collection(username)
+        except BGGError as e:
+            st.error(f"Couldn't load the collection: {e}")
+            df_raw = pd.DataFrame()
         progress.progress(15, text="Fetching expansions…")
 
         # Step 1b — expansions, kept apart; only the Collection tab can show them (T10)
-        df_exp = fetch_collection(username, expansions=True) if not df_raw.empty else pd.DataFrame()
+        df_exp = pd.DataFrame()
+        if not df_raw.empty:
+            try:
+                df_exp = fetch_collection(username, expansions=True)
+            except BGGError as e:
+                st.warning(f"⚠️ Expansions didn't load: {e}")
         st.session_state["expansions"] = df_exp
         progress.progress(20, text="Fetching game details…")
 
@@ -652,7 +647,7 @@ with st.sidebar:
             try:
                 st.session_state["all_plays"] = fetch_plays(username)
             except Exception as e:
-                st.warning(f"⚠️ Play history failed ({e}). Challenges won't work — try loading again.")
+                st.warning(f"⚠️ Play history failed: {e} Challenges won't work until it loads.")
                 st.session_state["all_plays"] = pd.DataFrame(columns=["date","objectid","game_name","incomplete"])
 
         st.session_state["collection"] = df_raw
@@ -886,7 +881,11 @@ with tab_compat:
             st.warning("Enter your friend's username.")
         else:
             with st.spinner("Fetching friend's collection…"):
-                friend_col = fetch_collection(friend_user)
+                try:
+                    friend_col = fetch_collection(friend_user)
+                except BGGError as e:
+                    st.error(f"Couldn't load {friend_user}'s collection: {e}")
+                    friend_col = pd.DataFrame()
                 if not friend_col.empty:
                     ids_f = tuple(friend_col["objectid"].tolist())
                     try:
