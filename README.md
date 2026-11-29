@@ -20,6 +20,7 @@ A Streamlit web app for exploring your BoardGameGeek collection.
   - 🌈 **Diversity** — different games played in the period against a level, tagged New To Me / Dusty / Owned, with a cumulative chart
   - 🪄 **Magic Number** — owned games never played, now and at the start, against a checkpoint (reach 0, −25/50/75 %, or a fixed number), plus a priority list
   - 🤿 **Deep Dive** — Quarters (25), Centuries (100), Millennia (1000) and Zero to Hero reached in the period, with levels, a score and the games closest to their next milestone
+  - 🧩 **Expansions** — base games with at least one owned expansion: which were played in the period, and which expansions got their own plays
   - Shared filters: **play-count filter** (min/max lifetime plays) in Play Purge and Five and Dime, and an **Include expansions** checkbox on the Collection tab (display only)
   - Planned challenges and their rules are in [CHALLENGES.md](CHALLENGES.md); the task list is in [docs/TASKS.csv](docs/TASKS.csv)
 

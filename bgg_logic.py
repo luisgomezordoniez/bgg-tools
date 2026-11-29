@@ -906,3 +906,69 @@ def deep_dive_goal(level: str, totals: dict, custom: tuple | None = None) -> dic
     need = {"quarters": q, "centuries": c, "millennia": mi, "zero_to_hero": z}
     left = {k: max(0, v - int(totals.get(k, 0))) for k, v in need.items()}
     return {"need": need, "left": left, "done": not any(left.values())}
+
+
+# ── T19: Expansions ───────────────────────────────────────────────────────────
+def expansion_base_links(things: list[dict], base_ids=None) -> pd.DataFrame:
+    """Expansion → base game pairs from parsed ``/thing`` items (``bgg_api.parse_thing_links``).
+
+    Uses the expansion's ``inbound`` boardgameexpansion links. An expansion linked
+    to several base games gets one row per base game. With ``base_ids``, links to
+    anything else (e.g. an expansion of an expansion) are dropped.
+    Columns: ``expansion_id``, ``base_id``, ``base_name``.
+    """
+    keep = None if base_ids is None else set(int(i) for i in base_ids)
+    rows = []
+    for item in things:
+        for lnk in item.get("links", []):
+            if lnk.get("inbound") and (keep is None or int(lnk["id"]) in keep):
+                rows.append({"expansion_id": int(item["id"]), "base_id": int(lnk["id"]),
+                             "base_name": lnk.get("name", "")})
+    out = pd.DataFrame(rows, columns=["expansion_id", "base_id", "base_name"])
+    return out.drop_duplicates(["expansion_id", "base_id"]).reset_index(drop=True)
+
+
+def expansions_challenge(
+    owned_expansions: pd.DataFrame,
+    links: pd.DataFrame,
+    plays: pd.DataFrame,
+    start=None,
+    end=None,
+    require_expansion_play: bool = False,
+    include_incomplete: bool = True,
+) -> pd.DataFrame:
+    """One row per base game that has at least one owned expansion.
+
+    * ``owned_expansions``: ``objectid``, ``name`` of the expansions you own.
+    * ``links``: ``expansion_base_links()`` output.
+    * ``base_plays`` = plays of the base game in the period; ``expansions_played`` =
+      how many of its owned expansions have a play of their own in the period.
+    * ``covered``: the base game was played in the period, or, with
+      ``require_expansion_play``, at least one of its owned expansions was.
+
+    Columns: ``base_id``, ``base_name``, ``expansions`` (names, "; "-joined),
+    ``n_expansions``, ``base_plays``, ``expansions_played``, ``covered``.
+    """
+    cols = ["base_id", "base_name", "expansions", "n_expansions", "base_plays",
+            "expansions_played", "covered"]
+    if owned_expansions is None or owned_expansions.empty or links is None or links.empty:
+        return pd.DataFrame(columns=cols)
+    names = owned_expansions.drop_duplicates("objectid").set_index("objectid")["name"]
+    lk = links[links["expansion_id"].isin(names.index)].copy()
+    if lk.empty:
+        return pd.DataFrame(columns=cols)
+    counts = (counts_in_period(plays, start, end, include_incomplete)
+              if plays is not None and not plays.empty else pd.Series(dtype="int64"))
+    lk["exp_name"] = lk["expansion_id"].map(names)
+    lk["exp_played"] = lk["expansion_id"].map(counts).fillna(0) > 0
+    out = lk.groupby("base_id").agg(
+        base_name=("base_name", "first"),
+        expansions=("exp_name", lambda s: "; ".join(sorted(str(x) for x in s))),
+        n_expansions=("expansion_id", "nunique"),
+        expansions_played=("exp_played", "sum"),
+    ).reset_index()
+    out["base_plays"] = out["base_id"].map(counts).fillna(0).astype("int64")
+    out["expansions_played"] = out["expansions_played"].astype("int64")
+    out["n_expansions"] = out["n_expansions"].astype("int64")
+    out["covered"] = (out["expansions_played"] > 0) if require_expansion_play else (out["base_plays"] > 0)
+    return out[cols].sort_values(["covered", "base_name"], ascending=[False, True]).reset_index(drop=True)

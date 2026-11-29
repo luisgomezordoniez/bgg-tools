@@ -95,3 +95,28 @@ def get_xml(
         f"BGG didn't answer {endpoint} after {max_tries} tries (last: {last}). "
         "It may be busy: wait a minute and try again."
     )
+
+
+def parse_thing_links(root: ET.Element | None, link_type: str = "boardgameexpansion") -> list[dict]:
+    """Read ``/thing`` items: id, type, primary name and their ``link_type`` links.
+
+    Each item → ``{"id", "type", "name", "links": [{"id", "name", "inbound"}]}``.
+    For an expansion, links with ``inbound="true"`` point at what it expands
+    (its base game, or sometimes another expansion).
+    """
+    out = []
+    if root is None:
+        return out
+    for item in root.findall("item"):
+        name_el = item.find("name[@type='primary']")
+        out.append({
+            "id": int(item.attrib.get("id", 0)),
+            "type": item.attrib.get("type", ""),
+            "name": name_el.attrib.get("value", "") if name_el is not None else "",
+            "links": [
+                {"id": int(lnk.attrib.get("id", 0)), "name": lnk.attrib.get("value", ""),
+                 "inbound": lnk.attrib.get("inbound", "") == "true"}
+                for lnk in item.findall(f"link[@type='{link_type}']")
+            ],
+        })
+    return out

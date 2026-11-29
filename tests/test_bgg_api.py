@@ -102,3 +102,33 @@ def test_unexpected_status_raises_without_retry():
     with pytest.raises(BGGError, match="418"):
         run(get)
     assert len(get.calls) == 1
+
+
+# ── parse_thing_links ─────────────────────────────────────────────────────────
+import xml.etree.ElementTree as ET  # noqa: E402
+
+from bgg_api import parse_thing_links  # noqa: E402
+
+THING_XML = """<items>
+  <item type="boardgameexpansion" id="180341">
+    <name type="primary" sortindex="1" value="Abyss: Kraken"/>
+    <link type="boardgamecategory" id="1" value="Fantasy"/>
+    <link type="boardgameexpansion" id="155987" value="Abyss" inbound="true"/>
+    <link type="boardgameexpansion" id="232197" value="Abyss: Leviathan" inbound="true"/>
+    <link type="boardgameexpansion" id="999" value="Kraken Promo"/>
+  </item>
+  <item type="boardgame" id="155987"><name type="primary" value="Abyss"/></item>
+</items>"""
+
+
+def test_parse_thing_links_reads_inbound_links():
+    items = parse_thing_links(ET.fromstring(THING_XML))
+    assert [(i["id"], i["type"], i["name"]) for i in items] == [
+        (180341, "boardgameexpansion", "Abyss: Kraken"), (155987, "boardgame", "Abyss")]
+    links = items[0]["links"]
+    assert [(lk["id"], lk["inbound"]) for lk in links] == [(155987, True), (232197, True), (999, False)]
+    assert items[1]["links"] == []
+
+
+def test_parse_thing_links_none():
+    assert parse_thing_links(None) == []

@@ -83,7 +83,7 @@ are `{prefix}_set_<name>`. The ranking snapshot only offers **Live ranks** until
 | Mechanics, weight, playing time | `/thing?stats=1` → `game_details` | ✅ loaded, but only when the Mechanics tab asks for it |
 | **Categories, families, designers** | `/thing` `link[@type=boardgamecategory / boardgamefamily / boardgamedesigner]` | ❌ **to add** in `_fetch_game_details_uncached` (the same request that already returns mechanics) |
 | Details for games you played but don't own | `/thing` for the IDs that appear in `all_plays` | ❌ to add: needed when the scope is "All played games" |
-| Expansion plays | in `all_plays`, but the collection excludes expansions | ⚠️ needs a choice per challenge (is it a base game or an expansion?) |
+| Expansion plays | in `all_plays` (`/plays?subtype=boardgame` returns them too), flagged `is_expansion`; the collection excludes expansions | ✅ checked 2026-11-29 (T19); each challenge chooses whether they count |
 | Incomplete plays | `play@incomplete` → `all_plays["incomplete"]` | ✅ stored (T07). Each challenge decides whether these count (`include_incomplete=` in the helpers). Existing tabs still count them. |
 | **Acquisition date, price paid** | `/collection?showprivate=1`: **only visible to the logged-in owner** | ❌ the API token can't read this. Use manual entry or a CSV upload instead. Low priority. |
 
@@ -113,7 +113,7 @@ the challenge period, **L** means lifetime plays.
 | Old but Good | planned | P | All played | year published | ⭐⭐ |
 | Families / Categories / Mechanics | planned | P | Owned / All rated | families, categories (`/thing`) | ⭐⭐ |
 | Favorite Designer | planned | P | Owned / All played | designers (`/thing`) | ⭐⭐ |
-| Expansions | planned | P | Owned | owned expansions + their base game (`/thing` inbound link) | ⭐⭐ |
+| Expansions | **built** (T19) | P | Owned | owned expansions + their base game (`/thing` inbound link) | ⭐⭐ |
 | More/Most Plays | under study | L | All played | **every user's plays per game** (scheduled tally job) | ⭐⭐ |
 | GHI Support | under study | L | All played | **every user's plays per game** (scheduled tally job) | ⭐⭐ |
 | Magic Number | **built** (T17) | L | Owned | — | ⭐⭐⭐ |
@@ -445,6 +445,20 @@ only a logged play of the expansion itself, and the play-count filter.
 **Output:** cards (base games with owned expansions · covered · expansions played), a table
 (Base game · Owned expansions · Base plays in period · Expansions played), and the base games
 with expansions that haven't been played yet.
+
+**Does `/plays` return expansion plays? Yes** (checked 2026-11-29 with HoneyCake13). A play logged
+against an expansion is returned by `/plays?subtype=boardgame`, because its `<item>` carries both
+subtypes (`boardgame` and `boardgameexpansion`): the total was 2,796 plays with and without the
+subtype filter, and `subtype=boardgameexpansion` alone returned the 1 expansion play. The play is
+logged under the expansion's own `objectid`, not the base game's. `fetch_plays` now stores
+`is_expansion` from the subtypes, so challenges can keep or drop these plays.
+
+**Built (T19):** sub-tab 🧩 Expansions. By default a play of the base game covers it; the
+*Only count a logged play of the expansion itself* checkbox switches to requiring an expansion play.
+The base games come from a cached `fetch_expansion_bases()` (inbound links, then a second `/thing`
+call to keep only links that point at base games, not at other expansions; 20 ids per request).
+Exclusions and the play-count filter apply to the base games. Code: `expansion_base_links()`,
+`expansions_challenge()` in `bgg_logic.py`, `parse_thing_links()` in `bgg_api.py`.
 
 ---
 

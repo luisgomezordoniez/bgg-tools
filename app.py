@@ -9,7 +9,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import datetime as dt
 
-from bgg_api import BGGError, BGGAuthError, get_xml as bgg_get_xml
+from bgg_api import BGGError, BGGAuthError, get_xml as bgg_get_xml, parse_thing_links
 from bgg_logic import (
     SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_PLAYED, SCOPE_RATED,
     plays_in_period, counts_in_period, counts_at, games_in_scope, apply_exclusions,
@@ -24,6 +24,7 @@ from bgg_logic import (
     DIV_RESTRICTIONS, diversity_games, diversity_filter, cumulative_distinct, diversity_levels,
     MN_ZERO, MN_FIXED, MN_CHECKPOINTS, magic_number, magic_checkpoint,
     DEEP_DIVE_LEVELS, DD_CUSTOM, deep_dive, deep_dive_totals, deep_dive_goal,
+    expansion_base_links, expansions_challenge,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -649,6 +650,34 @@ def fetch_game_details(game_ids: tuple) -> pd.DataFrame:
 
 
 @st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
+def fetch_expansion_bases(expansion_ids: tuple) -> pd.DataFrame:
+    """Base game(s) of each expansion (T19): ``expansion_id``, ``base_id``, ``base_name``.
+
+    Reads each expansion's ``/thing`` ``link[@type="boardgameexpansion"][@inbound="true"]``,
+    then checks the linked ids with a second ``/thing`` call and keeps only those
+    that are base games (an expansion can also point at another expansion).
+    """
+    def things(ids):
+        items = []
+        ids = [int(i) for i in ids if int(i) > 0]
+        for i in range(0, len(ids), 20):  # BGG allows up to 20 ids per /thing request
+            if i > 0:
+                time.sleep(1.0)
+            items += parse_thing_links(_get_xml(f"{BGG_API}/thing", {"id": ",".join(map(str, ids[i:i + 20]))}))
+        return items
+
+    exp_items = things(expansion_ids)
+    targets = sorted({lnk["id"] for it in exp_items for lnk in it["links"] if lnk["inbound"]})
+    known = {it["id"]: it["type"] for it in exp_items}
+    unknown = [t for t in targets if t not in known]
+    if unknown:
+        time.sleep(1.0)
+        known.update({it["id"]: it["type"] for it in things(unknown)})
+    base_ids = [t for t in targets if known.get(t) == "boardgame"]
+    return expansion_base_links(exp_items, base_ids=base_ids)
+
+
+@st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
 def fetch_plays(username: str, start_date: str = "", end_date: str = "") -> pd.DataFrame:
     """Fetch all logged plays for a user between start_date and end_date (YYYY-MM-DD).
     Returns one row per play (quantity is expanded) with columns:
@@ -736,6 +765,7 @@ with st.sidebar:
             fetch_collection.clear()
             fetch_game_details.clear()
             fetch_plays.clear()
+            fetch_expansion_bases.clear()
 
         # Step 1 — collection (base games only; every tab uses this)
         try:
@@ -1530,6 +1560,7 @@ with tab_challenges:
             sub_calendar, sub_centuries, sub_archaeologist,
             sub_purge, sub_fivedimes, sub_byyear,
             sub_nxn, sub_stair, sub_hindex, sub_diversity, sub_magic, sub_deepdive,
+            sub_expansions,
         ) = st.tabs([
             "📅 Play Calendar",
             "🗂️ Centuries",
@@ -1543,6 +1574,7 @@ with tab_challenges:
             "🌈 Diversity",
             "🪄 Magic Number",
             "🤿 Deep Dive",
+            "🧩 Expansions",
         ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
@@ -2825,3 +2857,90 @@ with tab_challenges:
                         show.columns = ["BGG", "Game", "Plays now", "Next milestone", "Plays to go"]
                         st.dataframe(show, use_container_width=True, hide_index=True,
                                      column_config={"BGG": LINK_COL})
+
+        # ── EXPANSIONS (T19) ──────────────────────────────────────────────────
+        with sub_expansions:
+            st.markdown("#### 🧩 Expansions")
+            st.markdown(
+                "Get your owned expansions to the table: play the **base games that have at least "
+                "one expansion you own** during the period. The first load asks BGG which base game "
+                "each expansion belongs to (cached for an hour)."
+            )
+            ex_set = challenge_settings(
+                "ex", show=["start", "end", "exclusions", "play_count"], games=coll,
+            )
+            ex_require = st.checkbox(
+                "Only count a logged play of the expansion itself", value=False, key="ex_require",
+                help="Off: a play of the base game covers it. On: at least one of its owned "
+                     "expansions needs its own logged play in the period.",
+            )
+
+            if st.button("Load Expansions", key="btn_ex"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                _exp = st.session_state.get("expansions", pd.DataFrame())
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                elif _exp is None or _exp.empty or not _exp["own"].fillna(False).astype(bool).any():
+                    st.info("No owned expansions in your BGG collection.")
+                else:
+                    _ap = st.session_state["all_plays"]
+                    owned_exp = _exp[_exp["own"].fillna(False).astype(bool)][["objectid", "name"]]
+                    try:
+                        with st.spinner(f"Asking BGG for the base games of {len(owned_exp)} expansions…"):
+                            links = fetch_expansion_bases(tuple(sorted(owned_exp["objectid"].astype(int))))
+                    except BGGError as e:
+                        st.error(f"Couldn't load the expansions' base games: {e}")
+                        links = None
+                    if links is not None:
+                        ex = expansions_challenge(
+                            owned_exp, links, _ap, ex_set["start"], ex_set["end"], require_expansion_play=ex_require
+                        )
+                        ex = apply_exclusions(ex.rename(columns={"base_id": "objectid"}), ex_set["exclusions"])
+                        ex = filter_by_play_count(
+                            ex, counts_at(_ap), ex_set["min_plays"], ex_set["max_plays"], ex_set["include_unplayed"],
+                        )
+                        names_ex = coll.drop_duplicates("objectid").set_index("objectid")["name"]
+                        ex["name"] = ex["objectid"].map(names_ex).fillna(ex["base_name"])
+                        # distinct owned expansions (one can belong to several base games)
+                        _exp_in_p = counts_in_period(_ap, ex_set["start"], ex_set["end"])
+                        _linked = set(links["expansion_id"])
+                        n_exp_total = len(_linked & set(owned_exp["objectid"]))
+                        n_exp_played = sum(1 for i in _linked if int(_exp_in_p.get(i, 0)) > 0)
+                        no_base = sorted(set(owned_exp["objectid"]) - set(links["expansion_id"]))
+
+                        metric_cards([
+                            ("🧩 Base games with owned expansions", len(ex)),
+                            ("✅ Covered", f"{int(ex['covered'].sum())}/{len(ex)}"),
+                            ("🎲 Expansions played", f"{n_exp_played}/{n_exp_total}"),
+                        ])
+                        st.caption(
+                            f"Period: {ex_set['start']} → {ex_set['end']}. "
+                            + ("Covered = one of its owned expansions has its own logged play."
+                               if ex_require else "Covered = the base game was played.")
+                            + " BGG's play history does include expansion plays, logged under the expansion."
+                        )
+                        if no_base:
+                            st.caption(f"{len(no_base)} owned expansion(s) have no base game on BGG and are left out.")
+
+                        def _table(df):
+                            show = df.assign(bgg_url=bgg_url(df["objectid"]),
+                                             status=df["covered"].map(lambda c: "✅" if c else "⬜"))[
+                                ["status", "bgg_url", "name", "expansions", "base_plays", "expansions_played"]]
+                            show.columns = ["", "BGG", "Base game", "Owned expansions",
+                                            "Base plays in period", "Expansions played"]
+                            st.dataframe(show, use_container_width=True, hide_index=True,
+                                         column_config={"BGG": LINK_COL})
+
+                        st.markdown("##### All base games")
+                        if ex.empty:
+                            st.caption("No base games left after the filters.")
+                        else:
+                            _table(ex)
+                        todo = ex[~ex["covered"]]
+                        st.markdown(f"##### Not played yet ({len(todo)})")
+                        if todo.empty:
+                            st.caption("Every base game is covered. 🎉")
+                        else:
+                            _table(todo)
