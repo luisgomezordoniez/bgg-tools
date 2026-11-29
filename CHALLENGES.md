@@ -124,7 +124,7 @@ the challenge period, **L** means lifetime plays.
 
 | Filter | Status | Used by | Priority |
 |---|---|---|:-:|
-| Play-count filter (min/max lifetime plays) | planned | Play Purge, Five and Dime, H-Index | ⭐⭐⭐ |
+| Play-count filter (min/max lifetime plays) | **exists** (T09) in Play Purge and Five and Dime; H-Index when built | Play Purge, Five and Dime, H-Index | ⭐⭐⭐ |
 | Include expansions toggle | planned | collection (all tabs); each challenge decides on expansion plays | ⭐⭐ |
 
 ---

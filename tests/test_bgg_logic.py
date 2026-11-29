@@ -152,3 +152,73 @@ def test_scope_unknown(coll, plays):
 def test_exclusions(coll):
     assert apply_exclusions(coll, [2, 5])["objectid"].tolist() == [1, 4]
     assert len(apply_exclusions(coll, [])) == 4
+
+
+# ── filter_by_play_count ──────────────────────────────────────────────────────
+from bgg_logic import filter_by_play_count  # noqa: E402
+
+
+@pytest.fixture
+def games():
+    return pd.DataFrame({"objectid": [1, 2, 3, 4, 5], "name": list("ABCDE")})
+
+
+@pytest.fixture
+def lifetime():
+    # game 5 has no plays (absent from the counts)
+    return pd.Series({1: 1, 2: 4, 3: 5, 4: 12})
+
+
+def ids(df):
+    return df["objectid"].tolist()
+
+
+def test_play_count_defaults_keep_everything(games, lifetime):
+    out = filter_by_play_count(games, lifetime)
+    assert ids(out) == [1, 2, 3, 4, 5]
+    assert out.set_index("objectid")["lifetime_plays"].to_dict() == {1: 1, 2: 4, 3: 5, 4: 12, 5: 0}
+
+
+def test_play_count_under_five(games, lifetime):
+    # "under 5" = max 4 plays, unplayed included
+    assert ids(filter_by_play_count(games, lifetime, max_plays=4)) == [1, 2, 5]
+
+
+def test_play_count_under_ten_played_only(games, lifetime):
+    assert ids(filter_by_play_count(games, lifetime, max_plays=9, include_unplayed=False)) == [1, 2, 3]
+
+
+def test_play_count_bounds_are_inclusive(games, lifetime):
+    assert ids(filter_by_play_count(games, lifetime, min_plays=4, max_plays=5, include_unplayed=False)) == [2, 3]
+
+
+def test_play_count_min_without_max(games, lifetime):
+    assert ids(filter_by_play_count(games, lifetime, min_plays=5, include_unplayed=False)) == [3, 4]
+
+
+def test_play_count_unplayed_toggle_wins_over_min(games, lifetime):
+    # Include unplayed keeps 0-play games even when min > 0
+    assert ids(filter_by_play_count(games, lifetime, min_plays=5)) == [3, 4, 5]
+    # and excluding them drops them even when min is 0
+    assert ids(filter_by_play_count(games, lifetime, min_plays=0, include_unplayed=False)) == [1, 2, 3, 4]
+
+
+def test_play_count_only_unplayed(games, lifetime):
+    assert ids(filter_by_play_count(games, lifetime, max_plays=0)) == [5]
+
+
+def test_play_count_with_counts_at(games, plays):
+    # Works straight off counts_at(); games 4 and 5 have no plays in the fixture
+    out = filter_by_play_count(games, counts_at(plays), min_plays=2, include_unplayed=False)
+    assert ids(out) == [1, 2, 3]
+
+
+def test_play_count_empty_counts(games):
+    assert ids(filter_by_play_count(games, pd.Series(dtype="int64"), include_unplayed=False)) == []
+    assert ids(filter_by_play_count(games, None)) == [1, 2, 3, 4, 5]
+
+
+def test_play_count_does_not_modify_input(games, lifetime):
+    before = games.copy()
+    filter_by_play_count(games, lifetime, max_plays=4)
+    pd.testing.assert_frame_equal(games, before)
