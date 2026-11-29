@@ -29,6 +29,11 @@ needs, how progress is calculated, and which BGG data it depends on.
 Every challenge reuses the same settings panel, and each challenge only shows the
 settings it needs (see the overview table for which ones).
 
+In code this is `challenge_settings(prefix, show=[...], defaults=..., labels=..., levels=..., scopes=..., games=...)`
+in `app.py`. It returns a dict with every setting (hidden ones keep their default), and its widget keys
+are `{prefix}_set_<name>`. The ranking snapshot only offers **Live ranks** until Save / Load rankings
+(T27) is built. Calculation helpers live in `bgg_logic.py`.
+
 | Setting | Values | Why |
 |---|---|---|
 | **Start date** | date (default Jan 1 of the current year) | Splits plays into "before the challenge" and "during the challenge". The app also uses it to work out your play counts on the start date. |
