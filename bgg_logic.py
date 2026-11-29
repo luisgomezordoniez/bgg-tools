@@ -191,3 +191,75 @@ def plays_problem(all_plays: pd.DataFrame | None, error: str | None = None):
     if all_plays.empty:
         return ("info", NO_PLAYS_MESSAGE)
     return None
+
+
+# ── Milestones reached in a period (T11 Five and Dime, reused by Deep Dive) ────
+def nth_play_dates(plays: pd.DataFrame, n: int, include_incomplete: bool = True) -> pd.Series:
+    """Date of each game's ``n``-th lifetime play (``objectid`` → Timestamp).
+
+    Games with fewer than ``n`` plays are absent. Plays on the same day keep
+    their order, so ties on a date don't matter: the date is the same.
+    """
+    if plays is None or plays.empty or n < 1:
+        return pd.Series(dtype="datetime64[ns]", name="date")
+    p = _complete_only(plays, include_incomplete)
+    p = p.assign(_d=pd.to_datetime(p["date"]).dt.normalize()).sort_values("_d", kind="stable")
+    rank = p.groupby("objectid").cumcount() + 1
+    hit = p[rank == n]
+    return hit.set_index("objectid")["_d"].rename("date")
+
+
+def milestones_in_period(
+    plays: pd.DataFrame,
+    ids,
+    start=None,
+    end=None,
+    targets=(5, 10),
+    include_incomplete: bool = True,
+) -> pd.DataFrame:
+    """Which lifetime play-count targets each game reached between ``start`` and ``end``.
+
+    For every game in ``ids``:
+    * ``plays_before`` (B) = lifetime plays up to the day before ``start``
+      (0 when ``start`` is None),
+    * ``plays_at_end`` (E) = lifetime plays up to ``end`` (both days included),
+    * ``reached_<t>`` is True when ``B < t <= E`` (a game already at ``t`` before
+      the start doesn't count again), and ``date_<t>`` is the date of its t-th
+      lifetime play (NaT when not reached in the period),
+    * ``next_target`` = the smallest target still above E (None when all are
+      reached) and ``to_go`` = ``next_target - E``.
+    """
+    ids = list(dict.fromkeys(int(i) for i in ids))
+    targets = sorted({int(t) for t in targets})
+    s = _day(start)
+    before = (
+        counts_at(plays, s - pd.Timedelta(days=1), include_incomplete)
+        if s is not None and plays is not None and not plays.empty
+        else pd.Series(dtype="int64")
+    )
+    at_end = (
+        counts_at(plays, end, include_incomplete)
+        if plays is not None and not plays.empty
+        else pd.Series(dtype="int64")
+    )
+    out = pd.DataFrame({"objectid": ids})
+    out["plays_before"] = out["objectid"].map(before).fillna(0).astype("int64")
+    out["plays_at_end"] = out["objectid"].map(at_end).fillna(0).astype("int64")
+    B, E = out["plays_before"], out["plays_at_end"]
+    for t in targets:
+        out[f"reached_{t}"] = (B < t) & (E >= t)
+        dates = out["objectid"].map(nth_play_dates(plays, t, include_incomplete))
+        out[f"date_{t}"] = pd.to_datetime(dates.where(out[f"reached_{t}"]))
+    nxt = pd.Series([None] * len(out), index=out.index, dtype="object")
+    for t in reversed(targets):
+        nxt = nxt.where(~(E < t), t)
+    out["next_target"] = pd.array(nxt, dtype="Int64")
+    out["to_go"] = (out["next_target"] - E).astype("Int64")
+    return out
+
+
+def closest_to_targets(milestones: pd.DataFrame, n: int = 10) -> pd.DataFrame:
+    """The ``n`` games closest to their next target (smallest ``to_go``), most plays first on ties."""
+    left = milestones[milestones["next_target"].notna()]
+    return left.sort_values(["to_go", "plays_at_end", "objectid"], ascending=[True, False, True]).head(n)
+

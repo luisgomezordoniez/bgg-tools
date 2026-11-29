@@ -12,8 +12,9 @@ import datetime as dt
 from bgg_api import BGGError, BGGAuthError, get_xml as bgg_get_xml
 from bgg_logic import (
     SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_RATED,
-    plays_in_period, counts_at, games_in_scope, apply_exclusions,
+    plays_in_period, counts_in_period, counts_at, games_in_scope, apply_exclusions,
     filter_by_play_count, plays_problem,
+    milestones_in_period, closest_to_targets,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -352,6 +353,27 @@ def challenge_settings(
             if out["max_plays"] is not None and out["max_plays"] < out["min_plays"]:
                 st.caption("⚠️ Max is below min, so only unplayed games (if included) will show.")
     return out
+
+
+# ── Shared challenge output helpers (CHALLENGES.md §6) ──────────────────────────
+LINK_COL = st.column_config.LinkColumn("BGG", display_text="🔗", width="small")
+
+
+def bgg_url(objectids: pd.Series) -> pd.Series:
+    """BGG game page for each objectid."""
+    return "https://boardgamegeek.com/boardgame/" + objectids.astype(int).astype(str)
+
+
+def metric_cards(items: list) -> None:
+    """A row of ``metric-card`` tiles from ``[(label, value), ...]``."""
+    cols = st.columns(len(items))
+    for col, (label, val) in zip(cols, items):
+        col.markdown(
+            f'<div class="metric-card"><div class="label">{label}</div>'
+            f'<div class="value">{val}</div></div>',
+            unsafe_allow_html=True,
+        )
+    st.markdown("")
 
 
 # ── BGG API helpers ─────────────────────────────────────────────────────────────
@@ -1453,7 +1475,7 @@ with tab_challenges:
             "🗂️ Centuries",
             "🏺 Archaeologist",
             "🔥 Play Purge",
-            "🎯 Five Dimes",
+            "🎯 Five and Dime",
             "📊 Played Each Year",
         ])
 
@@ -1795,105 +1817,136 @@ with tab_challenges:
                         },
                     )
 
-        # ── FIVE DIMES ───────────────────────────────────────────────────────
+        # ── FIVE AND DIME (T11, T12) ─────────────────────────────────────────
         with sub_fivedimes:
-            st.markdown("#### 🎯 Five Dimes")
+            st.markdown("#### 🎯 Five and Dime")
             st.markdown(
-                "How many of your games have reached the play target since the challenge start? "
-                "Counts all plays from the start date up to today."
+                "Bring your games up to **5** or **10** plays. "
+                "**Historical off:** counts plays between the start and end dates. "
+                "**Historical on:** shows which games *reached* 5 or 10 lifetime plays "
+                "during the period (games already there before the start don't count again)."
             )
 
             fd_set = challenge_settings(
-                "fd", show=["start", "historical", "scope", "exclusions", "play_count"],
-                defaults={"start": dt.date(2026, 1, 1), "historical": False},
+                "fd", show=["start", "end", "historical", "scope", "exclusions", "play_count"],
+                defaults={"historical": False},
                 games=coll,
             )
-            fd_target = st.number_input("Play target per game", min_value=1, value=5, step=1, key="fd_target")
+            fd_targets = sorted(st.multiselect(
+                "Targets", [5, 10], default=[5, 10], key="fd_targets",
+                help="Lifetime play counts to look for when historical plays are on.",
+            ))
+            if not fd_set["historical"]:
+                fd_target = st.number_input(
+                    "Play target per game", min_value=1, value=5, step=1, key="fd_target"
+                )
 
-            if st.button("Load Five Dimes", key="btn_fd"):
+            if st.button("Load Five and Dime", key="btn_fd"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
                 if _problem:
                     getattr(st, _problem[0])(_problem[1])
+                elif fd_set["historical"] and not fd_targets:
+                    st.warning("Pick at least one target (5 or 10).")
                 else:
                     _ap = st.session_state["all_plays"]
-                    # Historical off: plays from the start date up to today. On: lifetime plays.
-                    plays_fd = _ap.copy() if fd_set["historical"] else plays_in_period(_ap, fd_set["start"], None)
-
                     owned_fd = apply_exclusions(
                         games_in_scope(coll, _ap, fd_set["scope"]), fd_set["exclusions"]
                     )[["objectid","name"]].copy()
-                    # Play-count filter always uses lifetime plays, whatever the start date
+                    # Play-count filter always uses lifetime plays (today), whatever the dates
                     owned_fd = filter_by_play_count(
                         owned_fd, counts_at(_ap),
                         fd_set["min_plays"], fd_set["max_plays"], fd_set["include_unplayed"],
                     )[["objectid","name"]]
+                    names_fd = owned_fd.set_index("objectid")["name"]
+                    scope_label = "Total owned" if fd_set["scope"] == SCOPE_OWNED else "Total in scope"
+                    period_txt = f"{fd_set['start']} → {fd_set['end']}"
 
-                    if plays_fd.empty:
-                        plays_counts = pd.DataFrame(columns=["objectid","plays_in_range"])
+                    if fd_set["historical"]:
+                        # T11: which games reached 5 / 10 lifetime plays in the period
+                        ms = milestones_in_period(
+                            _ap, owned_fd["objectid"], fd_set["start"], fd_set["end"], fd_targets
+                        )
+                        ms["name"] = ms["objectid"].map(names_fd)
+                        ms["bgg_url"] = bgg_url(ms["objectid"])
+
+                        metric_cards(
+                            [(f"✅ Reached {t}", int(ms[f"reached_{t}"].sum())) for t in fd_targets]
+                            + [(scope_label, len(ms))]
+                        )
+                        st.caption(f"Period: {period_txt}. Plays before = lifetime plays up to the day before the start.")
+
+                        for t in fd_targets:
+                            hit = ms[ms[f"reached_{t}"]].sort_values(f"date_{t}")
+                            st.markdown(f"##### Reached {t} plays in the period ({len(hit)})")
+                            if hit.empty:
+                                st.caption(f"No game reached {t} lifetime plays in this period.")
+                                continue
+                            show = hit[["bgg_url","name","plays_before","plays_at_end",f"date_{t}"]].copy()
+                            show[f"date_{t}"] = show[f"date_{t}"].dt.strftime("%Y-%m-%d")
+                            show.columns = ["BGG","Game","Plays before","Plays at end",f"Date of play {t}"]
+                            st.dataframe(show, use_container_width=True, hide_index=True,
+                                         column_config={"BGG": LINK_COL})
+
+                        close = closest_to_targets(ms, n=15)
+                        st.markdown(f"##### Closest to {' or '.join(map(str, fd_targets))}")
+                        if close.empty:
+                            st.caption("Every game in scope has reached every target.")
+                        else:
+                            show = close[["bgg_url","name","plays_at_end","next_target","to_go"]].copy()
+                            show.columns = ["BGG","Game","Plays at end","Next target","Plays to go"]
+                            st.dataframe(show, use_container_width=True, hide_index=True,
+                                         column_config={"BGG": LINK_COL})
                     else:
-                        plays_counts = (
-                            plays_fd.groupby("objectid").size()
-                            .reset_index()
-                            .rename(columns={0: "plays_in_range"})
+                        plays_fd = plays_in_period(_ap, fd_set["start"], fd_set["end"])
+                        plays_counts = counts_in_period(plays_fd).rename("plays_in_range")
+                        fd_df = owned_fd.copy()
+                        fd_df["plays_in_range"] = fd_df["objectid"].map(plays_counts).fillna(0).astype(int)
+                        fd_df["progress"] = (fd_df["plays_in_range"] / fd_target * 100).clip(upper=100).round(1)
+                        fd_df["remaining"] = (fd_target - fd_df["plays_in_range"]).clip(lower=0)
+                        fd_df["bgg_url"] = bgg_url(fd_df["objectid"])
+
+                        completed = int((fd_df["plays_in_range"] >= fd_target).sum())
+                        in_progress = int(((fd_df["plays_in_range"] > 0) & (fd_df["plays_in_range"] < fd_target)).sum())
+                        not_started = int((fd_df["plays_in_range"] == 0).sum())
+
+                        metric_cards([
+                            ("✅ Completed", completed), ("🔄 In progress", in_progress),
+                            ("⬜ Not started", not_started), (scope_label, len(fd_df)),
+                        ])
+                        st.caption(f"Period: {period_txt}.")
+
+                        # Progress donut
+                        fig_donut = go.Figure(go.Pie(
+                            labels=["Completed", "In progress", "Not started"],
+                            values=[completed, in_progress, not_started],
+                            hole=0.6,
+                            marker_colors=[THEME["accent"], "#5b8ef5", THEME["card_border"]],
+                            textinfo="label+percent",
+                        ))
+                        fig_donut.update_layout(
+                            paper_bgcolor=THEME["plot_paper"], font_color=THEME["plot_font"],
+                            height=280, showlegend=False,
+                            margin=dict(t=10, b=10),
+                            annotations=[dict(text=f"{completed}/{len(fd_df)}", x=0.5, y=0.5,
+                                              font=dict(size=22, color=THEME["accent"]), showarrow=False)],
                         )
+                        st.plotly_chart(fig_donut, use_container_width=True)
 
-                    fd_df = owned_fd.merge(plays_counts, on="objectid", how="left").fillna({"plays_in_range": 0})
-                    fd_df["plays_in_range"] = fd_df["plays_in_range"].astype(int)
-                    fd_df["progress"] = (fd_df["plays_in_range"] / fd_target * 100).clip(upper=100).round(1)
-                    fd_df["remaining"] = (fd_target - fd_df["plays_in_range"]).clip(lower=0)
-                    fd_df["bgg_url"] = "https://boardgamegeek.com/boardgame/" + fd_df["objectid"].astype(str)
-
-                    completed = int((fd_df["plays_in_range"] >= fd_target).sum())
-                    in_progress = int(((fd_df["plays_in_range"] > 0) & (fd_df["plays_in_range"] < fd_target)).sum())
-                    not_started = int((fd_df["plays_in_range"] == 0).sum())
-
-                    m1, m2, m3, m4 = st.columns(4)
-                    for col, label, val in zip(
-                        [m1, m2, m3, m4],
-                        ["✅ Completed", "🔄 In progress", "⬜ Not started",
-                         "Total owned" if fd_set["scope"] == SCOPE_OWNED else "Total in scope"],
-                        [completed, in_progress, not_started, len(fd_df)],
-                    ):
-                        col.markdown(
-                            f'<div class="metric-card"><div class="label">{label}</div>'
-                            f'<div class="value">{val}</div></div>',
-                            unsafe_allow_html=True,
+                        display_fd = fd_df.sort_values("plays_in_range", ascending=False)[
+                            ["bgg_url","name","plays_in_range","remaining","progress"]
+                        ].copy()
+                        display_fd.columns = ["BGG","Game","Plays","Remaining","Progress %"]
+                        st.dataframe(
+                            display_fd, use_container_width=True, hide_index=True,
+                            column_config={
+                                "BGG": LINK_COL,
+                                "Progress %": st.column_config.ProgressColumn(
+                                    "Progress", format="%.0f%%", min_value=0, max_value=100
+                                ),
+                            },
                         )
-                    st.markdown("")
-
-                    # Progress donut
-                    fig_donut = go.Figure(go.Pie(
-                        labels=["Completed", "In progress", "Not started"],
-                        values=[completed, in_progress, not_started],
-                        hole=0.6,
-                        marker_colors=["#c8a96e", "#5b8ef5", "#2e2b36"],
-                        textinfo="label+percent",
-                    ))
-                    fig_donut.update_layout(
-                        paper_bgcolor=THEME["plot_paper"], font_color=THEME["plot_font"],
-                        height=280, showlegend=False,
-                        margin=dict(t=10, b=10),
-                        annotations=[dict(text=f"{completed}/{len(fd_df)}", x=0.5, y=0.5,
-                                          font=dict(size=22, color="#c8a96e"), showarrow=False)],
-                    )
-                    st.plotly_chart(fig_donut, use_container_width=True)
-
-                    # Full table sorted by progress desc
-                    display_fd = fd_df.sort_values("plays_in_range", ascending=False)[
-                        ["bgg_url","name","plays_in_range","remaining","progress"]
-                    ].copy()
-                    display_fd.columns = ["BGG","Game","Plays","Remaining","Progress %"]
-                    st.dataframe(
-                        display_fd, use_container_width=True, hide_index=True,
-                        column_config={
-                            "BGG": st.column_config.LinkColumn("BGG", display_text="🔗", width="small"),
-                            "Progress %": st.column_config.ProgressColumn(
-                                "Progress", format="%.0f%%", min_value=0, max_value=100
-                            ),
-                        },
-                    )
 
         # ── PLAYED EACH YEAR ─────────────────────────────────────────────────
         with sub_byyear:

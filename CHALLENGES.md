@@ -105,7 +105,7 @@ the challenge period, **L** means lifetime plays.
 | Staircase | planned | P | All played | — | ⭐⭐⭐ |
 | Lifetime Staircase | planned | L | All played | — | ⭐⭐ |
 | H-Index | planned | L | All played | — | ⭐⭐⭐ |
-| Five and Dime | **exists**, needs date filter + level presets | P | Owned | — | ⭐⭐⭐ |
+| Five and Dime | **exists**; date filter done (T11), needs level presets | P | Owned | — | ⭐⭐⭐ |
 | Deep Dive | planned | L | All played | — | ⭐⭐⭐ |
 | Diversity | planned | P | All played | — | ⭐⭐⭐ |
 | Centuries | **exists**, needs extending | P | All played | ranking snapshot | ⭐⭐ |
@@ -229,7 +229,7 @@ needs), and a chart of plays by rank with the line y = rank.
 and use the global historical toggle. Is it "plays this year" or lifetime totals?
 The community runs it both ways, so default to plays in the period.
 
-**Start/end date filter** (request: Chuck Berry). With the historical toggle **on**, the
+**Start/end date filter** (request: Chuck Berry; **built in T11**). With the historical toggle **on**, the
 question becomes "which games *reached* 5 or 10 lifetime plays during the period?"
 - *Setup:* start date, end date, target(s) 5 and/or 10, scope (Owned by default), play-count filter.
 - *Calculation:* for each game, B = `counts_at(start − 1 day)` and E = `counts_at(end)`.
@@ -237,7 +237,8 @@ question becomes "which games *reached* 5 or 10 lifetime plays during the period
   start don't count again.
 - *Output:* games that reached 5 and games that reached 10 in the period (with the date of the
   play that got them there), and the games **closest** to 5 or 10 (smallest `t − E` with `E < t`).
-- With the toggle **off** the tab works as now: plays in the period against the target.
+- With the toggle **off** the tab works as before: plays between the start and end dates against the target.
+- *Code:* `milestones_in_period()` and `closest_to_targets()` in `bgg_logic.py` (Deep Dive reuses them).
 - The past-years bonus (games used in earlier years' challenges) **won't be built** (T38).
 
 #### Deep Dive
