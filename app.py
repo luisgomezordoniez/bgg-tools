@@ -750,7 +750,7 @@ with st.sidebar:
     st.markdown("---")
     username = st.text_input("Your BGG username", placeholder=" ", key="sb_username")
 
-    load_btn = st.button("🎲 Load everything", use_container_width=True)
+    load_btn = st.button("🎲 Load everything", width="stretch")
     refresh_bgg = st.checkbox(
         "Refresh from BGG", value=False, key="sb_refresh",
         help="BGG data is kept for an hour. Tick this to fetch everything again "
@@ -925,7 +925,7 @@ with tab_collection:
 
         st.dataframe(
             display,
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
             height=500,
             column_config={
@@ -965,7 +965,7 @@ with tab_collection:
                 )
                 fig_hist.update_traces(marker_line_color=THEME["plot_bg"], marker_line_width=1)
                 _chart_axes(fig_hist)
-                st.plotly_chart(fig_hist, use_container_width=True)
+                st.plotly_chart(fig_hist, width="stretch")
 
         with chart_col2:
             st.markdown("##### Most played games")
@@ -990,7 +990,7 @@ with tab_collection:
                     margin=dict(t=20, b=40, l=10, r=10),
                 )
                 _chart_axes(fig_plays, ygrid=False)
-                st.plotly_chart(fig_plays, use_container_width=True)
+                st.plotly_chart(fig_plays, width="stretch")
 
         # Owned games by publication year (clipped to >= 1990)
         _year_df = df[df["year_int"].notna() & (df["own"] == True)].copy()
@@ -1017,7 +1017,7 @@ with tab_collection:
                 margin=dict(t=20, b=40, l=40, r=10),
             )
             _chart_axes(fig_year, ygrid=True)
-            st.plotly_chart(fig_year, use_container_width=True)
+            st.plotly_chart(fig_year, width="stretch")
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1167,7 +1167,7 @@ with tab_compat:
                                 margin=dict(t=10, b=40, l=40, r=10),
                             )
                             _chart_axes(fig_dist)
-                            st.plotly_chart(fig_dist, use_container_width=True)
+                            st.plotly_chart(fig_dist, width="stretch")
                             # Avg rating callout
                             st.caption(
                                 f"Avg: **{user_a}** {all_rated_a['rating'].mean():.2f} · "
@@ -1228,7 +1228,7 @@ with tab_compat:
                                     yaxis=dict(title=f"{friend_user} rating", tickvals=list(range(1,11)), dtick=1),
                                     margin=dict(t=10, b=50, l=60, r=10),
                                 )
-                                st.plotly_chart(fig_heat, use_container_width=True)
+                                st.plotly_chart(fig_heat, width="stretch")
                                 st.caption("Cells on the diagonal = same rating. Above = friend rated higher, below = you rated higher.")
 
                     if show_plays and chart_tab2 is not None:
@@ -1280,7 +1280,7 @@ with tab_compat:
                                 margin=dict(l=10, r=10, t=50),
                             )
                             _chart_axes(fig_plays, xgrid=True, ygrid=False)
-                            st.plotly_chart(fig_plays, use_container_width=True)
+                            st.plotly_chart(fig_plays, width="stretch")
                             st.caption("Bars normalised to each person's most-played game. Hover for actual counts.")
 
                 # ── Shared games table with deltas ──
@@ -1293,13 +1293,13 @@ with tab_compat:
                         table["Δ Rating"] = (table["rating_a"] - table["rating_b"]).round(1)
                         table["Δ Plays"]  = (table["numplays_a"] - table["numplays_b"]).astype("Int64")
                         table.columns = ["Game", f"{user_a} Rating", f"{user_a} Plays", f"{friend_user} Rating", f"{friend_user} Plays", "Δ Rating", "Δ Plays"]
-                        st.dataframe(table, use_container_width=True, hide_index=True,
+                        st.dataframe(table, width="stretch", hide_index=True,
                             column_config={f"{user_a} Rating": st.column_config.NumberColumn(format="%.1f"), f"{friend_user} Rating": st.column_config.NumberColumn(format="%.1f"), "Δ Rating": st.column_config.NumberColumn(format="%.1f")})
                     else:
                         table = inner[["name","rating_a","rating_b"]].copy()
                         table["Δ Rating"] = (table["rating_a"] - table["rating_b"]).round(1)
                         table.columns = ["Game", f"{user_a} Rating", f"{friend_user} Rating", "Δ Rating"]
-                        st.dataframe(table, use_container_width=True, hide_index=True,
+                        st.dataframe(table, width="stretch", hide_index=True,
                             column_config={f"{user_a} Rating": st.column_config.NumberColumn(format="%.1f"), f"{friend_user} Rating": st.column_config.NumberColumn(format="%.1f"), "Δ Rating": st.column_config.NumberColumn(format="%.1f")})
 
                 # ── Each-only games ──
@@ -1328,14 +1328,14 @@ with tab_compat:
                 col_exp1, col_exp2 = st.columns(2)
                 with col_exp1:
                     with st.expander(f"Only in your collection ({len(only_a)})"):
-                        st.dataframe(only_a.sort_values("Game"), use_container_width=True, hide_index=True)
+                        st.dataframe(only_a.sort_values("Game"), width="stretch", hide_index=True)
                     with st.expander(f"Only played by you ({len(played_only_a)})"):
-                        st.dataframe(played_only_a.sort_values("Your Plays", ascending=False), use_container_width=True, hide_index=True)
+                        st.dataframe(played_only_a.sort_values("Your Plays", ascending=False), width="stretch", hide_index=True)
                 with col_exp2:
                     with st.expander(f"Only in {friend_user}'s collection ({len(only_b)})"):
-                        st.dataframe(only_b.sort_values("Game"), use_container_width=True, hide_index=True)
+                        st.dataframe(only_b.sort_values("Game"), width="stretch", hide_index=True)
                     with st.expander(f"Only played by {friend_user} ({len(played_only_b)})"):
-                        st.dataframe(played_only_b.sort_values("Their Plays", ascending=False), use_container_width=True, hide_index=True)
+                        st.dataframe(played_only_b.sort_values("Their Plays", ascending=False), width="stretch", hide_index=True)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1506,7 +1506,7 @@ with tab_mechanics:
 
                         st.markdown(f"#### {len(result['Game'].unique())} games share mechanics with {selected_game}")
                         st.dataframe(
-                            result, use_container_width=True, hide_index=True,
+                            result, width="stretch", hide_index=True,
                             column_config={
                                 "BGG":        st.column_config.LinkColumn("BGG", display_text="🔗", width="small"),
                                 "Weight":     st.column_config.NumberColumn(format="%.1f"),
@@ -1550,7 +1550,7 @@ with tab_mechanics:
                             margin=dict(l=10, r=10),
                         )
                         _chart_axes(fig_m, xgrid=True, ygrid=False)
-                        st.plotly_chart(fig_m, use_container_width=True)
+                        st.plotly_chart(fig_m, width="stretch")
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1682,7 +1682,7 @@ with tab_challenges:
                             coloraxis_colorbar=dict(title="Plays", thickness=10),
                             margin=dict(l=50, r=20, t=20, b=40),
                         )
-                        st.plotly_chart(fig_cal, use_container_width=True)
+                        st.plotly_chart(fig_cal, width="stretch")
                         st.caption("Each cell = a day-month combo. Color = total plays logged on that date across all years. Grey = never played.")
 
                         # Missing days table
@@ -1690,7 +1690,7 @@ with tab_challenges:
                         missing.columns = ["Date (any year)"]
                         if not missing.empty:
                             with st.expander(f"Missing day-month combos ({len(missing)})"):
-                                st.dataframe(missing, use_container_width=True, hide_index=True)
+                                st.dataframe(missing, width="stretch", hide_index=True)
 
         # ── CENTURIES ────────────────────────────────────────────────────────
         with sub_centuries:
@@ -1778,8 +1778,8 @@ with tab_challenges:
                             margin=dict(t=40, b=80),
                         )
                         _chart_axes(fig_cent)
-                        st.plotly_chart(fig_cent, use_container_width=True)
-                        st.dataframe(century_summary, use_container_width=True, hide_index=True)
+                        st.plotly_chart(fig_cent, width="stretch")
+                        st.dataframe(century_summary, width="stretch", hide_index=True)
 
         # ── ARCHAEOLOGIST ─────────────────────────────────────────────────────
         with sub_archaeologist:
@@ -1860,8 +1860,8 @@ with tab_challenges:
                             margin=dict(t=20, b=80),
                         )
                         _chart_axes(fig_arch)
-                        st.plotly_chart(fig_arch, use_container_width=True)
-                        st.dataframe(arch_summary, use_container_width=True, hide_index=True)
+                        st.plotly_chart(fig_arch, width="stretch")
+                        st.dataframe(arch_summary, width="stretch", hide_index=True)
 
         # ── PLAY PURGE ────────────────────────────────────────────────────────
         with sub_purge:
@@ -1918,7 +1918,7 @@ with tab_challenges:
 
                     st.markdown(f"**{len(purge_candidates)} games** not played since {purge_cutoff}:")
                     st.dataframe(
-                        purge_candidates, use_container_width=True, hide_index=True,
+                        purge_candidates, width="stretch", hide_index=True,
                         column_config={
                             "BGG": st.column_config.LinkColumn("BGG", display_text="🔗", width="small"),
                         },
@@ -2043,7 +2043,7 @@ with tab_challenges:
                             show = hit[["bgg_url","name","plays_before","plays_at_end",f"date_{t}"]].copy()
                             show[f"date_{t}"] = show[f"date_{t}"].dt.strftime("%Y-%m-%d")
                             show.columns = ["BGG","Game","Plays before","Plays at end",f"Date of play {t}"]
-                            st.dataframe(show, use_container_width=True, hide_index=True,
+                            st.dataframe(show, width="stretch", hide_index=True,
                                          column_config={"BGG": LINK_COL})
 
                         _ms_t = ms.copy()
@@ -2058,7 +2058,7 @@ with tab_challenges:
                         else:
                             show = close[["bgg_url","name","plays_at_end","next_target","to_go"]].copy()
                             show.columns = ["BGG","Game","Plays at end","Next target","Plays to go"]
-                            st.dataframe(show, use_container_width=True, hide_index=True,
+                            st.dataframe(show, width="stretch", hide_index=True,
                                          column_config={"BGG": LINK_COL})
                     else:
                         plays_fd = plays_in_period(_ap, fd_set["start"], fd_set["end"])
@@ -2101,14 +2101,14 @@ with tab_challenges:
                             annotations=[dict(text=f"{completed}/{len(fd_df)}", x=0.5, y=0.5,
                                               font=dict(size=22, color=THEME["accent"]), showarrow=False)],
                         )
-                        st.plotly_chart(fig_donut, use_container_width=True)
+                        st.plotly_chart(fig_donut, width="stretch")
 
                         display_fd = fd_df.sort_values("plays_in_range", ascending=False)[
                             ["bgg_url","name","plays_in_range","remaining","progress"]
                         ].copy()
                         display_fd.columns = ["BGG","Game","Plays","Remaining","Progress %"]
                         st.dataframe(
-                            display_fd, use_container_width=True, hide_index=True,
+                            display_fd, width="stretch", hide_index=True,
                             column_config={
                                 "BGG": LINK_COL,
                                 "Progress %": st.column_config.ProgressColumn(
@@ -2213,7 +2213,7 @@ with tab_challenges:
                         pivot_display = pivot_display.sort_values("Years played", ascending=False)
 
                         st.dataframe(
-                            pivot_display, use_container_width=True, hide_index=True,
+                            pivot_display, width="stretch", hide_index=True,
                             column_config={
                                 "Years played": st.column_config.NumberColumn("Years played", format="%d"),
                                 **{yr: st.column_config.TextColumn(yr, width="small") for yr in year_cols},
@@ -2237,7 +2237,7 @@ with tab_challenges:
                             margin=dict(t=40, b=40),
                         )
                         _chart_axes(fig_py)
-                        st.plotly_chart(fig_py, use_container_width=True)
+                        st.plotly_chart(fig_py, width="stretch")
 
         # ── NxN (T13) ─────────────────────────────────────────────────────────
         with sub_nxn:
@@ -2317,7 +2317,7 @@ with tab_challenges:
                     )[["bgg_url", "name", "plays", "to_go", "pct"]]
                     show.columns = ["BGG", "Game", "Plays in period", "Plays to go", "Progress %"]
                     st.dataframe(
-                        show, use_container_width=True, hide_index=True,
+                        show, width="stretch", hide_index=True,
                         column_config={
                             "BGG": LINK_COL,
                             "Progress %": st.column_config.ProgressColumn(
@@ -2374,7 +2374,7 @@ with tab_challenges:
                             "Game": st.column_config.TextColumn(disabled=True),
                             "Declared on": st.column_config.DateColumn(required=True),
                         },
-                        hide_index=True, use_container_width=True, key="sc_dates_editor",
+                        hide_index=True, width="stretch", key="sc_dates_editor",
                     )
                     sc_dates = dict(zip(_ed["objectid"], _ed["Declared on"]))
                 if sc_declared and sc_mode == SC_ANTITHETICAL:
@@ -2387,7 +2387,7 @@ with tab_challenges:
                             "Game": st.column_config.TextColumn(disabled=True),
                             "Step": st.column_config.NumberColumn(min_value=1, max_value=sc_n, step=1, required=True),
                         },
-                        hide_index=True, use_container_width=True, key="sc_steps_editor",
+                        hide_index=True, width="stretch", key="sc_steps_editor",
                     )
                     sc_steps = dict(zip(_ed["objectid"], _ed["Step"].astype(int)))
                     if len(set(sc_steps.values())) < len(sc_steps):
@@ -2452,7 +2452,7 @@ with tab_challenges:
                         )
                     )[["step", "bgg_url", "name", "plays", "needed"]]
                     show.columns = ["Step", "BGG", "Game", "Plays", "Needed"]
-                    st.dataframe(show, use_container_width=True, hide_index=True,
+                    st.dataframe(show, width="stretch", hide_index=True,
                                  column_config={"BGG": LINK_COL})
 
         # ── H-INDEX (T15) ─────────────────────────────────────────────────────
@@ -2533,7 +2533,7 @@ with tab_challenges:
                         show = todo.assign(bgg_url=bgg_url(todo["objectid"]))[
                             ["rank", "bgg_url", "name", "plays", "needed"]]
                         show.columns = ["Rank", "BGG", "Game", "Plays", "Plays needed"]
-                        st.dataframe(show, use_container_width=True, hide_index=True,
+                        st.dataframe(show, width="stretch", hide_index=True,
                                      column_config={"BGG": LINK_COL})
 
                     # Plays by rank, with the line y = rank
@@ -2563,7 +2563,7 @@ with tab_challenges:
                         showlegend=False, title="Plays by rank (gold bars count towards h)",
                     )
                     _chart_axes(fig_hi)
-                    st.plotly_chart(fig_hi, use_container_width=True)
+                    st.plotly_chart(fig_hi, width="stretch")
 
         # ── DIVERSITY (T16) ───────────────────────────────────────────────────
         with sub_diversity:
@@ -2663,7 +2663,7 @@ with tab_challenges:
                             title="Different games so far", yaxis_title="Different games",
                         )
                         _chart_axes(fig_dv)
-                        st.plotly_chart(fig_dv, use_container_width=True)
+                        st.plotly_chart(fig_dv, width="stretch")
 
                     st.markdown(f"##### Games ({len(dv)})")
                     tags = dv.apply(
@@ -2676,7 +2676,7 @@ with tab_challenges:
                         tags=tags,
                     )[["bgg_url", "name", "first", "plays", "tags"]]
                     show.columns = ["BGG", "Game", "First play in period", "Plays", "Tags"]
-                    st.dataframe(show, use_container_width=True, hide_index=True,
+                    st.dataframe(show, width="stretch", hide_index=True,
                                  column_config={"BGG": LINK_COL})
 
         # ── MAGIC NUMBER (T17) ────────────────────────────────────────────────
@@ -2747,7 +2747,7 @@ with tab_challenges:
                                          status=pr["plays"].map(lambda n: "✅" if n else "⬜"))[
                             ["status", "bgg_url", "name", "plays"]]
                         show.columns = ["", "BGG", "Game", "Plays in period"]
-                        st.dataframe(show, use_container_width=True, hide_index=True,
+                        st.dataframe(show, width="stretch", hide_index=True,
                                      column_config={"BGG": LINK_COL})
 
                     st.markdown(f"##### Still unplayed ({len(mn['now'])})")
@@ -2757,7 +2757,7 @@ with tab_challenges:
                         un["year"] = un["year"] if "year" in un else ""
                         show = un.sort_values("name")[["bgg_url", "name", "year"]]
                         show.columns = ["BGG", "Game", "Year"]
-                        st.dataframe(show, use_container_width=True, hide_index=True,
+                        st.dataframe(show, width="stretch", hide_index=True,
                                      column_config={"BGG": LINK_COL})
                     else:
                         st.caption("None: every owned game has been played. 🎉")
@@ -2768,7 +2768,7 @@ with tab_challenges:
                         ps["bgg_url"] = bgg_url(ps["objectid"])
                         show = ps.sort_values("name")[["bgg_url", "name"]]
                         show.columns = ["BGG", "Game"]
-                        st.dataframe(show, use_container_width=True, hide_index=True,
+                        st.dataframe(show, width="stretch", hide_index=True,
                                      column_config={"BGG": LINK_COL})
 
         # ── DEEP DIVE (T18) ───────────────────────────────────────────────────
@@ -2862,7 +2862,7 @@ with tab_challenges:
                             ["bgg_url", "name", "plays_before", "plays_at_end", "got", "next_milestone", "to_go"]]
                         show.columns = ["BGG", "Game", "Plays at start", "Plays now", "Milestones",
                                         "Next milestone", "Plays to go"]
-                        st.dataframe(show, use_container_width=True, hide_index=True,
+                        st.dataframe(show, width="stretch", hide_index=True,
                                      column_config={"BGG": LINK_COL})
 
                     close = dd[dd["next_milestone"].notna() & (dd["plays_at_end"] > 0)].sort_values(
@@ -2874,7 +2874,7 @@ with tab_challenges:
                         show = close.assign(bgg_url=bgg_url(close["objectid"]))[
                             ["bgg_url", "name", "plays_at_end", "next_milestone", "to_go"]]
                         show.columns = ["BGG", "Game", "Plays now", "Next milestone", "Plays to go"]
-                        st.dataframe(show, use_container_width=True, hide_index=True,
+                        st.dataframe(show, width="stretch", hide_index=True,
                                      column_config={"BGG": LINK_COL})
 
         # ── EXPANSIONS (T19) ──────────────────────────────────────────────────
@@ -2949,7 +2949,7 @@ with tab_challenges:
                                 ["status", "bgg_url", "name", "expansions", "base_plays", "expansions_played"]]
                             show.columns = ["", "BGG", "Base game", "Owned expansions",
                                             "Base plays in period", "Expansions played"]
-                            st.dataframe(show, use_container_width=True, hide_index=True,
+                            st.dataframe(show, width="stretch", hide_index=True,
                                          column_config={"BGG": LINK_COL})
 
                         st.markdown("##### All base games")
