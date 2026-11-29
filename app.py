@@ -13,7 +13,7 @@ from bgg_api import BGGError, BGGAuthError, get_xml as bgg_get_xml, parse_thing_
 from bgg_logic import (
     SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_PLAYED, SCOPE_RATED,
     plays_in_period, counts_in_period, counts_at, games_in_scope, apply_exclusions,
-    filter_by_play_count, plays_problem,
+    filter_by_play_count, plays_problem, map_counts,
     milestones_in_period, closest_to_targets,
     FIVE_AND_DIME_LEVELS, FD_OBSESSED, FD_CUSTOM, five_and_dime_goal,
     FD_BADGES, FD_BADGE_LEGEND, build_five_and_dime_post,
@@ -2064,7 +2064,7 @@ with tab_challenges:
                         plays_fd = plays_in_period(_ap, fd_set["start"], fd_set["end"])
                         plays_counts = counts_in_period(plays_fd).rename("plays_in_range")
                         fd_df = owned_fd.copy()
-                        fd_df["plays_in_range"] = fd_df["objectid"].map(plays_counts).fillna(0).astype(int)
+                        fd_df["plays_in_range"] = map_counts(fd_df["objectid"], plays_counts)
                         fd_df["progress"] = (fd_df["plays_in_range"] / fd_target * 100).clip(upper=100).round(1)
                         fd_df["remaining"] = (fd_target - fd_df["plays_in_range"]).clip(lower=0)
                         fd_df["bgg_url"] = bgg_url(fd_df["objectid"])
@@ -2740,7 +2740,7 @@ with tab_challenges:
                         _in_p = counts_in_period(_ap, mn_set["start"], mn_set["end"])
                         pr = pd.DataFrame({"objectid": mn_priority})
                         pr["name"] = pr["objectid"].map(_mn_names)
-                        pr["plays"] = pr["objectid"].map(_in_p).fillna(0).astype(int)
+                        pr["plays"] = map_counts(pr["objectid"], _in_p)
                         done_n = int((pr["plays"] > 0).sum())
                         st.markdown(f"##### Priority list: {done_n}/{len(pr)} played")
                         show = pr.assign(bgg_url=bgg_url(pr["objectid"]),

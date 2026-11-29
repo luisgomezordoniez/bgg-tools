@@ -32,6 +32,31 @@ def _complete_only(plays: pd.DataFrame, include_incomplete: bool) -> pd.DataFram
     return plays[~plays["incomplete"].fillna(False).astype(bool)]
 
 
+# ── Safe lookups by objectid ───────────────────────────────────────────────────
+def map_ids(keys: pd.Series, mapper, default=None) -> pd.Series:
+    """``keys.map(mapper)`` that also works when ``mapper`` is empty.
+
+    ``Series.map`` with an empty Series casts the mapper to float64, and pandas 3
+    refuses to cast an empty datetime Series to float ("Cannot cast DatetimeArray
+    to dtype float64"). Looking values up in a plain dict avoids that.
+    Missing keys get ``default``; the result is object dtype, so callers convert
+    it: ``.astype("int64")`` for counts, ``pd.to_datetime(...)`` for dates.
+    """
+    lookup = mapper.to_dict() if isinstance(mapper, pd.Series) else dict(mapper or {})
+    return pd.Series([lookup.get(k, default) for k in keys], index=keys.index, dtype=object)
+
+
+def map_counts(keys: pd.Series, counts) -> pd.Series:
+    """Play count for each key (0 when missing), as int64."""
+    return map_ids(keys, counts, 0).astype("int64")
+
+
+def map_dates(keys: pd.Series, dates) -> pd.Series:
+    """Date for each key (NaT when missing), as datetime64."""
+    out = map_ids(keys, dates, None)
+    return pd.to_datetime(out) if len(out) else pd.Series(index=keys.index, dtype="datetime64[ns]")
+
+
 # ── T06: period / point-in-time helpers ───────────────────────────────────────
 def plays_in_period(
     plays: pd.DataFrame,
@@ -160,7 +185,7 @@ def filter_by_play_count(
     """
     out = games.copy()
     counts = lifetime_counts if lifetime_counts is not None else pd.Series(dtype="int64")
-    out["lifetime_plays"] = out["objectid"].map(counts).fillna(0).astype("int64")
+    out["lifetime_plays"] = map_counts(out["objectid"], counts)
     lo = int(min_plays or 0)
     played = out["lifetime_plays"] > 0
     keep = played & (out["lifetime_plays"] >= lo)
@@ -243,13 +268,13 @@ def milestones_in_period(
         else pd.Series(dtype="int64")
     )
     out = pd.DataFrame({"objectid": ids})
-    out["plays_before"] = out["objectid"].map(before).fillna(0).astype("int64")
-    out["plays_at_end"] = out["objectid"].map(at_end).fillna(0).astype("int64")
+    out["plays_before"] = map_counts(out["objectid"], before)
+    out["plays_at_end"] = map_counts(out["objectid"], at_end)
     B, E = out["plays_before"], out["plays_at_end"]
     for t in targets:
         out[f"reached_{t}"] = (B < t) & (E >= t)
-        dates = out["objectid"].map(nth_play_dates(plays, t, include_incomplete))
-        out[f"date_{t}"] = pd.to_datetime(dates.where(out[f"reached_{t}"]))
+        dates = map_dates(out["objectid"], nth_play_dates(plays, t, include_incomplete))
+        out[f"date_{t}"] = dates.where(out[f"reached_{t}"])
     nxt = pd.Series([None] * len(out), index=out.index, dtype="object")
     for t in reversed(targets):
         nxt = nxt.where(~(E < t), t)
@@ -550,10 +575,10 @@ def nxn_progress(
     if declared is not None:
         chosen = list(dict.fromkeys(int(i) for i in declared))[:n]
         out = pd.DataFrame({"objectid": chosen})
-        out["plays"] = out["objectid"].map(counts).fillna(0).astype("int64")
+        out["plays"] = map_counts(out["objectid"], counts)
     else:
         pool = pd.DataFrame({"objectid": list(dict.fromkeys(int(i) for i in ids))})
-        pool["plays"] = pool["objectid"].map(counts).fillna(0).astype("int64")
+        pool["plays"] = map_counts(pool["objectid"], counts)
         out = pool[pool["plays"] > 0].sort_values(["plays", "objectid"], ascending=[False, True]).head(n)
     out = out.reset_index(drop=True)
     out["counted"] = out["plays"].clip(upper=n).astype("int64")
@@ -779,7 +804,7 @@ def diversity_games(
     else:
         before = p[pd.to_datetime(p["date"]).dt.normalize() < s]
         last_before = before.assign(_d=pd.to_datetime(before["date"]).dt.normalize()).groupby("objectid")["_d"].max()
-        lb = out["objectid"].map(last_before)
+        lb = map_dates(out["objectid"], last_before)
         out["ntm"] = lb.isna()
         cutoff = s - pd.DateOffset(years=int(dusty_years))
         out["dusty"] = lb.notna() & (lb < cutoff)
@@ -1019,15 +1044,15 @@ def expansions_challenge(
         return pd.DataFrame(columns=cols)
     counts = (counts_in_period(plays, start, end, include_incomplete)
               if plays is not None and not plays.empty else pd.Series(dtype="int64"))
-    lk["exp_name"] = lk["expansion_id"].map(names)
-    lk["exp_played"] = lk["expansion_id"].map(counts).fillna(0) > 0
+    lk["exp_name"] = map_ids(lk["expansion_id"], names)
+    lk["exp_played"] = map_counts(lk["expansion_id"], counts) > 0
     out = lk.groupby("base_id").agg(
         base_name=("base_name", "first"),
         expansions=("exp_name", lambda s: "; ".join(sorted(str(x) for x in s))),
         n_expansions=("expansion_id", "nunique"),
         expansions_played=("exp_played", "sum"),
     ).reset_index()
-    out["base_plays"] = out["base_id"].map(counts).fillna(0).astype("int64")
+    out["base_plays"] = map_counts(out["base_id"], counts)
     out["expansions_played"] = out["expansions_played"].astype("int64")
     out["n_expansions"] = out["n_expansions"].astype("int64")
     out["covered"] = (out["expansions_played"] > 0) if require_expansion_play else (out["base_plays"] > 0)
