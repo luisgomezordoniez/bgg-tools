@@ -235,6 +235,7 @@ def challenge_settings(
     scopes: list | None = None,
     games: pd.DataFrame | None = None,
     expanded: bool = True,
+    typed_levels: list | None = None,
 ) -> dict:
     """Draw the shared settings panel for one challenge and return its values.
 
@@ -249,6 +250,8 @@ def challenge_settings(
       "Custom" is added automatically.
     * ``scopes`` limits the scope choices (default: all four).
     * ``games`` (objectid, name) is the list offered for exclusions.
+    * ``typed_levels`` lists levels whose target the user types in (prefilled
+      with the value from ``levels``), e.g. Diversity's Easy.
 
     Widget keys are ``{prefix}_set_<name>`` so every challenge stays independent.
     """
@@ -331,6 +334,12 @@ def challenge_settings(
                     out["target"] = st.number_input(
                         "Custom target", min_value=1, step=1,
                         value=int(d["target"] or first), key=k("target"),
+                    )
+                elif out["difficulty"] in (typed_levels or ()):
+                    # a level whose number the user types (prefilled with the suggestion)
+                    out["target"] = st.number_input(
+                        f"{out['difficulty']} target", min_value=1, step=1,
+                        value=int(levels[out["difficulty"]]), key=k(f"target_{out['difficulty']}"),
                     )
                 else:
                     out["target"] = levels[out["difficulty"]]
@@ -2574,8 +2583,12 @@ with tab_challenges:
             dv_set = challenge_settings(
                 "dv", show=["start", "end", "difficulty"],
                 defaults={"difficulty": "Normal"}, levels=diversity_levels(_dv_prev),
+                typed_levels=["Easy"],
             )
-            st.caption(f"Easy = the {_dv_prev} different games you played in the previous period, + 3.")
+            if dv_set["difficulty"] == "Easy":
+                st.caption("Easy is 'as many as you can, plus 3': type your own target. Suggestion: "
+                           f"the {_dv_prev} different games you played in the previous period, + 3 = "
+                           f"{_dv_prev + 3}.")
             c1, c2 = st.columns(2)
             with c1:
                 dv_restriction = st.selectbox(

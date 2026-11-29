@@ -342,8 +342,8 @@ NTM, Dusty, or Owned using the play history before the start date.
 
 **Output:** distinct-games count against the target, a split by tag, a cumulative line chart by date, and a list of games.
 
-**Built (T16):** sub-tab 🌈 Diversity. Levels: Entry 1, **Easy = different games in the previous
-period of the same length + 3**, Normal 100, Hard 150, Extreme 200, Obsessed 250 (plus a check for 100
+**Built (T16):** sub-tab 🌈 Diversity. Levels: Entry 1, **Easy = a number the user types** (prefilled
+with the different games in the previous period of the same length + 3), Normal 100, Hard 150, Extreme 200, Obsessed 250 (plus a check for 100
 NTM or Dusty games); Custom for any other target (e.g. a 365 or 500 cap). Restrictions: All games,
 Owned only, NTM only, Dusty only, NTM or Dusty. Dusty = played before, but not in the 3 years before
 the start (a play exactly 3 years before still counts as recent). **Expansion plays are left out by
