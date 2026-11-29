@@ -1151,3 +1151,95 @@ def played_extra_games(ids, details: pd.DataFrame | None, plays: pd.DataFrame) -
     for k in DETAIL_LIST_COLS:
         out[k] = col(k, ())
     return out[cols].sort_values("name").reset_index(drop=True)
+
+
+# ── Shared helpers ─────────────────────────────────────────────────────────────
+def first_play_dates(plays: pd.DataFrame, start=None, end=None,
+                     include_incomplete: bool = True) -> pd.Series:
+    """Date of each game's first play in the period (``objectid`` → Timestamp)."""
+    sel = plays_in_period(plays, start, end, include_incomplete)
+    if sel is None or sel.empty:
+        return pd.Series(dtype="datetime64[ns]")
+    return pd.to_datetime(sel["date"]).groupby(sel["objectid"]).min()
+
+
+# ── T26: Centuries (Decades, Centuries, Millennia = Archaeologist) ─────────────
+BAND_DECADES = "Decades"
+BAND_CENTURIES = "Centuries"
+BAND_MILLENNIA = "Millennia"
+BAND_KINDS = {
+    # kind: (band width, first rank, default last rank, open band after the last)
+    BAND_DECADES: (10, 0, 100, False),
+    BAND_CENTURIES: (100, 0, 2000, False),
+    BAND_MILLENNIA: (1000, 1000, 10000, True),
+}
+
+
+def rank_bands(kind: str, last_rank: int | None = None, open_end: bool | None = None) -> list[tuple]:
+    """Rank bands as ``(lo, hi)``: a game is in the band when ``lo < rank <= hi``.
+
+    * Decades: 10-rank bands in the top 100 (10 bands).
+    * Centuries: 100-rank bands down to ``last_rank`` (default 2000 → 20 bands).
+    * Millennia (Archaeologist): 1,000-rank bands from 1,001 down to ``last_rank``
+      (default 10,000), then an open band ``(last_rank, None)`` for everything deeper,
+      as in docs/examples/archeology_2026.txt.
+    """
+    width, first, default_last, default_open = BAND_KINDS[kind]
+    last = int(last_rank or default_last)
+    bands = [(lo, lo + width) for lo in range(first, last, width)]
+    if default_open if open_end is None else open_end:
+        bands.append((last, None))
+    return bands
+
+
+def band_label(lo: int, hi: int | None) -> str:
+    """Band name, e.g. "101–200", or "10,001+" for the open band."""
+    return f"{lo + 1:,}–{hi:,}" if hi is not None else f"{lo + 1:,}+"
+
+
+def centuries_progress(games: pd.DataFrame, plays: pd.DataFrame, bands: list[tuple],
+                       start=None, end=None, per_band: int = 1,
+                       include_incomplete: bool = True) -> pd.DataFrame:
+    """One row per band (all bands, even with no games), in rank order.
+
+    ``games`` are the games in scope (``objectid``, ``name``, ``rank``); unranked
+    games are ignored. A game counts for its band when it has a play in the period.
+
+    Columns: ``lo``, ``hi``, ``label``, ``played`` (ids in order of their first play
+    in the period, then name), ``played_names``, ``n_played``, ``placed`` (the first
+    ``per_band`` of ``played``), ``covered`` (n_played ≥ per_band), ``candidates``
+    (unplayed ids in scope, best rank first), ``candidate_names``.
+    """
+    cols = ["lo", "hi", "label", "played", "played_names", "n_played", "placed",
+            "covered", "candidates", "candidate_names"]
+    g = games if games is not None else pd.DataFrame(columns=["objectid", "name", "rank"])
+    g = g[pd.to_numeric(g.get("rank"), errors="coerce").notna()] if "rank" in g else g.iloc[0:0]
+    g = g.drop_duplicates("objectid").copy()
+    g["rank"] = pd.to_numeric(g["rank"]).astype("int64") if len(g) else pd.Series(dtype="int64")
+    first = first_play_dates(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="datetime64[ns]")
+    g["first"] = map_dates(g["objectid"], first)
+    rows = []
+    for lo, hi in bands:
+        inb = g[(g["rank"] > lo) & ((g["rank"] <= hi) if hi is not None else True)]
+        played = inb[inb["first"].notna()].sort_values(["first", "name"], kind="stable")
+        cand = inb[inb["first"].isna()].sort_values(["rank", "name"], kind="stable")
+        ids = [int(i) for i in played["objectid"]]
+        rows.append({
+            "lo": lo, "hi": hi, "label": band_label(lo, hi),
+            "played": ids, "played_names": [str(n) for n in played["name"]],
+            "n_played": len(ids), "placed": ids[:per_band],
+            "covered": len(ids) >= per_band,
+            "candidates": [int(i) for i in cand["objectid"]],
+            "candidate_names": [str(n) for n in cand["name"]],
+        })
+    return pd.DataFrame(rows, columns=cols).astype({"hi": object})
+
+
+def centuries_summary(progress: pd.DataFrame, per_band: int = 1) -> dict:
+    """Bands covered, games placed (at most ``per_band`` per band) and the totals."""
+    n = len(progress)
+    placed = int(progress["placed"].map(len).sum()) if n else 0
+    covered = int(progress["covered"].sum()) if n else 0
+    return {"bands": n, "covered": covered, "placed": placed,
+            "needed": n * int(per_band), "done": n > 0 and covered == n}
+

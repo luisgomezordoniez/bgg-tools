@@ -30,6 +30,7 @@ from bgg_logic import (
     DEEP_DIVE_LEVELS, DD_CUSTOM, deep_dive, deep_dive_totals, deep_dive_goal,
     expansion_base_links, expansions_challenge,
     details_frame, unowned_played_ids, played_extra_games,
+    BAND_KINDS, BAND_MILLENNIA, rank_bands, centuries_progress, centuries_summary,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -1635,14 +1636,13 @@ with tab_challenges:
         username_ch = st.session_state.get("username", "")
 
         (
-            sub_calendar, sub_centuries, sub_archaeologist,
+            sub_calendar, sub_centuries,
             sub_purge, sub_fivedimes, sub_byyear,
             sub_nxn, sub_stair, sub_hindex, sub_diversity, sub_magic, sub_deepdive,
             sub_expansions,
         ) = st.tabs([
             "📅 Play Calendar",
             "🗂️ Centuries",
-            "🏺 Archaeologist",
             "🔥 Play Purge",
             "🎯 Five and Dime",
             "📊 Played Each Year",
@@ -1761,19 +1761,38 @@ with tab_challenges:
                             with st.expander(f"Missing day-month combos ({len(missing)})"):
                                 st.dataframe(missing, width="stretch", hide_index=True)
 
-        # ── CENTURIES ────────────────────────────────────────────────────────
+        # ── CENTURIES (Decades / Centuries / Millennia = Archaeologist), T26 ─────
         with sub_centuries:
-            st.markdown("#### 🗂️ Centuries Challenge")
+            st.markdown("#### 🗂️ Centuries")
             st.markdown(
-                "Play at least one game in each 'century' of the BGG rankings "
-                "(1–100, 101–200, …) within the challenge period. Games without a rank are excluded."
+                "Play a game from every band of the BGG ranking in the period: **Centuries** "
+                "(1–100, 101–200, … down to rank 2000 by default), **Decades** (10-rank bands "
+                "in the top 100) or **Millennia** (1,001–2,000, 2,001–3,000, … and everything "
+                "deeper: the 🏺 Archaeologist challenge). Every band is listed, even with no "
+                "games in your scope. Played games you don't own count too."
             )
             cen_set = challenge_settings(
                 "cen", show=["start", "end", "scope", "ranking", "exclusions"],
-                defaults={"scope": SCOPE_COLLECTION},
-                scopes=[SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_RATED],
-                games=coll,
+                defaults={"scope": SCOPE_PLAYED}, games=coll,
             )
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                cen_kind = st.radio(
+                    "Bands", list(BAND_KINDS), index=1, horizontal=True, key="cen_kind",
+                    help="Millennia is the Archaeologist challenge.",
+                )
+            with c2:
+                cen_last = st.number_input(
+                    "Down to rank", min_value=BAND_KINDS[cen_kind][0] * 2, step=BAND_KINDS[cen_kind][0],
+                    value=BAND_KINDS[cen_kind][2], key=f"cen_last_{cen_kind}",
+                    help="Last band's lowest rank. Millennia adds one open band for every game below it.",
+                )
+            with c3:
+                cen_per = st.number_input(
+                    "Games per band", min_value=1, max_value=5, step=1,
+                    value=2 if cen_kind == BAND_MILLENNIA else 1, key=f"cen_per_{cen_kind}",
+                    help="e.g. 2 for the Junior Archaeologist (2 games from each millennium).",
+                )
             if st.button("Load Centuries", key="btn_centuries"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -1782,156 +1801,46 @@ with tab_challenges:
                     getattr(st, _problem[0])(_problem[1])
                 else:
                     _ap = st.session_state["all_plays"]
-                    plays_cen = plays_in_period(_ap, cen_set["start"], cen_set["end"])
-
-                    # Ranked games in the chosen scope, minus exclusions
-                    scope_cen = apply_exclusions(games_in_scope(coll, _ap, cen_set["scope"]), cen_set["exclusions"])
-                    ranked_coll = scope_cen[scope_cen["rank"].notna()][["objectid","name","rank"]].copy()
-                    ranked_coll["rank"] = ranked_coll["rank"].astype(int)
-
-                    if ranked_coll.empty:
-                        st.info("No ranked games found. Make sure you loaded your collection with stats.")
-                    else:
-                        if not plays_cen.empty:
-                            played_ids = set(plays_cen["objectid"].unique())
-                        else:
-                            played_ids = set()
-
-                        ranked_coll["played_in_range"] = ranked_coll["objectid"].isin(played_ids)
-
-                        max_rank = int(ranked_coll["rank"].max())
-                        breaks = list(range(0, max_rank + 100, 100))
-                        labels = [f"{b+1}–{b+100}" for b in breaks[:-1]]
-                        ranked_coll["century"] = pd.cut(ranked_coll["rank"], bins=breaks, labels=labels, right=True)
-
-                        century_summary = (
-                            ranked_coll.groupby("century", observed=True)
-                            .agg(
-                                games_played=("played_in_range", "sum"),
-                                titles=("name", lambda x: ", ".join(
-                                    ranked_coll.loc[x.index[ranked_coll.loc[x.index,"played_in_range"]], "name"].tolist()
-                                    or ["—"]
-                                )),
-                            )
-                            .reset_index()
-                        )
-                        century_summary.columns = ["Rank range", "Games played", "Played titles"]
-                        covered = int((century_summary["Games played"] > 0).sum())
-                        total_c = len(century_summary)
-
-                        m1, m2, m3 = st.columns(3)
-                        for col, label, val in zip(
-                            [m1, m2, m3],
-                            ["Centuries covered", "Remaining", "Ranked games played"],
-                            [f"{covered} / {total_c}", total_c - covered, len(played_ids & set(ranked_coll["objectid"]))],
-                        ):
-                            col.markdown(
-                                f'<div class="metric-card"><div class="label">{label}</div>'
-                                f'<div class="value">{val}</div></div>',
-                                unsafe_allow_html=True,
-                            )
-                        st.markdown("")
-
-                        fig_cent = px.bar(
-                            century_summary.head(50), x="Rank range", y="Games played",
-                            hover_data={"Played titles": True},
-                            template=THEME["plotly_tmpl"],
-                            color="Games played",
-                            color_continuous_scale=[[0,"#2e2b36"],[1,"#c8a96e"]],
-                            title="Games played per rank century (first 50 centuries)",
-                        )
-                        fig_cent.update_layout(
-                            paper_bgcolor=THEME["plot_paper"], plot_bgcolor=THEME["plot_bg"],
-                            font_color=THEME["plot_font"], height=320,
-                            xaxis_tickangle=-60, coloraxis_showscale=False,
-                            margin=dict(t=40, b=80),
-                        )
-                        _chart_axes(fig_cent)
-                        st.plotly_chart(fig_cent, width="stretch")
-                        st.dataframe(century_summary, width="stretch", hide_index=True)
-
-        # ── ARCHAEOLOGIST ─────────────────────────────────────────────────────
-        with sub_archaeologist:
-            st.markdown("#### 🏺 Archaeologist Challenge")
-            st.markdown(
-                "Play games spanning the deeper rank tiers (1k–2k, 2k–3k, …) "
-                "within the challenge period. A measure of how eclectic your taste is."
-            )
-            arch_set = challenge_settings(
-                "arch", show=["start", "end", "scope", "ranking", "exclusions"],
-                defaults={"scope": SCOPE_COLLECTION},
-                scopes=[SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_RATED],
-                games=coll,
-            )
-            if st.button("Load Archaeologist", key="btn_arch"):
-                _problem = plays_problem(
-                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
-                )
-                if _problem:
-                    getattr(st, _problem[0])(_problem[1])
-                else:
-                    _ap = st.session_state["all_plays"]
-                    plays_arch = plays_in_period(_ap, arch_set["start"], arch_set["end"])
-
-                    scope_arch = apply_exclusions(games_in_scope(coll, _ap, arch_set["scope"]), arch_set["exclusions"])
-                    ranked_coll_a = scope_arch[scope_arch["rank"].notna()][["objectid","name","rank"]].copy()
-                    ranked_coll_a["rank"] = ranked_coll_a["rank"].astype(int)
-
-                    if ranked_coll_a.empty:
-                        st.info("No ranked games found.")
-                    else:
-                        played_ids_a = set(plays_arch["objectid"].unique()) if not plays_arch.empty else set()
-                        ranked_coll_a["played_in_range"] = ranked_coll_a["objectid"].isin(played_ids_a)
-
-                        max_rank_a = int(ranked_coll_a["rank"].max())
-                        breaks_a = [0] + list(range(1000, max_rank_a + 1000, 1000))
-                        labels_a = [f"{breaks_a[i]+1:,}–{breaks_a[i+1]:,}" for i in range(len(breaks_a)-1)]
-                        ranked_coll_a["tier"] = pd.cut(ranked_coll_a["rank"], bins=breaks_a, labels=labels_a, right=True)
-
-                        arch_summary = (
-                            ranked_coll_a.groupby("tier", observed=True)
-                            .agg(
-                                games_played=("played_in_range", "sum"),
-                                titles=("name", lambda x: ", ".join(
-                                    ranked_coll_a.loc[x.index[ranked_coll_a.loc[x.index,"played_in_range"]], "name"].tolist()
-                                    or ["—"]
-                                )),
-                            )
-                            .reset_index()
-                        )
-                        arch_summary.columns = ["Rank tier", "Games played", "Played titles"]
-                        covered_a = int((arch_summary["Games played"] > 0).sum())
-
-                        m1, m2 = st.columns(2)
-                        for col, label, val in zip(
-                            [m1, m2],
-                            ["Tiers covered", "Remaining"],
-                            [f"{covered_a} / {len(arch_summary)}", len(arch_summary) - covered_a],
-                        ):
-                            col.markdown(
-                                f'<div class="metric-card"><div class="label">{label}</div>'
-                                f'<div class="value">{val}</div></div>',
-                                unsafe_allow_html=True,
-                            )
-                        st.markdown("")
-
-                        fig_arch = px.bar(
-                            arch_summary, x="Rank tier", y="Games played",
-                            hover_data={"Played titles": True},
-                            template=THEME["plotly_tmpl"],
-                            color="Games played",
-                            color_continuous_scale=[[0,"#2e2b36"],[1,"#c8a96e"]],
-                        )
-                        fig_arch.update_layout(
-                            paper_bgcolor=THEME["plot_paper"], plot_bgcolor=THEME["plot_bg"],
-                            font_color=THEME["plot_font"], height=320,
-                            xaxis_tickangle=-45, coloraxis_showscale=False,
-                            margin=dict(t=20, b=80),
-                        )
-                        _chart_axes(fig_arch)
-                        st.plotly_chart(fig_arch, width="stretch")
-                        st.dataframe(arch_summary, width="stretch", hide_index=True)
-
+                    scope_cen = apply_exclusions(
+                        games_in_scope(coll, _ap, cen_set["scope"], need_details=True),
+                        cen_set["exclusions"],
+                    )
+                    cen_prog = centuries_progress(
+                        scope_cen, _ap, rank_bands(cen_kind, int(cen_last)),
+                        cen_set["start"], cen_set["end"], per_band=int(cen_per),
+                    )
+                    cen_sum = centuries_summary(cen_prog, int(cen_per))
+                    if "rank" not in scope_cen or not scope_cen["rank"].notna().any():
+                        st.info("No ranked games in this scope.")
+                    metric_cards([
+                        ("Bands covered", f"{cen_sum['covered']} / {cen_sum['bands']}"),
+                        ("Games placed", f"{cen_sum['placed']} / {cen_sum['needed']}"),
+                        ("Bands left", cen_sum["bands"] - cen_sum["covered"]),
+                    ])
+                    if cen_sum["done"]:
+                        st.success(f"🎉 Every band covered ({cen_kind}).")
+                    cen_tbl = pd.DataFrame({
+                        "Rank band": cen_prog["label"],
+                        "Played": cen_prog["n_played"].astype(int),
+                        "Covered": cen_prog["covered"].map({True: "✅", False: "⬜"}),
+                        "Games played": cen_prog["played_names"].map(lambda x: ", ".join(x) or "—"),
+                        "Options in scope": cen_prog["candidate_names"].map(
+                            lambda x: ", ".join(x[:8]) + (f" … (+{len(x) - 8})" if len(x) > 8 else "") or "—"
+                        ),
+                    })
+                    fig_cent = px.bar(
+                        cen_tbl, x="Rank band", y="Played", hover_data={"Games played": True},
+                        template=THEME["plotly_tmpl"], color="Played",
+                        color_continuous_scale=[[0, "#2e2b36"], [1, "#c8a96e"]],
+                    )
+                    fig_cent.update_layout(
+                        paper_bgcolor=THEME["plot_paper"], plot_bgcolor=THEME["plot_bg"],
+                        font_color=THEME["plot_font"], height=320,
+                        xaxis_tickangle=-60, coloraxis_showscale=False, margin=dict(t=20, b=80),
+                    )
+                    _chart_axes(fig_cent)
+                    st.plotly_chart(fig_cent, width="stretch")
+                    st.dataframe(cen_tbl, width="stretch", hide_index=True)
         # ── PLAY PURGE ────────────────────────────────────────────────────────
         with sub_purge:
             st.markdown("#### 🔥 Play Purge")

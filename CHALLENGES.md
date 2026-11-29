@@ -18,7 +18,7 @@ needs, how progress is calculated, and which BGG data it depends on.
    - Variety challenges: [Diversity](#diversity) · [Centuries](#centuries) · [Through the Years](#through-the-years) · [Old but Good](#old-but-good) · [Families / Categories / Mechanics](#families--categories--mechanics) · [Favorite Designer](#favorite-designer) · [Expansions](#expansions)
    - Community challenges (need other users' plays): [More/Most Plays](#moremost-plays) · [GHI Support](#ghi-support)
    - Collection-health challenges: [Magic Number](#magic-number) · [K-Index](#k-index) · [K-I Decathlon](#k-i-decathlon) · [Cost Per Play](#cost-per-play) · [Play to Unlock](#play-to-unlock)
-   - Tools already in the app: [Play Calendar](#play-calendar) · [Archaeologist](#archaeologist) · [Play Purge](#play-purge) · [Played Each Year](#played-each-year)
+   - Tools already in the app: [Play Calendar](#play-calendar) · [Archaeologist](#archaeologist) (now in Centuries) · [Play Purge](#play-purge) · [Played Each Year](#played-each-year)
 5. [Suggested build order](#5-suggested-build-order)
 6. [Adding a challenge: checklist](#6-adding-a-challenge-checklist)
 
@@ -108,7 +108,7 @@ the challenge period, **L** means lifetime plays.
 | Five and Dime | **exists**; date filter (T11) and level presets (T12) done | L (P optional) | Owned | — | ⭐⭐⭐ |
 | Deep Dive | **built** (T18) | L | All played | — | ⭐⭐⭐ |
 | Diversity | **built** (T16) | P | All played | — | ⭐⭐⭐ |
-| Centuries | **exists**, needs extending | P | All played | ranking snapshot | ⭐⭐ |
+| Centuries (+ Decades, Millennia = Archaeologist) | **built** (T26) | P | All played | ranking snapshot (live ranks for now) | ⭐⭐ |
 | Through the Years | planned | P | All played | year published for unowned games | ⭐⭐ |
 | Old but Good | planned | P | All played | year published | ⭐⭐ |
 | Families / Categories / Mechanics | planned | P | Owned / All rated | families, categories (`/thing`) | ⭐⭐ |
@@ -121,7 +121,7 @@ the challenge period, **L** means lifetime plays.
 | K-I Decathlon | planned | L | Owned | **acquisition date** | ⭐ |
 | Cost Per Play | planned | L | Owned | **price paid** | ⭐ |
 | Play to Unlock | planned | L/P | — | goals the user defines | ⭐ |
-| Play Calendar · Archaeologist · Play Purge · Played Each Year | **exist** | — | — | — | — |
+| Play Calendar · Play Purge · Played Each Year | **exist** (Archaeologist is now part of Centuries) | — | — | — | — |
 
 **Shared filters** (not challenges, but used by several):
 
@@ -360,9 +360,17 @@ BGG ranking (1–100, 101–200, …) down to rank 2000, which makes 20 bands.
 **Extras:** *Decades* (10-rank bands within the top 100) and *Millennia*
 (1,000-rank bands below 2000).
 
-**Changes needed:** go up to 2000 by default (20 bands, all shown even if empty);
-add the Decades and Millennia options; use the **ranking snapshot**; include
-played games you don't own (needs `/thing` ranks for them).
+**Built (T26):** sub-tab 🗂️ Centuries with a **Bands** choice:
+- *Centuries:* 100-rank bands down to rank 2000 by default (20 bands; *Down to rank* changes it, e.g. 3000).
+- *Decades:* 10-rank bands in the top 100.
+- *Millennia:* 1,000-rank bands from 1,001 down to 10,000, plus one open band for everything deeper.
+  This **is the Archaeologist challenge**, which no longer has its own sub-tab.
+Every band is listed even when no game in scope falls in it. **Games per band** (default 1; 2 for
+Millennia, the Junior Archaeologist) sets how many different games each band needs. A game counts for
+its band when it has a play in the period; each band lists its played games (in the order of their
+first play) and the unplayed options in scope. Scope defaults to *All played games*, which fetches
+`/thing` ranks for played games you don't own (T20). Ranks are live ranks until the ranking snapshot (T27)
+exists. Code: `rank_bands()`, `centuries_progress()`, `centuries_summary()` in `bgg_logic.py`.
 
 #### Through the Years
 **Rules.** Play a game published in **every year** from a chosen start year up to now.
@@ -600,8 +608,7 @@ Cover all 366 day–month dates in any year. Shows a heatmap and the missing dat
 Settings: a date range.
 
 #### Archaeologist
-Same as Centuries, but with 1,000-rank bands. It overlaps with the "Millennia"
-extension of Centuries, so consider merging the two.
+1,000-rank bands below the top 1,000. **Merged into Centuries (T26)** as its *Millennia* option.
 
 #### Play Purge
 Owned games not played since a cutoff date, for playing again or selling.
