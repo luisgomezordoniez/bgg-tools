@@ -102,7 +102,7 @@ the challenge period, **L** means lifetime plays.
 | Challenge | Status | Counts | Scope default | Needs extra data | Priority |
 |---|---|:-:|---|---|:-:|
 | NxN (10x10) | **built** (T13) | P | All played | — | ⭐⭐⭐ |
-| Staircase | planned | P | All played | — | ⭐⭐⭐ |
+| Staircase | **built** (T14) | P | All played | — | ⭐⭐⭐ |
 | Lifetime Staircase | planned | L | All played | — | ⭐⭐ |
 | H-Index | planned | L | All played | — | ⭐⭐⭐ |
 | Five and Dime | **exists**; date filter (T11) and level presets (T12) done | P | Owned | — | ⭐⭐⭐ |
@@ -187,6 +187,13 @@ In Intermediate, a game's plays only count from its declaration date.
 **Output:** a triangle of filled/empty squares with a game name on each row,
 a table (Step · Game · Plays · Needed), and the largest staircase you've already
 completed (formula below). Later: a "Copy BGG post" button.
+
+**Built (T14):** sub-tab 🪜 Staircase. Casual fills the steps with your most-played games in the
+period; Intermediate and Hardcore use declared games (Intermediate counts each game from its
+"Declared on" date); Antithetical keeps each declared game on the step you give it. "Largest completed"
+uses the period plays of every game in scope. The mode rules about adding, removing or changing games
+mid-challenge are up to the player: the app shows the staircase for the games declared now.
+Code: `staircase_progress()`, `staircase_summary()`, `largest_staircase()` in `bgg_logic.py`.
 
 #### Lifetime Staircase
 **Rules (from Chuck Berry, run by Oicalyptus).** Sort games by lifetime plays,

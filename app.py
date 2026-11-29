@@ -18,6 +18,8 @@ from bgg_logic import (
     FIVE_AND_DIME_LEVELS, FD_OBSESSED, FD_CUSTOM, five_and_dime_goal,
     FD_BADGES, FD_BADGE_LEGEND, build_five_and_dime_post,
     NXN_AUTO, NXN_DECLARED, nxn_progress, nxn_summary,
+    SC_MODES, SC_CASUAL, SC_INTERMEDIATE, SC_ANTITHETICAL,
+    staircase_progress, staircase_summary, staircase_total, largest_staircase,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -1517,7 +1519,7 @@ with tab_challenges:
         (
             sub_calendar, sub_centuries, sub_archaeologist,
             sub_purge, sub_fivedimes, sub_byyear,
-            sub_nxn,
+            sub_nxn, sub_stair,
         ) = st.tabs([
             "📅 Play Calendar",
             "🗂️ Centuries",
@@ -1526,6 +1528,7 @@ with tab_challenges:
             "🎯 Five and Dime",
             "📊 Played Each Year",
             "🔟 NxN",
+            "🪜 Staircase",
         ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
@@ -2267,3 +2270,126 @@ with tab_challenges:
                             ),
                         },
                     )
+
+        # ── STAIRCASE (T14) ───────────────────────────────────────────────────
+        with sub_stair:
+            st.markdown("#### 🪜 Staircase")
+            st.markdown(
+                "Play game A once, game B twice, game C three times… up to N "
+                "(a size-10 staircase is 55 plays). Your first staircase must be at least 10 steps. "
+                "Created by Keith Koskie; see the "
+                "[post generator](https://github.com/vkkoskie/staircase-challenge)."
+            )
+            sc_set = challenge_settings(
+                "sc", show=["start", "end", "scope", "exclusions"],
+                defaults={"scope": SCOPE_PLAYED}, games=coll,
+            )
+            c1, c2 = st.columns(2)
+            with c1:
+                sc_n = int(st.number_input("Size N", min_value=1, max_value=40, value=10, step=1, key="sc_n"))
+            with c2:
+                sc_mode = st.selectbox(
+                    "Mode", SC_MODES, key="sc_mode",
+                    help="Casual: your most-played games fill the steps. Intermediate: declared games, "
+                         "each counting from the day you declared it. Hardcore: declared games, reordered "
+                         "by plays. Antithetical: declared games stay on the step you give them.",
+                )
+            if sc_n < 10:
+                st.caption("ℹ️ Your first staircase must be at least 10 steps; extra ones can be smaller.")
+
+            sc_declared, sc_dates, sc_steps = None, None, None
+            sc_valid = True
+            if sc_mode != SC_CASUAL:
+                _sc_pool = apply_exclusions(
+                    games_in_scope(coll, st.session_state.get("all_plays"), sc_set["scope"]),
+                    sc_set["exclusions"],
+                )
+                _sc_names = _sc_pool.drop_duplicates("objectid").set_index("objectid")["name"].to_dict()
+                sc_declared = st.multiselect(
+                    f"Your {sc_n} declared games", sorted(_sc_names, key=lambda i: str(_sc_names[i]).lower()),
+                    format_func=lambda i: _sc_names.get(i, str(i)), max_selections=sc_n, key="sc_declared",
+                )
+                if sc_declared and sc_mode == SC_INTERMEDIATE:
+                    _ed = st.data_editor(
+                        pd.DataFrame({"objectid": sc_declared,
+                                      "Game": [_sc_names.get(i, str(i)) for i in sc_declared],
+                                      "Declared on": [sc_set["start"]] * len(sc_declared)}),
+                        column_config={
+                            "objectid": None,
+                            "Game": st.column_config.TextColumn(disabled=True),
+                            "Declared on": st.column_config.DateColumn(required=True),
+                        },
+                        hide_index=True, use_container_width=True, key="sc_dates_editor",
+                    )
+                    sc_dates = dict(zip(_ed["objectid"], _ed["Declared on"]))
+                if sc_declared and sc_mode == SC_ANTITHETICAL:
+                    _ed = st.data_editor(
+                        pd.DataFrame({"objectid": sc_declared,
+                                      "Game": [_sc_names.get(i, str(i)) for i in sc_declared],
+                                      "Step": list(range(sc_n, sc_n - len(sc_declared), -1))}),
+                        column_config={
+                            "objectid": None,
+                            "Game": st.column_config.TextColumn(disabled=True),
+                            "Step": st.column_config.NumberColumn(min_value=1, max_value=sc_n, step=1, required=True),
+                        },
+                        hide_index=True, use_container_width=True, key="sc_steps_editor",
+                    )
+                    sc_steps = dict(zip(_ed["objectid"], _ed["Step"].astype(int)))
+                    if len(set(sc_steps.values())) < len(sc_steps):
+                        sc_valid = False
+                        st.warning("Two games are on the same step: give each game its own step.")
+
+            if st.button("Load Staircase", key="btn_sc"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                elif sc_mode != SC_CASUAL and not sc_declared:
+                    st.warning("Declare your games first.")
+                elif not sc_valid:
+                    st.warning("Fix the steps first: each game needs its own step.")
+                else:
+                    _ap = st.session_state["all_plays"]
+                    pool = apply_exclusions(
+                        games_in_scope(coll, _ap, sc_set["scope"]), sc_set["exclusions"]
+                    )
+                    names_sc = pool.drop_duplicates("objectid").set_index("objectid")["name"]
+                    prog = staircase_progress(
+                        _ap, pool["objectid"], sc_set["start"], sc_set["end"], sc_n, sc_mode,
+                        declared=sc_declared, declared_dates=sc_dates, steps=sc_steps,
+                    )
+                    prog["name"] = prog["objectid"].map(names_sc)
+                    prog.loc[prog["objectid"].isna(), "name"] = "—"
+                    summ = staircase_summary(prog, sc_n)
+                    _period_counts = counts_in_period(_ap, sc_set["start"], sc_set["end"])
+                    _period_counts = _period_counts[_period_counts.index.isin(pool["objectid"])]
+                    best = largest_staircase(_period_counts)
+
+                    metric_cards([
+                        ("🪜 Steps full", f"{summ['steps_full']}/{sc_n}"),
+                        ("🎲 Plays", f"{summ['counted']}/{summ['total']}"),
+                        ("⏳ Plays to go", summ["to_go"]),
+                        ("🏆 Largest completed", best),
+                    ])
+                    st.caption(
+                        f"Period: {sc_set['start']} → {sc_set['end']}. Largest completed = the biggest "
+                        "staircase your plays in the period already make (games in scope)."
+                    )
+                    if summ["complete"]:
+                        st.success(f"🎉 Size-{sc_n} staircase complete!")
+
+                    st.markdown("##### Staircase")
+                    square_rows([
+                        (f"{r.step}. {r.name} ({r.plays})", r.counted, r.step) for r in prog.itertuples()
+                    ])
+
+                    st.markdown("##### Steps")
+                    show = prog.assign(
+                        bgg_url=prog["objectid"].map(
+                            lambda i: None if pd.isna(i) else f"https://boardgamegeek.com/boardgame/{int(i)}"
+                        )
+                    )[["step", "bgg_url", "name", "plays", "needed"]]
+                    show.columns = ["Step", "BGG", "Game", "Plays", "Needed"]
+                    st.dataframe(show, use_container_width=True, hide_index=True,
+                                 column_config={"BGG": LINK_COL})

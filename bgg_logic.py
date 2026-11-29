@@ -519,3 +519,117 @@ def nxn_summary(progress: pd.DataFrame, n: int) -> dict:
         "pct": round(counted * 100 / total, 1) if total else 0.0,
         "complete": counted == total,
     }
+
+
+# ── T14: Staircase ────────────────────────────────────────────────────────────
+SC_CASUAL = "Casual"
+SC_INTERMEDIATE = "Intermediate"
+SC_HARDCORE = "Hardcore"
+SC_ANTITHETICAL = "Antithetical"
+SC_MODES = [SC_CASUAL, SC_INTERMEDIATE, SC_HARDCORE, SC_ANTITHETICAL]
+
+
+def staircase_total(n: int) -> int:
+    """Plays a staircase of size N needs: N(N+1)/2 (size 10 = 55)."""
+    n = int(n)
+    return n * (n + 1) // 2
+
+
+def staircase_progress(
+    plays: pd.DataFrame,
+    ids,
+    start=None,
+    end=None,
+    n: int = 10,
+    mode: str = SC_CASUAL,
+    declared=None,
+    declared_dates: dict | None = None,
+    steps: dict | None = None,
+    include_incomplete: bool = True,
+) -> pd.DataFrame:
+    """One row per step (N down to 1) of a Staircase challenge.
+
+    * Casual: the N games in ``ids`` with the most plays in the period, most
+      plays on the top step (ties: lower objectid first).
+    * Intermediate / Hardcore: the ``declared`` games (at most N), sorted by plays,
+      most on top. In Intermediate a game's plays only count from its date in
+      ``declared_dates`` (``objectid`` → date) when that is after ``start``.
+    * Antithetical: each game stays on the step given in ``steps`` (``objectid`` → step).
+
+    Steps with no game have ``objectid`` NA and 0 plays. Columns: ``step``,
+    ``objectid``, ``plays``, ``counted`` = min(plays, step), ``needed``, ``full``.
+    """
+    if mode not in SC_MODES:
+        raise ValueError(f"Unknown Staircase mode: {mode!r}")
+    n = int(n)
+    have = plays is not None and not plays.empty
+
+    def count(gid, frm):
+        if not have:
+            return 0
+        c = counts_in_period(plays, frm, end, include_incomplete)
+        return int(c.get(int(gid), 0))
+
+    placed = {}  # step → (objectid, plays)
+    if mode == SC_ANTITHETICAL:
+        for gid, step in (steps or {}).items():
+            step = int(step)
+            if 1 <= step <= n and step not in placed:
+                placed[step] = (int(gid), count(gid, start))
+    else:
+        if mode == SC_CASUAL:
+            counts = counts_in_period(plays, start, end, include_incomplete) if have else pd.Series(dtype="int64")
+            pool = [(int(g), int(counts.get(int(g), 0))) for g in dict.fromkeys(int(i) for i in ids)]
+            pool = [p for p in pool if p[1] > 0]
+        else:
+            chosen = list(dict.fromkeys(int(i) for i in (declared or [])))[:n]
+            dates = declared_dates or {}
+            s0 = _day(start)
+            pool = []
+            for g in chosen:
+                d = _day(dates.get(g)) if mode == SC_INTERMEDIATE else None
+                frm = max(d, s0) if (d is not None and s0 is not None) else (d or s0)
+                pool.append((g, count(g, frm)))
+        pool.sort(key=lambda p: (-p[1], p[0]))
+        for step, item in zip(range(n, 0, -1), pool[:n]):
+            placed[step] = item
+
+    rows = []
+    for step in range(n, 0, -1):
+        gid, p = placed.get(step, (None, 0))
+        rows.append({"step": step, "objectid": gid, "plays": int(p)})
+    out = pd.DataFrame(rows)
+    out["objectid"] = out["objectid"].astype("Int64")
+    out["counted"] = out[["plays", "step"]].min(axis=1).astype("int64")
+    out["needed"] = (out["step"] - out["counted"]).astype("int64")
+    out["full"] = out["needed"] == 0
+    return out
+
+
+def staircase_summary(progress: pd.DataFrame, n: int) -> dict:
+    """Totals for a staircase: plays counted / N(N+1)/2, steps full, complete."""
+    total = staircase_total(n)
+    counted = int(progress["counted"].sum()) if not progress.empty else 0
+    return {
+        "counted": counted,
+        "total": total,
+        "to_go": total - counted,
+        "pct": round(counted * 100 / total, 1) if total else 0.0,
+        "steps_full": int(progress["full"].sum()) if not progress.empty else 0,
+        "complete": counted == total,
+    }
+
+
+def largest_staircase(counts) -> int:
+    """Largest N where the k-th most-played game has at least N − k + 1 plays, for every k ≤ N.
+
+    ``counts`` is any iterable of play counts (e.g. plays in the period per game).
+    """
+    c = sorted((int(x) for x in counts if int(x) > 0), reverse=True)
+    best = 0
+    for size in range(1, len(c) + 1):
+        if all(c[k] >= size - k for k in range(size)):
+            best = size
+        else:
+            break
+    return best
