@@ -35,6 +35,8 @@ THEME = {
     "banner_border":"#3a3550",
     "banner_text":  "#c8c0b8",
     "sidebar_text": "#e8e3da",
+    "sidebar_input_bg":   "#f4f1ec",
+    "sidebar_input_text": "#1a1820",
     "metric_label": "#888",
     "plotly_tmpl":  "plotly_dark",
     "grid_color":   "rgba(255,255,255,0.08)",
@@ -113,6 +115,14 @@ st.markdown(f"""
     background: rgba(255,255,255,0.15) !important;
     color: {THEME["sidebar_text"]} !important;
     border-color: rgba(255,255,255,0.3) !important;
+  }}
+  /* BGG username field: dark text on a solid light background so it stays
+     readable whatever the browser/OS theme (T01). */
+  section[data-testid="stSidebar"] .st-key-sb_username input {{
+    background: {THEME["sidebar_input_bg"]} !important;
+    color: {THEME["sidebar_input_text"]} !important;
+    caret-color: {THEME["sidebar_input_text"]} !important;
+    -webkit-text-fill-color: {THEME["sidebar_input_text"]} !important;
   }}
 
   .metric-card {{
@@ -447,7 +457,7 @@ def fetch_plays(username: str, start_date: str = "", end_date: str = "") -> pd.D
 with st.sidebar:
     st.markdown("## 🎲 BGG Tools")
     st.markdown("---")
-    username = st.text_input("Your BGG username", placeholder=" ")
+    username = st.text_input("Your BGG username", placeholder=" ", key="sb_username")
 
     load_btn = st.button("🎲 Load everything", use_container_width=True)
     if load_btn and username:
