@@ -12,9 +12,16 @@ A Streamlit web app for exploring your BoardGameGeek collection.
   - 🗂️ **Centuries** — play at least one game from each 100-rank band of the BGG rankings
   - 🏺 **Archaeologist** — explore the deeper rank tiers (1k–2k, 2k–3k, …)
   - 🔥 **Play Purge** — find owned games not played since a cutoff date, candidates to revisit or sell
-  - 🎯 **Five Dimes** — track which owned games have reached a target play count since a start date
+  - 🎯 **Five and Dime** — track games reaching 5 or 10 plays between a start and end date, or which games *reached* 5 or 10 lifetime plays in that period (and which are closest), with Easy / Normal / Hard / Extreme / Obsessed levels and a copy-ready BGG post (BBCode microbadges)
   - 📊 **Played Each Year** — see a year-by-year breakdown of every game you've played
-  - Shared filters: **play-count filter** (min/max lifetime plays) in Play Purge and Five Dimes, and an **Include expansions** checkbox on the Collection tab (display only)
+  - 🔟 **NxN** — play N different games N times each (e.g. 10x10), auto-picked or declared, with an N×N grid
+  - 🪜 **Staircase** — 1 play of game A, 2 of game B … up to N, in Casual / Intermediate / Hardcore / Antithetical mode, with a triangle view and your largest completed staircase
+  - 📐 **H-Index** — your h-index now and at the start, the cheapest plays to reach the next h (or a target), and a plays-by-rank chart
+  - 🌈 **Diversity** — different games played in the period against a level, tagged New To Me / Dusty / Owned, with a cumulative chart
+  - 🪄 **Magic Number** — owned games never played, now and at the start, against a checkpoint (reach 0, −25/50/75 %, or a fixed number), plus a priority list
+  - 🤿 **Deep Dive** — Quarters (25), Centuries (100), Millennia (1000) and Zero to Hero reached in the period, with levels, a score and the games closest to their next milestone
+  - 🧩 **Expansions** — base games with at least one owned expansion: which were played in the period, and which expansions got their own plays
+  - Shared filters: **play-count filter** (min/max lifetime plays) in Play Purge and Five and Dime, and an **Include expansions** checkbox on the Collection tab (display only)
   - Planned challenges and their rules are in [CHALLENGES.md](CHALLENGES.md); the task list is in [docs/TASKS.csv](docs/TASKS.csv)
 
 ## Setup

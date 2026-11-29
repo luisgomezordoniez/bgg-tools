@@ -83,7 +83,7 @@ are `{prefix}_set_<name>`. The ranking snapshot only offers **Live ranks** until
 | Mechanics, weight, playing time | `/thing?stats=1` → `game_details` | ✅ loaded, but only when the Mechanics tab asks for it |
 | **Categories, families, designers** | `/thing` `link[@type=boardgamecategory / boardgamefamily / boardgamedesigner]` | ❌ **to add** in `_fetch_game_details_uncached` (the same request that already returns mechanics) |
 | Details for games you played but don't own | `/thing` for the IDs that appear in `all_plays` | ❌ to add: needed when the scope is "All played games" |
-| Expansion plays | in `all_plays`, but the collection excludes expansions | ⚠️ needs a choice per challenge (is it a base game or an expansion?) |
+| Expansion plays | in `all_plays` (`/plays?subtype=boardgame` returns them too), flagged `is_expansion`; the collection excludes expansions | ✅ checked 2026-11-29 (T19); each challenge chooses whether they count |
 | Incomplete plays | `play@incomplete` → `all_plays["incomplete"]` | ✅ stored (T07). Each challenge decides whether these count (`include_incomplete=` in the helpers). Existing tabs still count them. |
 | **Acquisition date, price paid** | `/collection?showprivate=1`: **only visible to the logged-in owner** | ❌ the API token can't read this. Use manual entry or a CSV upload instead. Low priority. |
 
@@ -101,22 +101,22 @@ the challenge period, **L** means lifetime plays.
 
 | Challenge | Status | Counts | Scope default | Needs extra data | Priority |
 |---|---|:-:|---|---|:-:|
-| NxN (10x10) | planned | P | All played | — | ⭐⭐⭐ |
-| Staircase | planned | P | All played | — | ⭐⭐⭐ |
+| NxN (10x10) | **built** (T13) | P | All played | — | ⭐⭐⭐ |
+| Staircase | **built** (T14) | P | All played | — | ⭐⭐⭐ |
 | Lifetime Staircase | planned | L | All played | — | ⭐⭐ |
-| H-Index | planned | L | All played | — | ⭐⭐⭐ |
-| Five and Dime | **exists**, needs date filter + level presets | P | Owned | — | ⭐⭐⭐ |
-| Deep Dive | planned | L | All played | — | ⭐⭐⭐ |
-| Diversity | planned | P | All played | — | ⭐⭐⭐ |
+| H-Index | **built** (T15) | L | All played | — | ⭐⭐⭐ |
+| Five and Dime | **exists**; date filter (T11) and level presets (T12) done | L (P optional) | Owned | — | ⭐⭐⭐ |
+| Deep Dive | **built** (T18) | L | All played | — | ⭐⭐⭐ |
+| Diversity | **built** (T16) | P | All played | — | ⭐⭐⭐ |
 | Centuries | **exists**, needs extending | P | All played | ranking snapshot | ⭐⭐ |
 | Through the Years | planned | P | All played | year published for unowned games | ⭐⭐ |
 | Old but Good | planned | P | All played | year published | ⭐⭐ |
 | Families / Categories / Mechanics | planned | P | Owned / All rated | families, categories (`/thing`) | ⭐⭐ |
 | Favorite Designer | planned | P | Owned / All played | designers (`/thing`) | ⭐⭐ |
-| Expansions | planned | P | Owned | owned expansions + their base game (`/thing` inbound link) | ⭐⭐ |
+| Expansions | **built** (T19) | P | Owned | owned expansions + their base game (`/thing` inbound link) | ⭐⭐ |
 | More/Most Plays | under study | L | All played | **every user's plays per game** (scheduled tally job) | ⭐⭐ |
 | GHI Support | under study | L | All played | **every user's plays per game** (scheduled tally job) | ⭐⭐ |
-| Magic Number | planned | L | Owned | — | ⭐⭐⭐ |
+| Magic Number | **built** (T17) | L | Owned | — | ⭐⭐⭐ |
 | K-Index | planned | L | Owned | acquisition date (only for the grace period) | ⭐⭐ |
 | K-I Decathlon | planned | L | Owned | **acquisition date** | ⭐ |
 | Cost Per Play | planned | L | Owned | **price paid** | ⭐ |
@@ -127,7 +127,7 @@ the challenge period, **L** means lifetime plays.
 
 | Filter | Status | Used by | Priority |
 |---|---|---|:-:|
-| Play-count filter (min/max lifetime plays) | **exists** (T09) in Play Purge and Five and Dime; H-Index when built | Play Purge, Five and Dime, H-Index | ⭐⭐⭐ |
+| Play-count filter (min/max lifetime plays) | **exists** (T09) in Play Purge, Five and Dime and H-Index (T15) | Play Purge, Five and Dime, H-Index | ⭐⭐⭐ |
 | Include expansions checkbox | **exists** (T10), Collection tab only, off by default | Collection tab display; other tabs use base games only | ⭐⭐ |
 
 ---
@@ -148,6 +148,10 @@ Total = Σ progress / N². The challenge is complete when every game has N plays
 
 **Output:** cards (games complete k/N, plays x/N², plays to go), an N×N grid of
 filled squares, and a table with a progress bar for each game.
+
+**Built (T13):** sub-tab 🔟 NxN. Auto picks the N games with the most plays in the period
+(ties: lower BGG id first); Declared keeps the chosen games, even unplayed. Code: `nxn_progress()`,
+`nxn_summary()` in `bgg_logic.py`.
 
 #### Staircase
 **Origin.** Created by Keith Koskie as a more flexible 10x10. Run as a yearly geeklist,
@@ -184,6 +188,14 @@ In Intermediate, a game's plays only count from its declaration date.
 a table (Step · Game · Plays · Needed), and the largest staircase you've already
 completed (formula below). Later: a "Copy BGG post" button.
 
+**Built (T14):** sub-tab 🪜 Staircase. Casual fills the steps with your most-played games in the
+period; Intermediate and Hardcore use declared games (Intermediate counts each game from its
+"Declared on" date); Antithetical keeps each declared game on the step you give it. "Largest completed"
+uses the period plays of every game in scope in Casual, and only the declared games (with their own
+counting dates) in Intermediate, Hardcore and Antithetical. The mode rules about adding, removing or changing games
+mid-challenge are up to the player: the app shows the staircase for the games declared now.
+Code: `staircase_progress()`, `staircase_summary()`, `largest_staircase()` in `bgg_logic.py`.
+
 #### Lifetime Staircase
 **Rules (from Chuck Berry, run by Oicalyptus).** Sort games by lifetime plays,
 most first (e.g. 46, 45, 44…). Where the count drops by more than one, there's a
@@ -212,6 +224,11 @@ Also show h at the start date compared with now.
 **Output:** current h, h at the start, the target, games to play next (with the plays each
 needs), and a chart of plays by rank with the line y = rank.
 
+**Built (T15):** sub-tab 📐 H-Index. Target 0 means h + 1; a bigger target lists every game
+still short of it among your top-T games. Use scope *Owned only* (with *Include unplayed*) to let
+unplayed owned games count as candidates. With historical off, only plays in the period count and
+h at the start is not shown. Code: `h_index()`, `h_index_plan()` in `bgg_logic.py`.
+
 #### Five and Dime
 **Exists:** one target applies to every owned game.
 
@@ -225,11 +242,16 @@ needs), and a chart of plays by rank with the line y = rank.
 | Extreme | 10 games to 5 plays **and** 10 games to 10 plays |
 | Obsessed | custom count, or all owned-and-played games up to 5 |
 
-**Changes needed:** add the level presets (counting games that reached ≥5 and ≥10),
-and use the global historical toggle. Is it "plays this year" or lifetime totals?
-The community runs it both ways, so default to plays in the period.
+**Level presets (built in T12):** a Level selector counts the games at ≥5 and ≥10 plays
+(reached in the period with historical on, plays in the period with it off) against the table above.
+*Obsessed* is either your own number of games to 5, or every played game in scope to 5 (lifetime
+plays at the end date with historical on). *Custom* sets the number of games and whether 5 **or**/**and**
+10 is needed. Code: `five_and_dime_goal()` and `FIVE_AND_DIME_LEVELS` in `bgg_logic.py`.
+It uses the global historical toggle. The community runs it both ways; **the app defaults to the
+lifetime version (Count historical plays ON)**: a game counts when its lifetime plays reach 5 or 10
+during the period. Turning the toggle OFF is the alternative: only plays in the period count.
 
-**Start/end date filter** (request: Chuck Berry). With the historical toggle **on**, the
+**Start/end date filter** (request: Chuck Berry; **built in T11**). With the historical toggle **on**, the
 question becomes "which games *reached* 5 or 10 lifetime plays during the period?"
 - *Setup:* start date, end date, target(s) 5 and/or 10, scope (Owned by default), play-count filter.
 - *Calculation:* for each game, B = `counts_at(start − 1 day)` and E = `counts_at(end)`.
@@ -237,8 +259,34 @@ question becomes "which games *reached* 5 or 10 lifetime plays during the period
   start don't count again.
 - *Output:* games that reached 5 and games that reached 10 in the period (with the date of the
   play that got them there), and the games **closest** to 5 or 10 (smallest `t − E` with `E < t`).
-- With the toggle **off** the tab works as now: plays in the period against the target.
+- With the toggle **off** the tab works as before: plays between the start and end dates against the target.
+- *Code:* `milestones_in_period()` and `closest_to_targets()` in `bgg_logic.py` (Deep Dive reuses them).
 - The past-years bonus (games used in earlier years' challenges) **won't be built** (T38).
+
+**BGG post export** (request: Luis). A **📋 BGG post** expander under the results gives
+geeklist / forum BBCode to paste on BGG and then keep updating by hand (copy button + .txt download).
+- *Format:* matches `docs/examples/five_and_dime_2025.txt`. Header `[b]<Level> level completed[/b]`
+  (or `in progress`), a blank line, `I will aim for the <level> level.` (lower case), a blank line, then
+  the legend: `[microbadge=54118]: Plays from 2025.`, `[microbadge=54120]: Plays from before 2025.`,
+  `[microbadge=54126]: New game in 2025.` and `The number next to the game name is the number of plays
+  at the start of the year.` (for a period that isn't one calendar year: "in the period" / "the start of
+  the period"). The slot badge has no legend line. Each section is `[b]Fives[/b]`, a blank line,
+  `[b]Progress: x/y[/b]`, the rows, with a blank line between completed games and candidates.
+- *Badges* (editable in **🏷️ BGG post badges**): before the period 54120, in the period 54118,
+  new game 54126, slot to play 54116, written as `[microbadge=ID]` separated by spaces.
+- *Sections:* `[b]Fives[/b]` / `[b]Dimes[/b]` (selected targets only), each with `[b]Progress: x/y[/b]`
+  (y = the level's game count). Row = strip of t badges (min(S, t) before, then min(P, t − that) in period,
+  the rest slots) + TAB + name + TAB + S, or the new-game badge when S = 0 (S = plays before the start,
+  P = plays in the period).
+- *Order:* completed games in the order they reached t, a blank line, then candidates: new games first,
+  then S ascending, then name. Uses the tab's scope, exclusions and play-count filter.
+- *One section per game* (`five_and_dime_sections()`): a game counts for Fives **or** Dimes, never both.
+  Fives completed = S < 5 ≤ E; Dimes completed = S < 10 ≤ E. With both targets, Fives keeps only the
+  first *y* games to reach 5, and later ones move up to the Dimes candidates. A game that went from under
+  5 to 10+ counts for Dimes, unless Fives is short and Dimes has more than *y*. Fives candidates: E < 5.
+  Dimes candidates: S < 10 and E < 10 that started at 5+ **or** reached 5+ by the end date (e.g. Sky Team
+  at 4 → 9 in the 2025 post), and aren't already listed under Fives.
+- *Code:* `build_five_and_dime_post()` and the reusable `badge_strip()` in `bgg_logic.py`.
 
 #### Deep Dive
 **Rules.** Get chosen games to high **lifetime** play counts. A milestone counts in
@@ -265,6 +313,11 @@ and E ≥ 100. Show the games closest to their next milestone.
 **Output:** cards (Q / C / M / Zero to Hero compared with the level target, plus score)
 and a table (game, plays at start, plays now, milestones reached, next milestone, plays to go).
 
+**Built (T18):** sub-tab 🤿 Deep Dive, built on `milestones_in_period()`. The *Count every 25 / 100
+plays* checkbox is the Custom scoring option (50, 75, … are more Quarters, 200, 300, … more Centuries);
+the Custom level lets you set your own Q / C / M / Zero to Hero targets. Code: `deep_dive()`,
+`deep_dive_totals()`, `deep_dive_goal()` and `DEEP_DIVE_LEVELS` in `bgg_logic.py`.
+
 ---
 
 ### Variety challenges
@@ -289,6 +342,15 @@ in the period) · **Dusty** (not played in the 3 years before the start) · cap 
 NTM, Dusty, or Owned using the play history before the start date.
 
 **Output:** distinct-games count against the target, a split by tag, a cumulative line chart by date, and a list of games.
+
+**Built (T16):** sub-tab 🌈 Diversity. Levels: Entry 1, **Easy = a number the user types** (prefilled
+with the different games in the previous period of the same length + 3), Normal 100, Hard 150, Extreme 200, Obsessed 250 (plus a check for 100
+NTM or Dusty games); Custom for any other target (e.g. a 365 or 500 cap). Restrictions: All games,
+Owned only, NTM only, Dusty only, NTM or Dusty. Dusty = played before, but not in the 3 years before
+the start (a play exactly 3 years before still counts as recent). **Expansion plays are left out by
+default** (a *Count expansion plays* checkbox adds them), because standalone expansions can't be told
+apart without extra `/thing` calls. Code: `diversity_games()`, `diversity_filter()`,
+`cumulative_distinct()`, `diversity_levels()` in `bgg_logic.py`.
 
 #### Centuries
 **Exists:** 100-rank bands, using live ranks and collection games only.
@@ -391,6 +453,20 @@ only a logged play of the expansion itself, and the play-count filter.
 (Base game · Owned expansions · Base plays in period · Expansions played), and the base games
 with expansions that haven't been played yet.
 
+**Does `/plays` return expansion plays? Yes** (checked 2026-11-29 with HoneyCake13). A play logged
+against an expansion is returned by `/plays?subtype=boardgame`, because its `<item>` carries both
+subtypes (`boardgame` and `boardgameexpansion`): the total was 2,796 plays with and without the
+subtype filter, and `subtype=boardgameexpansion` alone returned the 1 expansion play. The play is
+logged under the expansion's own `objectid`, not the base game's. `fetch_plays` now stores
+`is_expansion` from the subtypes, so challenges can keep or drop these plays.
+
+**Built (T19):** sub-tab 🧩 Expansions. By default a play of the base game covers it; the
+*Only count a logged play of the expansion itself* checkbox switches to requiring an expansion play.
+The base games come from a cached `fetch_expansion_bases()` (inbound links, then a second `/thing`
+call to keep only links that point at base games, not at other expansions; 20 ids per request).
+Exclusions and the play-count filter apply to the base games. Code: `expansion_base_links()`,
+`expansions_challenge()` in `bgg_logic.py`, `parse_thing_links()` in `bgg_api.py`.
+
 ---
 
 ### Collection-health challenges
@@ -413,6 +489,12 @@ Reduction % = 1 − now / at start.
 **Output:** number now, number at start, reduction against the checkpoint level,
 how many Priority List games are done, and the list of unplayed games
 (oldest first if acquisition dates are entered).
+
+**Built (T17):** sub-tab 🪄 Magic Number. Checkpoints: Reach 0, Easy −25 %, Normal −50 %, Hard −75 %
+(target = floor(start × (1 − share))) or a fixed number of games. A Priority List game is done once it
+has a play in the period. Exclusions cover DST, out-of-reach or pardoned games; "played only on
+someone else's copy" isn't tracked (BGG plays don't say whose copy). The unplayed list is sorted by
+name until acquisition dates exist (T28). Code: `magic_number()`, `magic_checkpoint()` in `bgg_logic.py`.
 
 #### K-Index
 **Rules.** K-Index (KI) = the **lowest** lifetime play count among your owned games.

@@ -191,3 +191,844 @@ def plays_problem(all_plays: pd.DataFrame | None, error: str | None = None):
     if all_plays.empty:
         return ("info", NO_PLAYS_MESSAGE)
     return None
+
+
+# ── Milestones reached in a period (T11 Five and Dime, reused by Deep Dive) ────
+def nth_play_dates(plays: pd.DataFrame, n: int, include_incomplete: bool = True) -> pd.Series:
+    """Date of each game's ``n``-th lifetime play (``objectid`` → Timestamp).
+
+    Games with fewer than ``n`` plays are absent. Plays on the same day keep
+    their order, so ties on a date don't matter: the date is the same.
+    """
+    if plays is None or plays.empty or n < 1:
+        return pd.Series(dtype="datetime64[ns]", name="date")
+    p = _complete_only(plays, include_incomplete)
+    p = p.assign(_d=pd.to_datetime(p["date"]).dt.normalize()).sort_values("_d", kind="stable")
+    rank = p.groupby("objectid").cumcount() + 1
+    hit = p[rank == n]
+    return hit.set_index("objectid")["_d"].rename("date")
+
+
+def milestones_in_period(
+    plays: pd.DataFrame,
+    ids,
+    start=None,
+    end=None,
+    targets=(5, 10),
+    include_incomplete: bool = True,
+) -> pd.DataFrame:
+    """Which lifetime play-count targets each game reached between ``start`` and ``end``.
+
+    For every game in ``ids``:
+    * ``plays_before`` (B) = lifetime plays up to the day before ``start``
+      (0 when ``start`` is None),
+    * ``plays_at_end`` (E) = lifetime plays up to ``end`` (both days included),
+    * ``reached_<t>`` is True when ``B < t <= E`` (a game already at ``t`` before
+      the start doesn't count again), and ``date_<t>`` is the date of its t-th
+      lifetime play (NaT when not reached in the period),
+    * ``next_target`` = the smallest target still above E (None when all are
+      reached) and ``to_go`` = ``next_target - E``.
+    """
+    ids = list(dict.fromkeys(int(i) for i in ids))
+    targets = sorted({int(t) for t in targets})
+    s = _day(start)
+    before = (
+        counts_at(plays, s - pd.Timedelta(days=1), include_incomplete)
+        if s is not None and plays is not None and not plays.empty
+        else pd.Series(dtype="int64")
+    )
+    at_end = (
+        counts_at(plays, end, include_incomplete)
+        if plays is not None and not plays.empty
+        else pd.Series(dtype="int64")
+    )
+    out = pd.DataFrame({"objectid": ids})
+    out["plays_before"] = out["objectid"].map(before).fillna(0).astype("int64")
+    out["plays_at_end"] = out["objectid"].map(at_end).fillna(0).astype("int64")
+    B, E = out["plays_before"], out["plays_at_end"]
+    for t in targets:
+        out[f"reached_{t}"] = (B < t) & (E >= t)
+        dates = out["objectid"].map(nth_play_dates(plays, t, include_incomplete))
+        out[f"date_{t}"] = pd.to_datetime(dates.where(out[f"reached_{t}"]))
+    nxt = pd.Series([None] * len(out), index=out.index, dtype="object")
+    for t in reversed(targets):
+        nxt = nxt.where(~(E < t), t)
+    out["next_target"] = pd.array(nxt, dtype="Int64")
+    out["to_go"] = (out["next_target"] - E).astype("Int64")
+    return out
+
+
+def closest_to_targets(milestones: pd.DataFrame, n: int = 10) -> pd.DataFrame:
+    """The ``n`` games closest to their next target (smallest ``to_go``), most plays first on ties."""
+    left = milestones[milestones["next_target"].notna()]
+    return left.sort_values(["to_go", "plays_at_end", "objectid"], ascending=[True, False, True]).head(n)
+
+
+
+# ── T12: Five and Dime levels ─────────────────────────────────────────────────
+FD_OBSESSED = "Obsessed"
+FD_CUSTOM = "Custom"
+# level → (games needed, "or" / "and"): "or" = that many games to 5 OR to 10 plays,
+# "and" = that many games to 5 AND that many to 10.
+FIVE_AND_DIME_LEVELS = {
+    "Easy":    (5, "or"),
+    "Normal":  (5, "and"),
+    "Hard":    (10, "or"),
+    "Extreme": (10, "and"),
+}
+
+
+def five_and_dime_goal(
+    level: str,
+    n5: int,
+    n10: int,
+    custom_count: int | None = None,
+    custom_mode: str = "or",
+    all_played: tuple[int, int] | None = None,
+) -> dict:
+    """Is a Five and Dime level met?
+
+    * ``n5`` / ``n10`` = games that reached 5 / 10 plays (however the tab counts them).
+    * Easy … Extreme use FIVE_AND_DIME_LEVELS.
+    * ``Custom``: ``custom_count`` games, with ``custom_mode`` "or" / "and".
+    * ``Obsessed``: ``custom_count`` games to 5, or, when ``all_played=(at_5, played)``
+      is given, every played game in scope to 5 (``at_5`` of ``played`` are there).
+
+    Returns ``{"goal": str, "done": bool, "need_5": int, "need_10": int}``; need_* is
+    how many more games are still needed for that target (0 when it isn't required
+    or is met; for "or" levels both show what's left on each side).
+    """
+    if level == FD_OBSESSED:
+        if all_played is not None:
+            at5, played = all_played
+            need = max(0, int(played) - int(at5))
+            return {"goal": f"All {played} played games to 5 plays", "done": need == 0,
+                    "need_5": need, "need_10": 0}
+        count = int(custom_count or 0)
+        need = max(0, count - int(n5))
+        return {"goal": f"{count} games to 5 plays", "done": need == 0, "need_5": need, "need_10": 0}
+    if level == FD_CUSTOM:
+        count, mode = int(custom_count or 0), custom_mode
+    elif level in FIVE_AND_DIME_LEVELS:
+        count, mode = FIVE_AND_DIME_LEVELS[level]
+    else:
+        raise ValueError(f"Unknown Five and Dime level: {level!r}")
+    need5, need10 = max(0, count - int(n5)), max(0, count - int(n10))
+    if mode == "or":
+        done = need5 == 0 or need10 == 0
+        goal = f"{count} games to 5 plays or {count} games to 10 plays"
+    elif mode == "and":
+        done = need5 == 0 and need10 == 0
+        goal = f"{count} games to 5 plays and {count} games to 10 plays"
+    else:
+        raise ValueError(f"Unknown mode: {mode!r}")
+    return {"goal": goal, "done": done, "need_5": need5, "need_10": need10}
+
+
+# ── BGG post export (BBCode microbadges) ──────────────────────────────────────
+def microbadge(badge_id) -> str:
+    """One BGG microbadge tag: ``[microbadge=ID]``."""
+    return f"[microbadge={int(badge_id)}]"
+
+
+def badge_strip(parts, length: int | None = None, fill=None) -> str:
+    """A row of microbadges separated by spaces.
+
+    ``parts`` is ``[(badge_id, count), ...]`` in order. Negative counts count as 0.
+    With ``length``, the strip is cut to at most ``length`` badges and, when
+    ``fill`` is given, padded with ``fill`` badges up to ``length``.
+    Reusable for any slot-style challenge post (Five and Dime, NxN, Staircase).
+    """
+    ids = []
+    for badge_id, count in parts:
+        ids += [badge_id] * max(0, int(count))
+    if length is not None:
+        ids = ids[: max(0, int(length))]
+        if fill is not None:
+            ids += [fill] * (int(length) - len(ids))
+    return " ".join(microbadge(i) for i in ids)
+
+
+FD_BADGES = {"before_period": 54120, "in_period": 54118, "new_game": 54126, "slot": 54116}
+# Labels for the badge settings in the app
+FD_BADGE_LEGEND = {
+    "before_period": "Play before the period",
+    "in_period": "Play in the period",
+    "new_game": "New game in the period",
+    "slot": "Slot to play",
+}
+FD_SECTION_NAMES = {5: "Fives", 10: "Dimes"}
+
+
+def five_and_dime_level_count(level: str, custom_count: int | None = None,
+                              played_total: int | None = None) -> int:
+    """How many games a level asks for per target (the y in "Progress: x/y")."""
+    if level in FIVE_AND_DIME_LEVELS:
+        return FIVE_AND_DIME_LEVELS[level][0]
+    if level == FD_OBSESSED and played_total is not None:
+        return int(played_total)
+    return int(custom_count or 0)
+
+
+def five_and_dime_sections(milestones: pd.DataFrame, targets=(5, 10), level_count: int | None = None) -> dict:
+    """Split games between the Fives and Dimes sections of the BGG post.
+
+    S = plays before the period, E = lifetime plays at the end. **A game counts
+    in one section only.**
+
+    * Fives completed: S < 5 <= E, in the order they reached 5 (``date_5``).
+    * Dimes completed: S < 10 <= E, in the order they reached 10 (``date_10``).
+    * A game that went from under 5 to 10+ in the period could fill either.
+      It goes to Dimes, unless Fives is short of ``level_count`` and Dimes has
+      more than it needs; then the latest such games move back to Fives.
+    * With both targets, Fives keeps only the first ``level_count`` games that
+      reached 5. Later ones (still under 10) move up to the Dimes candidates.
+    * Fives candidates: S < 5 and E < 5. Dimes candidates: S < 10, not at 10,
+      that started at 5+ **or** reached 5+ by the end (like Sky Team in the
+      2025 post), and aren't already listed under Fives.
+
+    ``level_count`` None means no cap. Returns ``{target: {"completed": [index…],
+    "candidates": [index…]}}`` for the selected targets (index labels of
+    ``milestones``).
+    """
+    m = milestones
+    S = m["plays_before"].astype(int)
+    E = m["plays_at_end"].astype(int)
+    tset = set(int(t) for t in targets)
+    cap = None if level_count is None else int(level_count)
+
+    def by_date(idx, col):
+        return list(m.loc[list(idx)].assign(_d=lambda d: d[col])
+                    .sort_values(["_d", "name"], kind="stable").index)
+
+    def cands(mask):
+        sel = m[mask].assign(_s=lambda d: d["plays_before"], _new=lambda d: d["plays_before"] != 0)
+        return list(sel.sort_values(["_new", "_s", "name"], kind="stable").index)
+
+    only5 = set(m.index[(S < 5) & (E >= 5) & (E < 10)])
+    both = set(m.index[(S < 5) & (E >= 10)])
+    dimes_only = set(m.index[(S >= 5) & (S < 10) & (E >= 10)])
+    out = {}
+    if 10 not in tset:
+        fives = by_date(only5 | both, "date_5")
+        out[5] = {"completed": fives, "candidates": cands((S < 5) & (E < 5))}
+        return out
+    if 5 not in tset:
+        out[10] = {"completed": by_date(dimes_only | both, "date_10"),
+                   "candidates": cands((S < 10) & (E < 10) & ((S >= 5) | (E >= 5)))}
+        return out
+
+    dimes = by_date(dimes_only | both, "date_10")
+    fives = by_date(only5, "date_5")
+    # Fives short and Dimes has spare games that also reached 5: move the latest back
+    movable = [i for i in reversed(dimes) if i in both]
+    while cap is not None and len(fives) < cap and len(dimes) > cap and movable:
+        i = movable.pop(0)
+        dimes.remove(i)
+        fives.append(i)
+    fives = by_date(fives, "date_5")
+    if cap is not None and len(fives) > cap:
+        fives = fives[:cap]  # the rest (still under 10) become Dimes candidates below
+    in_fives = set(fives)
+    dimes_cand = cands((S < 10) & (E < 10) & ((S >= 5) | (E >= 5)) & ~m.index.isin(list(in_fives)))
+    out[5] = {"completed": fives, "candidates": cands((S < 5) & (E < 5))}
+    out[10] = {"completed": dimes, "candidates": dimes_cand}
+    return out
+
+
+def build_five_and_dime_post(
+    milestones: pd.DataFrame,
+    level: str,
+    targets=(5, 10),
+    badges: dict | None = None,
+    custom_count: int | None = None,
+    custom_mode: str = "or",
+    obsessed_all: bool = False,
+    year: int | None = None,
+) -> str:
+    """BGG geeklist / forum text (BBCode) for a Five and Dime entry.
+
+    Matches docs/examples/five_and_dime_2025.txt. ``year`` (e.g. 2025) words the
+    legend as "Plays from 2025." …; leave it None for a period that isn't one
+    calendar year ("Plays in the period." …).
+
+    ``milestones`` is ``milestones_in_period(...)`` for targets 5 and 10, with a
+    ``name`` column added. For each game: S = plays before the period
+    (``plays_before``) and P = plays in the period (``plays_at_end - plays_before``).
+
+    * Which game goes in which section is decided by ``five_and_dime_sections``:
+      each game is listed in one section only. Completed rows come first, in the
+      order they reached the target, then a blank line, then the candidates
+      (new games, S = 0, first, then S ascending, then name).
+    * Row = badge strip of t badges (min(S, t) before-period, then
+      min(P, t − that) in-period, the rest slots) + TAB + name + TAB + S, or the
+      new-game badge when S = 0.
+    * Header says whether the level is met (``five_and_dime_goal``); the legend
+      lists the in-period, before-period and new-game badges (the slot badge has
+      no legend line, as in the example).
+    """
+    b = dict(FD_BADGES)
+    b.update(badges or {})
+    m = milestones.copy()
+    S = m["plays_before"].astype(int)
+    P = (m["plays_at_end"] - m["plays_before"]).astype(int)
+    E = m["plays_at_end"].astype(int)
+    targets = [t for t in (5, 10) if t in set(int(x) for x in targets)]
+
+    played_total = int((E > 0).sum())
+    at5 = int((E >= 5).sum())
+    y = five_and_dime_level_count(level, custom_count, played_total if obsessed_all else None)
+    sections = five_and_dime_sections(m, targets, y)
+    goal = five_and_dime_goal(
+        level, len(sections.get(5, {}).get("completed", [])),
+        len(sections.get(10, {}).get("completed", [])), custom_count, custom_mode,
+        (at5, played_total) if obsessed_all else None,
+    )
+
+    if year is not None:
+        in_p, before_p, new_p, start_p = (f"from {year}", f"from before {year}",
+                                          f"in {year}", "the start of the year")
+    else:
+        in_p, before_p, new_p, start_p = ("in the period", "from before the period",
+                                          "in the period", "the start of the period")
+    lines = [
+        f"[b]{level} level {'completed' if goal['done'] else 'in progress'}[/b]",
+        "",
+        f"I will aim for the {level.lower()} level.",
+        "",
+        f"{microbadge(b['in_period'])}: Plays {in_p}.",
+        f"{microbadge(b['before_period'])}: Plays {before_p}.",
+        f"{microbadge(b['new_game'])}: New game {new_p}.",
+        f"The number next to the game name is the number of plays at {start_p}.",
+    ]
+
+    def row(i, t):
+        s, p = int(S[i]), int(P[i])
+        before = min(s, t)
+        strip = badge_strip([(b["before_period"], before), (b["in_period"], min(p, t - before))],
+                            length=t, fill=b["slot"])
+        start = microbadge(b["new_game"]) if s == 0 else str(s)
+        return f"{strip}\t{m.at[i, 'name']}\t{start}"
+
+    for t in targets:
+        sec = sections[t]
+        lines += ["", f"[b]{FD_SECTION_NAMES[t]}[/b]", "", f"[b]Progress: {len(sec['completed'])}/{y}[/b]"]
+        lines += [row(i, t) for i in sec["completed"]]
+        lines.append("")
+        lines += [row(i, t) for i in sec["candidates"]]
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"
+
+
+# ── T13: NxN ──────────────────────────────────────────────────────────────────
+NXN_AUTO = "Auto"
+NXN_DECLARED = "Declared"
+
+
+def nxn_progress(
+    plays: pd.DataFrame,
+    ids,
+    start=None,
+    end=None,
+    n: int = 10,
+    declared=None,
+    include_incomplete: bool = True,
+) -> pd.DataFrame:
+    """Per-game progress for an NxN challenge (e.g. 10x10).
+
+    * Auto (``declared`` None): the N games in ``ids`` with the most plays in the
+      period (ties: lower objectid first, so the pick is stable).
+    * Declared: the games in ``declared`` (in that order, at most N), whatever
+      their plays, so unplayed declared games show as 0.
+
+    Columns: ``objectid``, ``plays`` (in the period), ``counted`` = min(plays, N),
+    ``to_go`` = N − counted, ``done``.
+    """
+    n = int(n)
+    counts = counts_in_period(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="int64")
+    if declared is not None:
+        chosen = list(dict.fromkeys(int(i) for i in declared))[:n]
+        out = pd.DataFrame({"objectid": chosen})
+        out["plays"] = out["objectid"].map(counts).fillna(0).astype("int64")
+    else:
+        pool = pd.DataFrame({"objectid": list(dict.fromkeys(int(i) for i in ids))})
+        pool["plays"] = pool["objectid"].map(counts).fillna(0).astype("int64")
+        out = pool[pool["plays"] > 0].sort_values(["plays", "objectid"], ascending=[False, True]).head(n)
+    out = out.reset_index(drop=True)
+    out["counted"] = out["plays"].clip(upper=n).astype("int64")
+    out["to_go"] = (n - out["counted"]).astype("int64")
+    out["done"] = out["counted"] >= n
+    return out
+
+
+def nxn_summary(progress: pd.DataFrame, n: int) -> dict:
+    """Totals for an NxN: games complete k/N, plays counted x/N², plays to go, %.
+
+    Missing games (fewer than N picked) count as N plays to go each.
+    """
+    n = int(n)
+    counted = int(progress["counted"].sum()) if not progress.empty else 0
+    total = n * n
+    return {
+        "games_done": int(progress["done"].sum()) if not progress.empty else 0,
+        "games_picked": len(progress),
+        "counted": counted,
+        "total": total,
+        "to_go": total - counted,
+        "pct": round(counted * 100 / total, 1) if total else 0.0,
+        "complete": counted == total,
+    }
+
+
+# ── T14: Staircase ────────────────────────────────────────────────────────────
+SC_CASUAL = "Casual"
+SC_INTERMEDIATE = "Intermediate"
+SC_HARDCORE = "Hardcore"
+SC_ANTITHETICAL = "Antithetical"
+SC_MODES = [SC_CASUAL, SC_INTERMEDIATE, SC_HARDCORE, SC_ANTITHETICAL]
+
+
+def staircase_total(n: int) -> int:
+    """Plays a staircase of size N needs: N(N+1)/2 (size 10 = 55)."""
+    n = int(n)
+    return n * (n + 1) // 2
+
+
+def staircase_progress(
+    plays: pd.DataFrame,
+    ids,
+    start=None,
+    end=None,
+    n: int = 10,
+    mode: str = SC_CASUAL,
+    declared=None,
+    declared_dates: dict | None = None,
+    steps: dict | None = None,
+    include_incomplete: bool = True,
+) -> pd.DataFrame:
+    """One row per step (N down to 1) of a Staircase challenge.
+
+    * Casual: the N games in ``ids`` with the most plays in the period, most
+      plays on the top step (ties: lower objectid first).
+    * Intermediate / Hardcore: the ``declared`` games (at most N), sorted by plays,
+      most on top. In Intermediate a game's plays only count from its date in
+      ``declared_dates`` (``objectid`` → date) when that is after ``start``.
+    * Antithetical: each game stays on the step given in ``steps`` (``objectid`` → step).
+
+    Steps with no game have ``objectid`` NA and 0 plays. Columns: ``step``,
+    ``objectid``, ``plays``, ``counted`` = min(plays, step), ``needed``, ``full``.
+    """
+    if mode not in SC_MODES:
+        raise ValueError(f"Unknown Staircase mode: {mode!r}")
+    n = int(n)
+    have = plays is not None and not plays.empty
+
+    def count(gid, frm):
+        if not have:
+            return 0
+        c = counts_in_period(plays, frm, end, include_incomplete)
+        return int(c.get(int(gid), 0))
+
+    placed = {}  # step → (objectid, plays)
+    if mode == SC_ANTITHETICAL:
+        for gid, step in (steps or {}).items():
+            step = int(step)
+            if 1 <= step <= n and step not in placed:
+                placed[step] = (int(gid), count(gid, start))
+    else:
+        if mode == SC_CASUAL:
+            counts = counts_in_period(plays, start, end, include_incomplete) if have else pd.Series(dtype="int64")
+            pool = [(int(g), int(counts.get(int(g), 0))) for g in dict.fromkeys(int(i) for i in ids)]
+            pool = [p for p in pool if p[1] > 0]
+        else:
+            chosen = list(dict.fromkeys(int(i) for i in (declared or [])))[:n]
+            dates = declared_dates or {}
+            s0 = _day(start)
+            pool = []
+            for g in chosen:
+                d = _day(dates.get(g)) if mode == SC_INTERMEDIATE else None
+                frm = max(d, s0) if (d is not None and s0 is not None) else (d or s0)
+                pool.append((g, count(g, frm)))
+        pool.sort(key=lambda p: (-p[1], p[0]))
+        for step, item in zip(range(n, 0, -1), pool[:n]):
+            placed[step] = item
+
+    rows = []
+    for step in range(n, 0, -1):
+        gid, p = placed.get(step, (None, 0))
+        rows.append({"step": step, "objectid": gid, "plays": int(p)})
+    out = pd.DataFrame(rows)
+    out["objectid"] = out["objectid"].astype("Int64")
+    out["counted"] = out[["plays", "step"]].min(axis=1).astype("int64")
+    out["needed"] = (out["step"] - out["counted"]).astype("int64")
+    out["full"] = out["needed"] == 0
+    return out
+
+
+def staircase_summary(progress: pd.DataFrame, n: int) -> dict:
+    """Totals for a staircase: plays counted / N(N+1)/2, steps full, complete."""
+    total = staircase_total(n)
+    counted = int(progress["counted"].sum()) if not progress.empty else 0
+    return {
+        "counted": counted,
+        "total": total,
+        "to_go": total - counted,
+        "pct": round(counted * 100 / total, 1) if total else 0.0,
+        "steps_full": int(progress["full"].sum()) if not progress.empty else 0,
+        "complete": counted == total,
+    }
+
+
+def largest_staircase(counts) -> int:
+    """Largest N where the k-th most-played game has at least N − k + 1 plays, for every k ≤ N.
+
+    ``counts`` is any iterable of play counts (e.g. plays in the period per game).
+    """
+    c = sorted((int(x) for x in counts if int(x) > 0), reverse=True)
+    best = 0
+    for size in range(1, len(c) + 1):
+        if all(c[k] >= size - k for k in range(size)):
+            best = size
+        else:
+            break
+    return best
+
+
+# ── T15: H-Index ──────────────────────────────────────────────────────────────
+def h_index(counts) -> int:
+    """Largest h where the h-th most-played game has at least h plays (23, 21, 18, 9, 3 → 4)."""
+    c = sorted((int(x) for x in counts), reverse=True)
+    h = 0
+    for rank, plays in enumerate(c, start=1):
+        if plays >= rank:
+            h = rank
+        else:
+            break
+    return h
+
+
+def h_index_plan(counts: pd.Series, target: int) -> pd.DataFrame:
+    """Cheapest way to reach h-index ``target``.
+
+    ``counts`` maps ``objectid`` → plays and should include every game in scope
+    (0 for unplayed ones). The cheapest plan is always the ``target`` most-played
+    games, each brought up to ``target`` plays. Returns those games (most played
+    first; ties: lower objectid first) with ``rank``, ``plays`` and ``needed`` =
+    max(0, target − plays). Fewer than ``target`` rows means there aren't enough
+    games in scope.
+    """
+    target = int(target)
+    df = pd.DataFrame({"objectid": counts.index.astype(int), "plays": counts.values.astype("int64")})
+    df = df.sort_values(["plays", "objectid"], ascending=[False, True]).head(max(0, target))
+    df = df.reset_index(drop=True)
+    df.insert(0, "rank", range(1, len(df) + 1))
+    df["needed"] = (target - df["plays"]).clip(lower=0).astype("int64")
+    return df
+
+
+# ── T16: Diversity ────────────────────────────────────────────────────────────
+DIV_ALL = "All games"
+DIV_OWNED = "Owned only"
+DIV_NTM = "New to me (NTM) only"
+DIV_DUSTY = "Dusty only"
+DIV_NTM_OR_DUSTY = "NTM or Dusty"
+DIV_RESTRICTIONS = [DIV_ALL, DIV_OWNED, DIV_NTM, DIV_DUSTY, DIV_NTM_OR_DUSTY]
+
+
+def drop_expansion_plays(plays: pd.DataFrame) -> pd.DataFrame:
+    """Plays of base games only (rows with ``is_expansion`` True are dropped, if the column exists)."""
+    if plays is None or "is_expansion" not in plays.columns:
+        return plays
+    return plays[~plays["is_expansion"].fillna(False).astype(bool)]
+
+
+def diversity_games(
+    plays: pd.DataFrame,
+    start=None,
+    end=None,
+    owned_ids=(),
+    include_expansions: bool = False,
+    dusty_years: int = 3,
+    include_incomplete: bool = True,
+) -> pd.DataFrame:
+    """One row per **different** game played between ``start`` and ``end``.
+
+    Columns: ``objectid``, ``game_name``, ``plays`` (in the period), ``first_play``
+    (first play in the period), and tags from the play history before ``start``:
+    ``ntm`` (New To Me: no play before the start), ``dusty`` (played before, but
+    not in the ``dusty_years`` years before the start) and ``owned``.
+    Expansion plays are left out unless ``include_expansions``.
+    """
+    cols = ["objectid", "game_name", "plays", "first_play", "ntm", "dusty", "owned"]
+    if plays is None or plays.empty:
+        return pd.DataFrame(columns=cols)
+    p = plays if include_expansions else drop_expansion_plays(plays)
+    p = _complete_only(p, include_incomplete)
+    sel = plays_in_period(p, start, end)
+    if sel.empty:
+        return pd.DataFrame(columns=cols)
+    sel = sel.assign(_d=pd.to_datetime(sel["date"]).dt.normalize())
+    name_col = "game_name" if "game_name" in sel else "objectid"
+    out = sel.groupby("objectid").agg(
+        game_name=(name_col, "first"), plays=("_d", "size"), first_play=("_d", "min")
+    ).reset_index()
+    s = _day(start)
+    if s is None:
+        out["ntm"], out["dusty"] = True, False
+    else:
+        before = p[pd.to_datetime(p["date"]).dt.normalize() < s]
+        last_before = before.assign(_d=pd.to_datetime(before["date"]).dt.normalize()).groupby("objectid")["_d"].max()
+        lb = out["objectid"].map(last_before)
+        out["ntm"] = lb.isna()
+        cutoff = s - pd.DateOffset(years=int(dusty_years))
+        out["dusty"] = lb.notna() & (lb < cutoff)
+    out["owned"] = out["objectid"].isin(set(int(i) for i in owned_ids))
+    out["plays"] = out["plays"].astype("int64")
+    return out[cols].sort_values(["first_play", "objectid"]).reset_index(drop=True)
+
+
+def diversity_filter(games: pd.DataFrame, restriction: str) -> pd.DataFrame:
+    """Keep the games that count under a Diversity restriction (see DIV_RESTRICTIONS)."""
+    if restriction == DIV_ALL:
+        return games
+    if restriction == DIV_OWNED:
+        return games[games["owned"]]
+    if restriction == DIV_NTM:
+        return games[games["ntm"]]
+    if restriction == DIV_DUSTY:
+        return games[games["dusty"]]
+    if restriction == DIV_NTM_OR_DUSTY:
+        return games[games["ntm"] | games["dusty"]]
+    raise ValueError(f"Unknown restriction: {restriction!r}")
+
+
+def cumulative_distinct(games: pd.DataFrame) -> pd.DataFrame:
+    """Running count of different games by date (from each game's ``first_play``)."""
+    if games.empty:
+        return pd.DataFrame(columns=["date", "distinct"])
+    daily = games.groupby("first_play").size().sort_index().cumsum()
+    return pd.DataFrame({"date": daily.index, "distinct": daily.values.astype("int64")})
+
+
+def diversity_levels(previous_count: int) -> dict:
+    """Diversity level → target. Easy = last period's different games + 3."""
+    return {
+        "Entry": 1,
+        "Easy": int(previous_count) + 3,
+        "Normal": 100,
+        "Hard": 150,
+        "Extreme": 200,
+        "Obsessed": 250,
+    }
+
+
+# ── T17: Magic Number ─────────────────────────────────────────────────────────
+MN_ZERO = "Reach 0"
+MN_FIXED = "Fixed number of games"
+# checkpoint → share of the start number to cut
+MN_CHECKPOINTS = {"Easy (−25%)": 0.25, "Normal (−50%)": 0.50, "Hard (−75%)": 0.75}
+
+
+def magic_number(owned_ids, plays: pd.DataFrame, start=None, end=None,
+                 include_incomplete: bool = True) -> dict:
+    """Owned games never played, now and at the start.
+
+    * ``now``: owned games with 0 lifetime plays up to ``end`` (None = all plays).
+    * ``at_start``: owned games with no play before ``start``. This uses today's
+      collection, because BGG doesn't say what you owned in the past.
+    * ``played_since``: games in ``at_start`` that have been played since.
+    Lists hold objectids, in the order of ``owned_ids``.
+    """
+    ids = list(dict.fromkeys(int(i) for i in owned_ids))
+    have = plays is not None and not plays.empty
+    now_c = counts_at(plays, end, include_incomplete) if have else pd.Series(dtype="int64")
+    s = _day(start)
+    start_c = (counts_at(plays, s - pd.Timedelta(days=1), include_incomplete)
+               if have and s is not None else pd.Series(dtype="int64"))
+    now = [i for i in ids if int(now_c.get(i, 0)) == 0]
+    at_start = [i for i in ids if int(start_c.get(i, 0)) == 0]
+    now_set = set(now)
+    return {"now": now, "at_start": at_start,
+            "played_since": [i for i in at_start if i not in now_set]}
+
+
+def magic_checkpoint(at_start: int, now: int, checkpoint: str, fixed: int | None = None) -> dict:
+    """Where the Magic Number has to get to for a checkpoint, and whether it's there.
+
+    * ``Reach 0`` → target 0.
+    * ``Easy / Normal / Hard`` → cut the start number by 25 / 50 / 75 %
+      (target = floor(at_start × (1 − share))).
+    * ``Fixed number of games`` → cut it by ``fixed`` games.
+
+    Returns ``{"target", "done", "to_go", "reduction_pct"}``; reduction_pct is
+    None when the number was already 0 at the start.
+    """
+    at_start, now = int(at_start), int(now)
+    if checkpoint == MN_ZERO:
+        target = 0
+    elif checkpoint in MN_CHECKPOINTS:
+        target = int(at_start * (1 - MN_CHECKPOINTS[checkpoint]) + 1e-9)
+    elif checkpoint == MN_FIXED:
+        target = max(0, at_start - int(fixed or 0))
+    else:
+        raise ValueError(f"Unknown checkpoint: {checkpoint!r}")
+    reduction = None if at_start == 0 else round((1 - now / at_start) * 100, 1)
+    return {"target": target, "done": now <= target, "to_go": max(0, now - target),
+            "reduction_pct": reduction}
+
+
+# ── T18: Deep Dive ────────────────────────────────────────────────────────────
+DD_QUARTER, DD_CENTURY, DD_MILLENNIUM = 25, 100, 1000
+DD_CUSTOM = "Custom"
+# level → (quarters, centuries, millennia, zero-to-heroes among the centuries)
+DEEP_DIVE_LEVELS = {
+    "Easy":     (3, 1, 0, 0),
+    "Normal":   (5, 2, 0, 0),
+    "Hard":     (10, 3, 0, 1),
+    "Ultimate": (15, 5, 1, 1),
+}
+DD_SCORE = {"quarters": 1, "centuries": 5, "millennia": 50}
+
+
+def deep_dive(
+    plays: pd.DataFrame,
+    ids,
+    start=None,
+    end=None,
+    every: bool = False,
+    include_incomplete: bool = True,
+) -> pd.DataFrame:
+    """Deep Dive milestones reached in the period, per game.
+
+    With B = lifetime plays before ``start`` and E = lifetime plays at ``end``,
+    a milestone m counts when B < m <= E (it counts in the period it's *first*
+    reached). Milestones are 25 (Quarter), 100 (Century) and 1000 (Millennium).
+    With ``every`` (the Custom option) each further 25 (50, 75, …) is another
+    Quarter and each further 100 (200, 300, …) another Century.
+    Zero to Hero = B == 0 and E >= 100 (it is also a Quarter and a Century).
+
+    Columns: ``objectid``, ``plays_before``, ``plays_at_end``, ``quarters``,
+    ``centuries``, ``millennia``, ``zero_to_hero``, ``score``,
+    ``date_25`` / ``date_100`` / ``date_1000`` (date of that lifetime play when
+    reached in the period), ``next_milestone`` and ``to_go``.
+    """
+    m = milestones_in_period(plays, ids, start, end, (DD_QUARTER, DD_CENTURY, DD_MILLENNIUM),
+                             include_incomplete)
+    B, E = m["plays_before"], m["plays_at_end"]
+    if every:
+        m["quarters"] = (E // DD_QUARTER - B // DD_QUARTER).clip(lower=0)
+        m["centuries"] = (E // DD_CENTURY - B // DD_CENTURY).clip(lower=0)
+        m["millennia"] = (E // DD_MILLENNIUM - B // DD_MILLENNIUM).clip(lower=0)
+        nxt = (E // DD_QUARTER + 1) * DD_QUARTER
+        m["next_milestone"] = pd.array(nxt, dtype="Int64")
+    else:
+        m["quarters"] = m[f"reached_{DD_QUARTER}"].astype("int64")
+        m["centuries"] = m[f"reached_{DD_CENTURY}"].astype("int64")
+        m["millennia"] = m[f"reached_{DD_MILLENNIUM}"].astype("int64")
+    m["quarters"] = m["quarters"].astype("int64")
+    m["centuries"] = m["centuries"].astype("int64")
+    m["millennia"] = m["millennia"].astype("int64")
+    m["zero_to_hero"] = (B == 0) & (E >= DD_CENTURY)
+    m["score"] = (m["quarters"] * DD_SCORE["quarters"] + m["centuries"] * DD_SCORE["centuries"]
+                  + m["millennia"] * DD_SCORE["millennia"]).astype("int64")
+    if not every:
+        m["next_milestone"] = m["next_target"]
+    m["to_go"] = (m["next_milestone"] - E).astype("Int64")
+    drop = [c for c in m.columns if c.startswith("reached_")] + ["next_target"]
+    return m.drop(columns=drop)
+
+
+def deep_dive_totals(dd: pd.DataFrame) -> dict:
+    """Quarters, Centuries, Millennia, Zero to Heroes and score over all games."""
+    if dd.empty:
+        return {"quarters": 0, "centuries": 0, "millennia": 0, "zero_to_hero": 0, "score": 0}
+    return {
+        "quarters": int(dd["quarters"].sum()),
+        "centuries": int(dd["centuries"].sum()),
+        "millennia": int(dd["millennia"].sum()),
+        "zero_to_hero": int(dd["zero_to_hero"].sum()),
+        "score": int(dd["score"].sum()),
+    }
+
+
+def deep_dive_goal(level: str, totals: dict, custom: tuple | None = None) -> dict:
+    """Is a Deep Dive level met? ``custom`` = (quarters, centuries, millennia, zero_to_hero).
+
+    Returns ``{"need": {...}, "left": {...}, "done": bool}``.
+    """
+    if level == DD_CUSTOM:
+        q, c, mi, z = (int(x or 0) for x in (custom or (0, 0, 0, 0)))
+    elif level in DEEP_DIVE_LEVELS:
+        q, c, mi, z = DEEP_DIVE_LEVELS[level]
+    else:
+        raise ValueError(f"Unknown Deep Dive level: {level!r}")
+    need = {"quarters": q, "centuries": c, "millennia": mi, "zero_to_hero": z}
+    left = {k: max(0, v - int(totals.get(k, 0))) for k, v in need.items()}
+    return {"need": need, "left": left, "done": not any(left.values())}
+
+
+# ── T19: Expansions ───────────────────────────────────────────────────────────
+def expansion_base_links(things: list[dict], base_ids=None) -> pd.DataFrame:
+    """Expansion → base game pairs from parsed ``/thing`` items (``bgg_api.parse_thing_links``).
+
+    Uses the expansion's ``inbound`` boardgameexpansion links. An expansion linked
+    to several base games gets one row per base game. With ``base_ids``, links to
+    anything else (e.g. an expansion of an expansion) are dropped.
+    Columns: ``expansion_id``, ``base_id``, ``base_name``.
+    """
+    keep = None if base_ids is None else set(int(i) for i in base_ids)
+    rows = []
+    for item in things:
+        for lnk in item.get("links", []):
+            if lnk.get("inbound") and (keep is None or int(lnk["id"]) in keep):
+                rows.append({"expansion_id": int(item["id"]), "base_id": int(lnk["id"]),
+                             "base_name": lnk.get("name", "")})
+    out = pd.DataFrame(rows, columns=["expansion_id", "base_id", "base_name"])
+    return out.drop_duplicates(["expansion_id", "base_id"]).reset_index(drop=True)
+
+
+def expansions_challenge(
+    owned_expansions: pd.DataFrame,
+    links: pd.DataFrame,
+    plays: pd.DataFrame,
+    start=None,
+    end=None,
+    require_expansion_play: bool = False,
+    include_incomplete: bool = True,
+) -> pd.DataFrame:
+    """One row per base game that has at least one owned expansion.
+
+    * ``owned_expansions``: ``objectid``, ``name`` of the expansions you own.
+    * ``links``: ``expansion_base_links()`` output.
+    * ``base_plays`` = plays of the base game in the period; ``expansions_played`` =
+      how many of its owned expansions have a play of their own in the period.
+    * ``covered``: the base game was played in the period, or, with
+      ``require_expansion_play``, at least one of its owned expansions was.
+
+    Columns: ``base_id``, ``base_name``, ``expansions`` (names, "; "-joined),
+    ``n_expansions``, ``base_plays``, ``expansions_played``, ``covered``.
+    """
+    cols = ["base_id", "base_name", "expansions", "n_expansions", "base_plays",
+            "expansions_played", "covered"]
+    if owned_expansions is None or owned_expansions.empty or links is None or links.empty:
+        return pd.DataFrame(columns=cols)
+    names = owned_expansions.drop_duplicates("objectid").set_index("objectid")["name"]
+    lk = links[links["expansion_id"].isin(names.index)].copy()
+    if lk.empty:
+        return pd.DataFrame(columns=cols)
+    counts = (counts_in_period(plays, start, end, include_incomplete)
+              if plays is not None and not plays.empty else pd.Series(dtype="int64"))
+    lk["exp_name"] = lk["expansion_id"].map(names)
+    lk["exp_played"] = lk["expansion_id"].map(counts).fillna(0) > 0
+    out = lk.groupby("base_id").agg(
+        base_name=("base_name", "first"),
+        expansions=("exp_name", lambda s: "; ".join(sorted(str(x) for x in s))),
+        n_expansions=("expansion_id", "nunique"),
+        expansions_played=("exp_played", "sum"),
+    ).reset_index()
+    out["base_plays"] = out["base_id"].map(counts).fillna(0).astype("int64")
+    out["expansions_played"] = out["expansions_played"].astype("int64")
+    out["n_expansions"] = out["n_expansions"].astype("int64")
+    out["covered"] = (out["expansions_played"] > 0) if require_expansion_play else (out["base_plays"] > 0)
+    return out[cols].sort_values(["covered", "base_name"], ascending=[False, True]).reset_index(drop=True)

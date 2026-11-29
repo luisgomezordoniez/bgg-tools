@@ -9,11 +9,22 @@ import plotly.express as px
 import plotly.graph_objects as go
 import datetime as dt
 
-from bgg_api import BGGError, BGGAuthError, get_xml as bgg_get_xml
+from bgg_api import BGGError, BGGAuthError, get_xml as bgg_get_xml, parse_thing_links
 from bgg_logic import (
-    SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_RATED,
-    plays_in_period, counts_at, games_in_scope, apply_exclusions,
+    SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_PLAYED, SCOPE_RATED,
+    plays_in_period, counts_in_period, counts_at, games_in_scope, apply_exclusions,
     filter_by_play_count, plays_problem,
+    milestones_in_period, closest_to_targets,
+    FIVE_AND_DIME_LEVELS, FD_OBSESSED, FD_CUSTOM, five_and_dime_goal,
+    FD_BADGES, FD_BADGE_LEGEND, build_five_and_dime_post,
+    NXN_AUTO, NXN_DECLARED, nxn_progress, nxn_summary,
+    SC_MODES, SC_CASUAL, SC_INTERMEDIATE, SC_ANTITHETICAL,
+    staircase_progress, staircase_summary, staircase_total, largest_staircase,
+    h_index, h_index_plan,
+    DIV_RESTRICTIONS, diversity_games, diversity_filter, cumulative_distinct, diversity_levels,
+    MN_ZERO, MN_FIXED, MN_CHECKPOINTS, magic_number, magic_checkpoint,
+    DEEP_DIVE_LEVELS, DD_CUSTOM, deep_dive, deep_dive_totals, deep_dive_goal,
+    expansion_base_links, expansions_challenge,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -211,6 +222,8 @@ def _chart_axes(fig, xgrid=True, ygrid=True):
 
 # ── Shared challenge settings panel (T05, CHALLENGES.md §1) ─────────────────────
 RANKING_LIVE = "Live ranks"
+# Earliest date the challenge date pickers allow (BGG play logging goes back to ~2000)
+CHALLENGE_MIN_DATE = dt.date(2000, 1, 1)
 
 
 def challenge_settings(
@@ -222,6 +235,7 @@ def challenge_settings(
     scopes: list | None = None,
     games: pd.DataFrame | None = None,
     expanded: bool = True,
+    typed_levels: list | None = None,
 ) -> dict:
     """Draw the shared settings panel for one challenge and return its values.
 
@@ -236,6 +250,8 @@ def challenge_settings(
       "Custom" is added automatically.
     * ``scopes`` limits the scope choices (default: all four).
     * ``games`` (objectid, name) is the list offered for exclusions.
+    * ``typed_levels`` lists levels whose target the user types in (prefilled
+      with the value from ``levels``), e.g. Diversity's Easy.
 
     Widget keys are ``{prefix}_set_<name>`` so every challenge stays independent.
     """
@@ -276,7 +292,11 @@ def challenge_settings(
             cols = st.columns(len(date_names))
             for col, name in zip(cols, date_names):
                 with col:
-                    out[name] = st.date_input(lab[name], value=d[name], key=k(name))
+                    # Streamlit's default range is only ±10 years around the value
+                    out[name] = st.date_input(
+                        lab[name], value=d[name], key=k(name),
+                        min_value=CHALLENGE_MIN_DATE, max_value=dt.date(today.year + 5, 12, 31),
+                    )
 
         if "historical" in show:
             out["historical"] = st.toggle(
@@ -314,6 +334,12 @@ def challenge_settings(
                     out["target"] = st.number_input(
                         "Custom target", min_value=1, step=1,
                         value=int(d["target"] or first), key=k("target"),
+                    )
+                elif out["difficulty"] in (typed_levels or ()):
+                    # a level whose number the user types (prefilled with the suggestion)
+                    out["target"] = st.number_input(
+                        f"{out['difficulty']} target", min_value=1, step=1,
+                        value=int(levels[out["difficulty"]]), key=k(f"target_{out['difficulty']}"),
                     )
                 else:
                     out["target"] = levels[out["difficulty"]]
@@ -354,8 +380,76 @@ def challenge_settings(
     return out
 
 
+# ── Shared challenge output helpers (CHALLENGES.md §6) ──────────────────────────
+LINK_COL = st.column_config.LinkColumn("BGG", display_text="🔗", width="small")
+
+
+def bgg_url(objectids: pd.Series) -> pd.Series:
+    """BGG game page for each objectid."""
+    return "https://boardgamegeek.com/boardgame/" + objectids.astype(int).astype(str)
+
+
+def metric_cards(items: list) -> None:
+    """A row of ``metric-card`` tiles from ``[(label, value), ...]``."""
+    cols = st.columns(len(items))
+    for col, (label, val) in zip(cols, items):
+        col.markdown(
+            f'<div class="metric-card"><div class="label">{label}</div>'
+            f'<div class="value">{val}</div></div>',
+            unsafe_allow_html=True,
+        )
+    st.markdown("")
+
+
+def fd_level_summary(level, counts, custom_count, custom_mode, obsessed_all, historical):
+    """Five and Dime level card (T12): games at 5 / 10 against the chosen level."""
+    n5, n10, all_played = counts
+    g = five_and_dime_goal(level, n5, n10, custom_count, custom_mode,
+                           all_played if obsessed_all else None)
+    how = "reached in the period" if historical else "with that many plays in the period"
+    if level == FD_OBSESSED and obsessed_all:
+        tiles = [("🎯 Played games at 5+", f"{all_played[0]}/{all_played[1]}")]
+    else:
+        tiles = [("🖐️ Games at 5", n5)] + ([] if level == FD_OBSESSED else [("🔟 Games at 10", n10)])
+    metric_cards([(f"🏅 {level}", "✅ Done" if g["done"] else "In progress")] + tiles)
+    if g["done"]:
+        st.success(f"**{level}** complete: {g['goal']} ({how}).")
+    else:
+        left = []
+        if g["need_5"]:
+            left.append(f"{g['need_5']} more game(s) to 5")
+        if g["need_10"] and not (level == FD_OBSESSED):
+            left.append(f"{g['need_10']} more game(s) to 10")
+        joiner = " and " if (level in ("Normal", "Extreme") or (level == FD_CUSTOM and custom_mode == "and")) else " or "
+        st.info(f"**{level}** goal: {g['goal']} ({how}). Still needed: {joiner.join(left)}.")
+
+
+def square_rows(rows: list, size: int = 18) -> None:
+    """Rows of small squares: ``[(label, filled, total), ...]``.
+
+    Filled squares use the accent colour, the rest the card border colour.
+    Used by the NxN grid and the Staircase triangle.
+    """
+    def sq(on):
+        bg = THEME["accent"] if on else THEME["card_border"]
+        return (f'<span style="display:inline-block;width:{size}px;height:{size}px;'
+                f'margin:1px;border-radius:3px;background:{bg}"></span>')
+    html = []
+    for label, filled, total in rows:
+        cells = "".join(sq(i < filled) for i in range(int(total)))
+        html.append(
+            f'<div style="display:flex;align-items:center;gap:0.6rem;line-height:1">'
+            f'<div style="white-space:nowrap">{cells}</div>'
+            f'<div style="color:{THEME["text"]};font-size:0.85rem">{label}</div></div>'
+        )
+    st.markdown("".join(html), unsafe_allow_html=True)
+
+
 # ── BGG API helpers ─────────────────────────────────────────────────────────────
 BGG_API = "https://boardgamegeek.com/xmlapi2"
+# BGG answers are cached for an hour, so loading the same user again is fast.
+# The sidebar's "Refresh from BGG" checkbox clears the caches first.
+BGG_CACHE_TTL = 3600
 
 def get_token() -> str:
     """BGG API token: session (if ever set), then .streamlit/secrets.toml, then the
@@ -383,7 +477,7 @@ def _get_xml(url: str, params: dict) -> ET.Element | None:
     """
     return bgg_get_xml(url, params, token=get_token())
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
 def fetch_collection(username: str, expansions: bool = False) -> pd.DataFrame:
     """Fetch a user's BGG collection including status, last-modified date, and original name.
 
@@ -559,16 +653,46 @@ def _fetch_game_details_uncached(game_ids: tuple) -> pd.DataFrame:
     )
 
 
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
 def fetch_game_details(game_ids: tuple) -> pd.DataFrame:
     return _fetch_game_details_uncached(game_ids)
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
+def fetch_expansion_bases(expansion_ids: tuple) -> pd.DataFrame:
+    """Base game(s) of each expansion (T19): ``expansion_id``, ``base_id``, ``base_name``.
+
+    Reads each expansion's ``/thing`` ``link[@type="boardgameexpansion"][@inbound="true"]``,
+    then checks the linked ids with a second ``/thing`` call and keeps only those
+    that are base games (an expansion can also point at another expansion).
+    """
+    def things(ids):
+        items = []
+        ids = [int(i) for i in ids if int(i) > 0]
+        for i in range(0, len(ids), 20):  # BGG allows up to 20 ids per /thing request
+            if i > 0:
+                time.sleep(1.0)
+            items += parse_thing_links(_get_xml(f"{BGG_API}/thing", {"id": ",".join(map(str, ids[i:i + 20]))}))
+        return items
+
+    exp_items = things(expansion_ids)
+    targets = sorted({lnk["id"] for it in exp_items for lnk in it["links"] if lnk["inbound"]})
+    known = {it["id"]: it["type"] for it in exp_items}
+    unknown = [t for t in targets if t not in known]
+    if unknown:
+        time.sleep(1.0)
+        known.update({it["id"]: it["type"] for it in things(unknown)})
+    base_ids = [t for t in targets if known.get(t) == "boardgame"]
+    return expansion_base_links(exp_items, base_ids=base_ids)
+
+
+@st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
 def fetch_plays(username: str, start_date: str = "", end_date: str = "") -> pd.DataFrame:
     """Fetch all logged plays for a user between start_date and end_date (YYYY-MM-DD).
     Returns one row per play (quantity is expanded) with columns:
-    date, objectid, game_name, incomplete (True when BGG's play@incomplete is set)."""
+    date, objectid, game_name, incomplete (True when BGG's play@incomplete is set),
+    is_expansion (True when the played item is an expansion; /plays?subtype=boardgame
+    returns those too)."""
     all_rows = []
     page = 1
     while True:
@@ -595,12 +719,16 @@ def fetch_plays(username: str, start_date: str = "", end_date: str = "") -> pd.D
             objectid = int(item_el.attrib.get("objectid", 0))
             game_name = item_el.attrib.get("name", "")
             incomplete = play.attrib.get("incomplete", "0") == "1"
+            # An expansion play is tagged with both boardgame and boardgameexpansion
+            subtypes = {s.attrib.get("value", "") for s in item_el.findall("subtypes/subtype")}
+            is_expansion = "boardgameexpansion" in subtypes
             for _ in range(quantity):
                 all_rows.append({
-                    "date":       date_str,
-                    "objectid":   objectid,
-                    "game_name":  game_name,
-                    "incomplete": incomplete,
+                    "date":         date_str,
+                    "objectid":     objectid,
+                    "game_name":    game_name,
+                    "incomplete":   incomplete,
+                    "is_expansion": is_expansion,
                 })
         # BGG paginates at 100 plays/page
         total = int(root.attrib.get("total", 0))
@@ -610,7 +738,7 @@ def fetch_plays(username: str, start_date: str = "", end_date: str = "") -> pd.D
         time.sleep(1.0)  # be kind to the API between pages
 
     if not all_rows:
-        return pd.DataFrame(columns=["date", "objectid", "game_name", "incomplete"])
+        return pd.DataFrame(columns=["date", "objectid", "game_name", "incomplete", "is_expansion"])
     df = pd.DataFrame(all_rows)
     df["date"] = pd.to_datetime(df["date"], errors="coerce")
     return df.dropna(subset=["date"]).reset_index(drop=True)
@@ -622,7 +750,12 @@ with st.sidebar:
     st.markdown("---")
     username = st.text_input("Your BGG username", placeholder=" ", key="sb_username")
 
-    load_btn = st.button("🎲 Load everything", use_container_width=True)
+    load_btn = st.button("🎲 Load everything", width="stretch")
+    refresh_bgg = st.checkbox(
+        "Refresh from BGG", value=False, key="sb_refresh",
+        help="BGG data is kept for an hour. Tick this to fetch everything again "
+             "(e.g. right after logging new plays).",
+    )
     if load_btn and not get_token():
         st.error(
             "No BGG API token found. Add `BGG_TOKEN = \"...\"` to `.streamlit/secrets.toml` "
@@ -636,10 +769,12 @@ with st.sidebar:
 
         progress = st.sidebar.progress(0, text="Fetching collection…")
 
-        # Clear cached data so we always get fresh results
-        fetch_collection.clear()
-        fetch_game_details.clear()
-        fetch_plays.clear()
+        # Cached for an hour (BGG_CACHE_TTL); only fetch again when asked to
+        if refresh_bgg:
+            fetch_collection.clear()
+            fetch_game_details.clear()
+            fetch_plays.clear()
+            fetch_expansion_bases.clear()
 
         # Step 1 — collection (base games only; every tab uses this)
         try:
@@ -790,7 +925,7 @@ with tab_collection:
 
         st.dataframe(
             display,
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
             height=500,
             column_config={
@@ -830,7 +965,7 @@ with tab_collection:
                 )
                 fig_hist.update_traces(marker_line_color=THEME["plot_bg"], marker_line_width=1)
                 _chart_axes(fig_hist)
-                st.plotly_chart(fig_hist, use_container_width=True)
+                st.plotly_chart(fig_hist, width="stretch")
 
         with chart_col2:
             st.markdown("##### Most played games")
@@ -855,7 +990,7 @@ with tab_collection:
                     margin=dict(t=20, b=40, l=10, r=10),
                 )
                 _chart_axes(fig_plays, ygrid=False)
-                st.plotly_chart(fig_plays, use_container_width=True)
+                st.plotly_chart(fig_plays, width="stretch")
 
         # Owned games by publication year (clipped to >= 1990)
         _year_df = df[df["year_int"].notna() & (df["own"] == True)].copy()
@@ -882,7 +1017,7 @@ with tab_collection:
                 margin=dict(t=20, b=40, l=40, r=10),
             )
             _chart_axes(fig_year, ygrid=True)
-            st.plotly_chart(fig_year, use_container_width=True)
+            st.plotly_chart(fig_year, width="stretch")
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1032,7 +1167,7 @@ with tab_compat:
                                 margin=dict(t=10, b=40, l=40, r=10),
                             )
                             _chart_axes(fig_dist)
-                            st.plotly_chart(fig_dist, use_container_width=True)
+                            st.plotly_chart(fig_dist, width="stretch")
                             # Avg rating callout
                             st.caption(
                                 f"Avg: **{user_a}** {all_rated_a['rating'].mean():.2f} · "
@@ -1093,7 +1228,7 @@ with tab_compat:
                                     yaxis=dict(title=f"{friend_user} rating", tickvals=list(range(1,11)), dtick=1),
                                     margin=dict(t=10, b=50, l=60, r=10),
                                 )
-                                st.plotly_chart(fig_heat, use_container_width=True)
+                                st.plotly_chart(fig_heat, width="stretch")
                                 st.caption("Cells on the diagonal = same rating. Above = friend rated higher, below = you rated higher.")
 
                     if show_plays and chart_tab2 is not None:
@@ -1145,7 +1280,7 @@ with tab_compat:
                                 margin=dict(l=10, r=10, t=50),
                             )
                             _chart_axes(fig_plays, xgrid=True, ygrid=False)
-                            st.plotly_chart(fig_plays, use_container_width=True)
+                            st.plotly_chart(fig_plays, width="stretch")
                             st.caption("Bars normalised to each person's most-played game. Hover for actual counts.")
 
                 # ── Shared games table with deltas ──
@@ -1158,13 +1293,13 @@ with tab_compat:
                         table["Δ Rating"] = (table["rating_a"] - table["rating_b"]).round(1)
                         table["Δ Plays"]  = (table["numplays_a"] - table["numplays_b"]).astype("Int64")
                         table.columns = ["Game", f"{user_a} Rating", f"{user_a} Plays", f"{friend_user} Rating", f"{friend_user} Plays", "Δ Rating", "Δ Plays"]
-                        st.dataframe(table, use_container_width=True, hide_index=True,
+                        st.dataframe(table, width="stretch", hide_index=True,
                             column_config={f"{user_a} Rating": st.column_config.NumberColumn(format="%.1f"), f"{friend_user} Rating": st.column_config.NumberColumn(format="%.1f"), "Δ Rating": st.column_config.NumberColumn(format="%.1f")})
                     else:
                         table = inner[["name","rating_a","rating_b"]].copy()
                         table["Δ Rating"] = (table["rating_a"] - table["rating_b"]).round(1)
                         table.columns = ["Game", f"{user_a} Rating", f"{friend_user} Rating", "Δ Rating"]
-                        st.dataframe(table, use_container_width=True, hide_index=True,
+                        st.dataframe(table, width="stretch", hide_index=True,
                             column_config={f"{user_a} Rating": st.column_config.NumberColumn(format="%.1f"), f"{friend_user} Rating": st.column_config.NumberColumn(format="%.1f"), "Δ Rating": st.column_config.NumberColumn(format="%.1f")})
 
                 # ── Each-only games ──
@@ -1193,14 +1328,14 @@ with tab_compat:
                 col_exp1, col_exp2 = st.columns(2)
                 with col_exp1:
                     with st.expander(f"Only in your collection ({len(only_a)})"):
-                        st.dataframe(only_a.sort_values("Game"), use_container_width=True, hide_index=True)
+                        st.dataframe(only_a.sort_values("Game"), width="stretch", hide_index=True)
                     with st.expander(f"Only played by you ({len(played_only_a)})"):
-                        st.dataframe(played_only_a.sort_values("Your Plays", ascending=False), use_container_width=True, hide_index=True)
+                        st.dataframe(played_only_a.sort_values("Your Plays", ascending=False), width="stretch", hide_index=True)
                 with col_exp2:
                     with st.expander(f"Only in {friend_user}'s collection ({len(only_b)})"):
-                        st.dataframe(only_b.sort_values("Game"), use_container_width=True, hide_index=True)
+                        st.dataframe(only_b.sort_values("Game"), width="stretch", hide_index=True)
                     with st.expander(f"Only played by {friend_user} ({len(played_only_b)})"):
-                        st.dataframe(played_only_b.sort_values("Their Plays", ascending=False), use_container_width=True, hide_index=True)
+                        st.dataframe(played_only_b.sort_values("Their Plays", ascending=False), width="stretch", hide_index=True)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1251,7 +1386,7 @@ with tab_mechanics:
             coll = st.session_state["collection"].query("own == True")
             owned_ids = tuple(coll["objectid"].tolist())
 
-            # Fetch on demand — @st.cache_data (ttl=600s) avoids redundant API calls.
+            # Fetch on demand — @st.cache_data (1 hour, BGG_CACHE_TTL) avoids repeat API calls.
             if "game_details" not in st.session_state or st.session_state["game_details"].empty:
                 n_chunks = max(1, (len(owned_ids) + 49) // 50)
                 with st.spinner(f"Fetching mechanics for {len(owned_ids)} games ({n_chunks} requests, ~{n_chunks*2}s)…"):
@@ -1371,7 +1506,7 @@ with tab_mechanics:
 
                         st.markdown(f"#### {len(result['Game'].unique())} games share mechanics with {selected_game}")
                         st.dataframe(
-                            result, use_container_width=True, hide_index=True,
+                            result, width="stretch", hide_index=True,
                             column_config={
                                 "BGG":        st.column_config.LinkColumn("BGG", display_text="🔗", width="small"),
                                 "Weight":     st.column_config.NumberColumn(format="%.1f"),
@@ -1415,7 +1550,7 @@ with tab_mechanics:
                             margin=dict(l=10, r=10),
                         )
                         _chart_axes(fig_m, xgrid=True, ygrid=False)
-                        st.plotly_chart(fig_m, use_container_width=True)
+                        st.plotly_chart(fig_m, width="stretch")
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1432,14 +1567,23 @@ with tab_challenges:
 
         (
             sub_calendar, sub_centuries, sub_archaeologist,
-            sub_purge, sub_fivedimes, sub_byyear
+            sub_purge, sub_fivedimes, sub_byyear,
+            sub_nxn, sub_stair, sub_hindex, sub_diversity, sub_magic, sub_deepdive,
+            sub_expansions,
         ) = st.tabs([
             "📅 Play Calendar",
             "🗂️ Centuries",
             "🏺 Archaeologist",
             "🔥 Play Purge",
-            "🎯 Five Dimes",
+            "🎯 Five and Dime",
             "📊 Played Each Year",
+            "🔟 NxN",
+            "🪜 Staircase",
+            "📐 H-Index",
+            "🌈 Diversity",
+            "🪄 Magic Number",
+            "🤿 Deep Dive",
+            "🧩 Expansions",
         ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
@@ -1538,7 +1682,7 @@ with tab_challenges:
                             coloraxis_colorbar=dict(title="Plays", thickness=10),
                             margin=dict(l=50, r=20, t=20, b=40),
                         )
-                        st.plotly_chart(fig_cal, use_container_width=True)
+                        st.plotly_chart(fig_cal, width="stretch")
                         st.caption("Each cell = a day-month combo. Color = total plays logged on that date across all years. Grey = never played.")
 
                         # Missing days table
@@ -1546,7 +1690,7 @@ with tab_challenges:
                         missing.columns = ["Date (any year)"]
                         if not missing.empty:
                             with st.expander(f"Missing day-month combos ({len(missing)})"):
-                                st.dataframe(missing, use_container_width=True, hide_index=True)
+                                st.dataframe(missing, width="stretch", hide_index=True)
 
         # ── CENTURIES ────────────────────────────────────────────────────────
         with sub_centuries:
@@ -1634,8 +1778,8 @@ with tab_challenges:
                             margin=dict(t=40, b=80),
                         )
                         _chart_axes(fig_cent)
-                        st.plotly_chart(fig_cent, use_container_width=True)
-                        st.dataframe(century_summary, use_container_width=True, hide_index=True)
+                        st.plotly_chart(fig_cent, width="stretch")
+                        st.dataframe(century_summary, width="stretch", hide_index=True)
 
         # ── ARCHAEOLOGIST ─────────────────────────────────────────────────────
         with sub_archaeologist:
@@ -1716,8 +1860,8 @@ with tab_challenges:
                             margin=dict(t=20, b=80),
                         )
                         _chart_axes(fig_arch)
-                        st.plotly_chart(fig_arch, use_container_width=True)
-                        st.dataframe(arch_summary, use_container_width=True, hide_index=True)
+                        st.plotly_chart(fig_arch, width="stretch")
+                        st.dataframe(arch_summary, width="stretch", hide_index=True)
 
         # ── PLAY PURGE ────────────────────────────────────────────────────────
         with sub_purge:
@@ -1774,111 +1918,229 @@ with tab_challenges:
 
                     st.markdown(f"**{len(purge_candidates)} games** not played since {purge_cutoff}:")
                     st.dataframe(
-                        purge_candidates, use_container_width=True, hide_index=True,
+                        purge_candidates, width="stretch", hide_index=True,
                         column_config={
                             "BGG": st.column_config.LinkColumn("BGG", display_text="🔗", width="small"),
                         },
                     )
 
-        # ── FIVE DIMES ───────────────────────────────────────────────────────
+        # ── FIVE AND DIME (T11, T12) ─────────────────────────────────────────
         with sub_fivedimes:
-            st.markdown("#### 🎯 Five Dimes")
+            st.markdown("#### 🎯 Five and Dime")
             st.markdown(
-                "How many of your games have reached the play target since the challenge start? "
-                "Counts all plays from the start date up to today."
+                "Bring your games up to **5** or **10** plays. "
+                "**Historical off:** counts plays between the start and end dates. "
+                "**Historical on:** shows which games *reached* 5 or 10 lifetime plays "
+                "during the period (games already there before the start don't count again)."
             )
 
             fd_set = challenge_settings(
-                "fd", show=["start", "historical", "scope", "exclusions", "play_count"],
-                defaults={"start": dt.date(2026, 1, 1), "historical": False},
+                "fd", show=["start", "end", "historical", "scope", "exclusions", "play_count"],
+                defaults={"historical": True},  # lifetime version by default (Luis, 2026-11-29)
                 games=coll,
             )
-            fd_target = st.number_input("Play target per game", min_value=1, value=5, step=1, key="fd_target")
+            fd_targets = sorted(st.multiselect(
+                "Targets", [5, 10], default=[5, 10], key="fd_targets",
+                help="Lifetime play counts to look for when historical plays are on.",
+            ))
+            if not fd_set["historical"]:
+                fd_target = st.number_input(
+                    "Play target per game", min_value=1, value=5, step=1, key="fd_target"
+                )
 
-            if st.button("Load Five Dimes", key="btn_fd"):
+            # T12: level presets (games that reached 5 and 10 plays)
+            fd_level_names = list(FIVE_AND_DIME_LEVELS) + [FD_OBSESSED, FD_CUSTOM]
+            lc1, lc2, lc3 = st.columns(3)
+            with lc1:
+                fd_level = st.selectbox(
+                    "Level", fd_level_names, index=1, key="fd_level",
+                    help="Easy: 5 games to 5 or 10 plays · Normal: 5 to 5 and 5 to 10 · "
+                         "Hard: 10 to 5 or 10 · Extreme: 10 to 5 and 10 to 10 · "
+                         "Obsessed: your own number of games to 5, or every played game to 5.",
+                )
+            fd_custom_count, fd_custom_mode, fd_obsessed_all = None, "or", False
+            if fd_level == FD_OBSESSED:
+                with lc2:
+                    fd_obsessed_all = st.radio(
+                        "Obsessed goal", ["A number of games to 5", "All played games to 5"],
+                        key="fd_obsessed_goal",
+                    ) == "All played games to 5"
+                if not fd_obsessed_all:
+                    with lc3:
+                        fd_custom_count = st.number_input(
+                            "Games to 5 plays", min_value=1, value=20, step=1, key="fd_obsessed_count"
+                        )
+            elif fd_level == FD_CUSTOM:
+                with lc2:
+                    fd_custom_count = st.number_input(
+                        "Games per target", min_value=1, value=5, step=1, key="fd_custom_count"
+                    )
+                with lc3:
+                    fd_custom_mode = "and" if st.radio(
+                        "Need", ["5 plays or 10 plays", "5 plays and 10 plays"], key="fd_custom_mode",
+                    ).endswith("and 10 plays") else "or"
+
+            with st.expander("🏷️ BGG post badges"):
+                st.caption("Microbadge IDs used in the 📋 BGG post.")
+                _bc = st.columns(4)
+                fd_badges = {}
+                for _col, (_bk, _bl) in zip(_bc, FD_BADGE_LEGEND.items()):
+                    with _col:
+                        fd_badges[_bk] = int(st.number_input(
+                            _bl, min_value=1, step=1, value=FD_BADGES[_bk], key=f"fd_badge_{_bk}"
+                        ))
+
+            if st.button("Load Five and Dime", key="btn_fd"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
                 if _problem:
                     getattr(st, _problem[0])(_problem[1])
+                elif fd_set["historical"] and not fd_targets:
+                    st.warning("Pick at least one target (5 or 10).")
                 else:
                     _ap = st.session_state["all_plays"]
-                    # Historical off: plays from the start date up to today. On: lifetime plays.
-                    plays_fd = _ap.copy() if fd_set["historical"] else plays_in_period(_ap, fd_set["start"], None)
-
                     owned_fd = apply_exclusions(
                         games_in_scope(coll, _ap, fd_set["scope"]), fd_set["exclusions"]
                     )[["objectid","name"]].copy()
-                    # Play-count filter always uses lifetime plays, whatever the start date
+                    # Play-count filter always uses lifetime plays (today), whatever the dates
                     owned_fd = filter_by_play_count(
                         owned_fd, counts_at(_ap),
                         fd_set["min_plays"], fd_set["max_plays"], fd_set["include_unplayed"],
                     )[["objectid","name"]]
+                    names_fd = owned_fd.set_index("objectid")["name"]
+                    scope_label = "Total owned" if fd_set["scope"] == SCOPE_OWNED else "Total in scope"
+                    period_txt = f"{fd_set['start']} → {fd_set['end']}"
 
-                    if plays_fd.empty:
-                        plays_counts = pd.DataFrame(columns=["objectid","plays_in_range"])
+                    if fd_set["historical"]:
+                        # T11: which games reached 5 / 10 lifetime plays in the period
+                        ms = milestones_in_period(
+                            _ap, owned_fd["objectid"], fd_set["start"], fd_set["end"],
+                            sorted(set(fd_targets) | {5, 10}),
+                        )
+                        _played = ms["plays_at_end"] > 0
+                        fd_counts = (
+                            int(ms["reached_5"].sum()), int(ms["reached_10"].sum()),
+                            (int((ms["plays_at_end"] >= 5).sum()), int(_played.sum())),
+                        )
+                        ms["name"] = ms["objectid"].map(names_fd)
+                        ms["bgg_url"] = bgg_url(ms["objectid"])
+
+                        metric_cards(
+                            [(f"✅ Reached {t}", int(ms[f"reached_{t}"].sum())) for t in fd_targets]
+                            + [(scope_label, len(ms))]
+                        )
+                        st.caption(f"Period: {period_txt}. Plays before = lifetime plays up to the day before the start.")
+                        fd_level_summary(fd_level, fd_counts, fd_custom_count, fd_custom_mode,
+                                         fd_obsessed_all, fd_set["historical"])
+
+                        for t in fd_targets:
+                            hit = ms[ms[f"reached_{t}"]].sort_values(f"date_{t}")
+                            st.markdown(f"##### Reached {t} plays in the period ({len(hit)})")
+                            if hit.empty:
+                                st.caption(f"No game reached {t} lifetime plays in this period.")
+                                continue
+                            show = hit[["bgg_url","name","plays_before","plays_at_end",f"date_{t}"]].copy()
+                            show[f"date_{t}"] = show[f"date_{t}"].dt.strftime("%Y-%m-%d")
+                            show.columns = ["BGG","Game","Plays before","Plays at end",f"Date of play {t}"]
+                            st.dataframe(show, width="stretch", hide_index=True,
+                                         column_config={"BGG": LINK_COL})
+
+                        _ms_t = ms.copy()
+                        _ms_t["next_target"] = pd.array([None] * len(_ms_t), dtype="Int64")
+                        for _t in reversed(fd_targets):
+                            _ms_t["next_target"] = _ms_t["next_target"].mask(_ms_t["plays_at_end"] < _t, _t)
+                        _ms_t["to_go"] = (_ms_t["next_target"] - _ms_t["plays_at_end"]).astype("Int64")
+                        close = closest_to_targets(_ms_t, n=15)
+                        st.markdown(f"##### Closest to {' or '.join(map(str, fd_targets))}")
+                        if close.empty:
+                            st.caption("Every game in scope has reached every target.")
+                        else:
+                            show = close[["bgg_url","name","plays_at_end","next_target","to_go"]].copy()
+                            show.columns = ["BGG","Game","Plays at end","Next target","Plays to go"]
+                            st.dataframe(show, width="stretch", hide_index=True,
+                                         column_config={"BGG": LINK_COL})
                     else:
-                        plays_counts = (
-                            plays_fd.groupby("objectid").size()
-                            .reset_index()
-                            .rename(columns={0: "plays_in_range"})
+                        plays_fd = plays_in_period(_ap, fd_set["start"], fd_set["end"])
+                        plays_counts = counts_in_period(plays_fd).rename("plays_in_range")
+                        fd_df = owned_fd.copy()
+                        fd_df["plays_in_range"] = fd_df["objectid"].map(plays_counts).fillna(0).astype(int)
+                        fd_df["progress"] = (fd_df["plays_in_range"] / fd_target * 100).clip(upper=100).round(1)
+                        fd_df["remaining"] = (fd_target - fd_df["plays_in_range"]).clip(lower=0)
+                        fd_df["bgg_url"] = bgg_url(fd_df["objectid"])
+
+                        _pr = fd_df["plays_in_range"]
+                        fd_counts = (
+                            int((_pr >= 5).sum()), int((_pr >= 10).sum()),
+                            (int((_pr >= 5).sum()), int((_pr > 0).sum())),
+                        )
+                        completed = int((fd_df["plays_in_range"] >= fd_target).sum())
+                        in_progress = int(((fd_df["plays_in_range"] > 0) & (fd_df["plays_in_range"] < fd_target)).sum())
+                        not_started = int((fd_df["plays_in_range"] == 0).sum())
+
+                        metric_cards([
+                            ("✅ Completed", completed), ("🔄 In progress", in_progress),
+                            ("⬜ Not started", not_started), (scope_label, len(fd_df)),
+                        ])
+                        st.caption(f"Period: {period_txt}.")
+                        fd_level_summary(fd_level, fd_counts, fd_custom_count, fd_custom_mode,
+                                         fd_obsessed_all, fd_set["historical"])
+
+                        # Progress donut
+                        fig_donut = go.Figure(go.Pie(
+                            labels=["Completed", "In progress", "Not started"],
+                            values=[completed, in_progress, not_started],
+                            hole=0.6,
+                            marker_colors=[THEME["accent"], "#5b8ef5", THEME["card_border"]],
+                            textinfo="label+percent",
+                        ))
+                        fig_donut.update_layout(
+                            paper_bgcolor=THEME["plot_paper"], font_color=THEME["plot_font"],
+                            height=280, showlegend=False,
+                            margin=dict(t=10, b=10),
+                            annotations=[dict(text=f"{completed}/{len(fd_df)}", x=0.5, y=0.5,
+                                              font=dict(size=22, color=THEME["accent"]), showarrow=False)],
+                        )
+                        st.plotly_chart(fig_donut, width="stretch")
+
+                        display_fd = fd_df.sort_values("plays_in_range", ascending=False)[
+                            ["bgg_url","name","plays_in_range","remaining","progress"]
+                        ].copy()
+                        display_fd.columns = ["BGG","Game","Plays","Remaining","Progress %"]
+                        st.dataframe(
+                            display_fd, width="stretch", hide_index=True,
+                            column_config={
+                                "BGG": LINK_COL,
+                                "Progress %": st.column_config.ProgressColumn(
+                                    "Progress", format="%.0f%%", min_value=0, max_value=100
+                                ),
+                            },
                         )
 
-                    fd_df = owned_fd.merge(plays_counts, on="objectid", how="left").fillna({"plays_in_range": 0})
-                    fd_df["plays_in_range"] = fd_df["plays_in_range"].astype(int)
-                    fd_df["progress"] = (fd_df["plays_in_range"] / fd_target * 100).clip(upper=100).round(1)
-                    fd_df["remaining"] = (fd_target - fd_df["plays_in_range"]).clip(lower=0)
-                    fd_df["bgg_url"] = "https://boardgamegeek.com/boardgame/" + fd_df["objectid"].astype(str)
-
-                    completed = int((fd_df["plays_in_range"] >= fd_target).sum())
-                    in_progress = int(((fd_df["plays_in_range"] > 0) & (fd_df["plays_in_range"] < fd_target)).sum())
-                    not_started = int((fd_df["plays_in_range"] == 0).sum())
-
-                    m1, m2, m3, m4 = st.columns(4)
-                    for col, label, val in zip(
-                        [m1, m2, m3, m4],
-                        ["✅ Completed", "🔄 In progress", "⬜ Not started",
-                         "Total owned" if fd_set["scope"] == SCOPE_OWNED else "Total in scope"],
-                        [completed, in_progress, not_started, len(fd_df)],
-                    ):
-                        col.markdown(
-                            f'<div class="metric-card"><div class="label">{label}</div>'
-                            f'<div class="value">{val}</div></div>',
-                            unsafe_allow_html=True,
+                    # BGG post export: same scope / exclusions / play-count filter as above
+                    ms_post = milestones_in_period(
+                        _ap, owned_fd["objectid"], fd_set["start"], fd_set["end"], [5, 10]
+                    )
+                    ms_post["name"] = ms_post["objectid"].map(names_fd)
+                    fd_post = build_five_and_dime_post(
+                        ms_post, fd_level, fd_targets or [5, 10], badges=fd_badges,
+                        custom_count=fd_custom_count, custom_mode=fd_custom_mode,
+                        obsessed_all=fd_obsessed_all,
+                        year=(fd_set["start"].year
+                              if (fd_set["start"].month, fd_set["start"].day) == (1, 1)
+                              and fd_set["end"] == dt.date(fd_set["start"].year, 12, 31) else None),
+                    )
+                    with st.expander("📋 BGG post"):
+                        st.caption(
+                            "Geeklist / forum text (BBCode). Copy it with the button in the box's "
+                            "corner, paste it on BGG, then keep it up to date by hand."
                         )
-                    st.markdown("")
-
-                    # Progress donut
-                    fig_donut = go.Figure(go.Pie(
-                        labels=["Completed", "In progress", "Not started"],
-                        values=[completed, in_progress, not_started],
-                        hole=0.6,
-                        marker_colors=["#c8a96e", "#5b8ef5", "#2e2b36"],
-                        textinfo="label+percent",
-                    ))
-                    fig_donut.update_layout(
-                        paper_bgcolor=THEME["plot_paper"], font_color=THEME["plot_font"],
-                        height=280, showlegend=False,
-                        margin=dict(t=10, b=10),
-                        annotations=[dict(text=f"{completed}/{len(fd_df)}", x=0.5, y=0.5,
-                                          font=dict(size=22, color="#c8a96e"), showarrow=False)],
-                    )
-                    st.plotly_chart(fig_donut, use_container_width=True)
-
-                    # Full table sorted by progress desc
-                    display_fd = fd_df.sort_values("plays_in_range", ascending=False)[
-                        ["bgg_url","name","plays_in_range","remaining","progress"]
-                    ].copy()
-                    display_fd.columns = ["BGG","Game","Plays","Remaining","Progress %"]
-                    st.dataframe(
-                        display_fd, use_container_width=True, hide_index=True,
-                        column_config={
-                            "BGG": st.column_config.LinkColumn("BGG", display_text="🔗", width="small"),
-                            "Progress %": st.column_config.ProgressColumn(
-                                "Progress", format="%.0f%%", min_value=0, max_value=100
-                            ),
-                        },
-                    )
+                        st.code(fd_post, language=None)
+                        st.download_button(
+                            "⬇️ Download .txt", fd_post,
+                            file_name=f"five_and_dime_{fd_set['start'].year}.txt",
+                            mime="text/plain", key="fd_post_download", on_click="ignore",
+                        )
 
         # ── PLAYED EACH YEAR ─────────────────────────────────────────────────
         with sub_byyear:
@@ -1951,7 +2213,7 @@ with tab_challenges:
                         pivot_display = pivot_display.sort_values("Years played", ascending=False)
 
                         st.dataframe(
-                            pivot_display, use_container_width=True, hide_index=True,
+                            pivot_display, width="stretch", hide_index=True,
                             column_config={
                                 "Years played": st.column_config.NumberColumn("Years played", format="%d"),
                                 **{yr: st.column_config.TextColumn(yr, width="small") for yr in year_cols},
@@ -1975,4 +2237,729 @@ with tab_challenges:
                             margin=dict(t=40, b=40),
                         )
                         _chart_axes(fig_py)
-                        st.plotly_chart(fig_py, use_container_width=True)
+                        st.plotly_chart(fig_py, width="stretch")
+
+        # ── NxN (T13) ─────────────────────────────────────────────────────────
+        with sub_nxn:
+            st.markdown("#### 🔟 NxN")
+            st.markdown(
+                "Play **N different games N times each** during the period "
+                "(the classic 10x10 is 100 plays). Only plays between the start and end dates count."
+            )
+            nxn_set = challenge_settings(
+                "nxn", show=["start", "end", "scope", "exclusions"],
+                defaults={"scope": SCOPE_PLAYED}, games=coll,
+            )
+            nc1, nc2 = st.columns(2)
+            with nc1:
+                nxn_n = int(st.number_input("N", min_value=1, max_value=50, value=10, step=1, key="nxn_n"))
+            with nc2:
+                nxn_mode = st.radio(
+                    "Games", [NXN_AUTO, NXN_DECLARED], horizontal=True, key="nxn_mode",
+                    help="Auto: your N most-played games in the period. Declared: you pick the N games.",
+                )
+            _nxn_pool = None
+            nxn_declared = None
+            if nxn_mode == NXN_DECLARED:
+                _ap_n = st.session_state.get("all_plays")
+                _nxn_pool = apply_exclusions(
+                    games_in_scope(coll, _ap_n, nxn_set["scope"]), nxn_set["exclusions"]
+                )
+                _nxn_names = _nxn_pool.drop_duplicates("objectid").set_index("objectid")["name"].to_dict()
+                nxn_declared = st.multiselect(
+                    f"Your {nxn_n} games", sorted(_nxn_names, key=lambda i: str(_nxn_names[i]).lower()),
+                    format_func=lambda i: _nxn_names.get(i, str(i)), max_selections=nxn_n,
+                    key="nxn_declared",
+                )
+
+            if st.button("Load NxN", key="btn_nxn"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                elif nxn_mode == NXN_DECLARED and not nxn_declared:
+                    st.warning(f"Pick your {nxn_n} games first.")
+                else:
+                    _ap = st.session_state["all_plays"]
+                    pool = apply_exclusions(
+                        games_in_scope(coll, _ap, nxn_set["scope"]), nxn_set["exclusions"]
+                    )
+                    names_n = pool.drop_duplicates("objectid").set_index("objectid")["name"]
+                    prog = nxn_progress(
+                        _ap, pool["objectid"], nxn_set["start"], nxn_set["end"], nxn_n,
+                        declared=nxn_declared if nxn_mode == NXN_DECLARED else None,
+                    )
+                    prog["name"] = prog["objectid"].map(names_n).fillna(prog["objectid"].astype(str))
+                    summ = nxn_summary(prog, nxn_n)
+
+                    metric_cards([
+                        ("✅ Games complete", f"{summ['games_done']}/{nxn_n}"),
+                        ("🎲 Plays", f"{summ['counted']}/{summ['total']}"),
+                        ("⏳ Plays to go", summ["to_go"]),
+                        ("📈 Progress", f"{summ['pct']:.0f}%"),
+                    ])
+                    st.caption(f"Period: {nxn_set['start']} → {nxn_set['end']}.")
+                    if summ["complete"]:
+                        st.success(f"🎉 {nxn_n}x{nxn_n} complete!")
+                    if len(prog) < nxn_n:
+                        st.info(f"Only {len(prog)} game(s) so far: play {nxn_n - len(prog)} more different game(s).")
+
+                    st.markdown(f"##### {nxn_n}×{nxn_n} grid")
+                    grid = [(f"{r.name} ({r.plays})", r.counted, nxn_n) for r in prog.itertuples()]
+                    grid += [("—", 0, nxn_n)] * (nxn_n - len(prog))
+                    square_rows(grid)
+
+                    st.markdown("##### Games")
+                    show = prog.assign(
+                        bgg_url=bgg_url(prog["objectid"]),
+                        pct=(prog["counted"] / nxn_n * 100).round(1),
+                    )[["bgg_url", "name", "plays", "to_go", "pct"]]
+                    show.columns = ["BGG", "Game", "Plays in period", "Plays to go", "Progress %"]
+                    st.dataframe(
+                        show, width="stretch", hide_index=True,
+                        column_config={
+                            "BGG": LINK_COL,
+                            "Progress %": st.column_config.ProgressColumn(
+                                "Progress", format="%.0f%%", min_value=0, max_value=100
+                            ),
+                        },
+                    )
+
+        # ── STAIRCASE (T14) ───────────────────────────────────────────────────
+        with sub_stair:
+            st.markdown("#### 🪜 Staircase")
+            st.markdown(
+                "Play game A once, game B twice, game C three times… up to N "
+                "(a size-10 staircase is 55 plays). Your first staircase must be at least 10 steps. "
+                "Created by Keith Koskie; see the "
+                "[post generator](https://github.com/vkkoskie/staircase-challenge)."
+            )
+            sc_set = challenge_settings(
+                "sc", show=["start", "end", "scope", "exclusions"],
+                defaults={"scope": SCOPE_PLAYED}, games=coll,
+            )
+            c1, c2 = st.columns(2)
+            with c1:
+                sc_n = int(st.number_input("Size N", min_value=1, max_value=40, value=10, step=1, key="sc_n"))
+            with c2:
+                sc_mode = st.selectbox(
+                    "Mode", SC_MODES, key="sc_mode",
+                    help="Casual: your most-played games fill the steps. Intermediate: declared games, "
+                         "each counting from the day you declared it. Hardcore: declared games, reordered "
+                         "by plays. Antithetical: declared games stay on the step you give them.",
+                )
+            if sc_n < 10:
+                st.caption("ℹ️ Your first staircase must be at least 10 steps; extra ones can be smaller.")
+
+            sc_declared, sc_dates, sc_steps = None, None, None
+            sc_valid = True
+            if sc_mode != SC_CASUAL:
+                _sc_pool = apply_exclusions(
+                    games_in_scope(coll, st.session_state.get("all_plays"), sc_set["scope"]),
+                    sc_set["exclusions"],
+                )
+                _sc_names = _sc_pool.drop_duplicates("objectid").set_index("objectid")["name"].to_dict()
+                sc_declared = st.multiselect(
+                    f"Your {sc_n} declared games", sorted(_sc_names, key=lambda i: str(_sc_names[i]).lower()),
+                    format_func=lambda i: _sc_names.get(i, str(i)), max_selections=sc_n, key="sc_declared",
+                )
+                if sc_declared and sc_mode == SC_INTERMEDIATE:
+                    _ed = st.data_editor(
+                        pd.DataFrame({"objectid": sc_declared,
+                                      "Game": [_sc_names.get(i, str(i)) for i in sc_declared],
+                                      "Declared on": [sc_set["start"]] * len(sc_declared)}),
+                        column_config={
+                            "objectid": None,
+                            "Game": st.column_config.TextColumn(disabled=True),
+                            "Declared on": st.column_config.DateColumn(required=True),
+                        },
+                        hide_index=True, width="stretch", key="sc_dates_editor",
+                    )
+                    sc_dates = dict(zip(_ed["objectid"], _ed["Declared on"]))
+                if sc_declared and sc_mode == SC_ANTITHETICAL:
+                    _ed = st.data_editor(
+                        pd.DataFrame({"objectid": sc_declared,
+                                      "Game": [_sc_names.get(i, str(i)) for i in sc_declared],
+                                      "Step": list(range(sc_n, sc_n - len(sc_declared), -1))}),
+                        column_config={
+                            "objectid": None,
+                            "Game": st.column_config.TextColumn(disabled=True),
+                            "Step": st.column_config.NumberColumn(min_value=1, max_value=sc_n, step=1, required=True),
+                        },
+                        hide_index=True, width="stretch", key="sc_steps_editor",
+                    )
+                    sc_steps = dict(zip(_ed["objectid"], _ed["Step"].astype(int)))
+                    if len(set(sc_steps.values())) < len(sc_steps):
+                        sc_valid = False
+                        st.warning("Two games are on the same step: give each game its own step.")
+
+            if st.button("Load Staircase", key="btn_sc"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                elif sc_mode != SC_CASUAL and not sc_declared:
+                    st.warning("Declare your games first.")
+                elif not sc_valid:
+                    st.warning("Fix the steps first: each game needs its own step.")
+                else:
+                    _ap = st.session_state["all_plays"]
+                    pool = apply_exclusions(
+                        games_in_scope(coll, _ap, sc_set["scope"]), sc_set["exclusions"]
+                    )
+                    names_sc = pool.drop_duplicates("objectid").set_index("objectid")["name"]
+                    prog = staircase_progress(
+                        _ap, pool["objectid"], sc_set["start"], sc_set["end"], sc_n, sc_mode,
+                        declared=sc_declared, declared_dates=sc_dates, steps=sc_steps,
+                    )
+                    prog["name"] = prog["objectid"].map(names_sc)
+                    prog.loc[prog["objectid"].isna(), "name"] = "—"
+                    summ = staircase_summary(prog, sc_n)
+                    if sc_mode == SC_CASUAL:
+                        # Casual: any game in scope can fill a step
+                        _period_counts = counts_in_period(_ap, sc_set["start"], sc_set["end"])
+                        best = largest_staircase(_period_counts[_period_counts.index.isin(pool["objectid"])])
+                    else:
+                        # Declared modes: only the declared games (Intermediate counts from each
+                        # game's declaration date, as on the steps)
+                        best = largest_staircase(prog.loc[prog["objectid"].notna(), "plays"])
+
+                    metric_cards([
+                        ("🪜 Steps full", f"{summ['steps_full']}/{sc_n}"),
+                        ("🎲 Plays", f"{summ['counted']}/{summ['total']}"),
+                        ("⏳ Plays to go", summ["to_go"]),
+                        ("🏆 Largest completed", best),
+                    ])
+                    st.caption(
+                        f"Period: {sc_set['start']} → {sc_set['end']}. Largest completed = the biggest "
+                        "staircase your plays in the period already make, using "
+                        + ("every game in scope." if sc_mode == SC_CASUAL else "your declared games only.")
+                    )
+                    if summ["complete"]:
+                        st.success(f"🎉 Size-{sc_n} staircase complete!")
+
+                    st.markdown("##### Staircase")
+                    square_rows([
+                        (f"{r.step}. {r.name} ({r.plays})", r.counted, r.step) for r in prog.itertuples()
+                    ])
+
+                    st.markdown("##### Steps")
+                    show = prog.assign(
+                        bgg_url=prog["objectid"].map(
+                            lambda i: None if pd.isna(i) else f"https://boardgamegeek.com/boardgame/{int(i)}"
+                        )
+                    )[["step", "bgg_url", "name", "plays", "needed"]]
+                    show.columns = ["Step", "BGG", "Game", "Plays", "Needed"]
+                    st.dataframe(show, width="stretch", hide_index=True,
+                                 column_config={"BGG": LINK_COL})
+
+        # ── H-INDEX (T15) ─────────────────────────────────────────────────────
+        with sub_hindex:
+            st.markdown("#### 📐 H-Index")
+            st.markdown(
+                "Your h-index is the largest **h** where your h-th most-played game has at least "
+                "**h** plays (23, 21, 18, 9, 3 → h = 4). Lifetime plays count by default."
+            )
+            hi_set = challenge_settings(
+                "hi", show=["start", "end", "historical", "scope", "exclusions", "play_count"],
+                defaults={"historical": True, "scope": SCOPE_PLAYED},
+                labels={"start": "Challenge start date (for h at the start)",
+                        "end": "Count plays up to"},
+                games=coll,
+            )
+            hi_target_in = int(st.number_input(
+                "Target h (0 = next level)", min_value=0, value=0, step=1, key="hi_target"
+            ))
+
+            if st.button("Load H-Index", key="btn_hi"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                else:
+                    _ap = st.session_state["all_plays"]
+                    pool = apply_exclusions(
+                        games_in_scope(coll, _ap, hi_set["scope"]), hi_set["exclusions"]
+                    )[["objectid", "name"]]
+                    pool = filter_by_play_count(
+                        pool, counts_at(_ap),
+                        hi_set["min_plays"], hi_set["max_plays"], hi_set["include_unplayed"],
+                    )[["objectid", "name"]].drop_duplicates("objectid")
+                    names_hi = pool.set_index("objectid")["name"]
+                    ids = pool["objectid"].astype(int)
+
+                    if hi_set["historical"]:
+                        now_c = counts_at(_ap, hi_set["end"])
+                        start_c = counts_at(_ap, pd.Timestamp(hi_set["start"]) - pd.Timedelta(days=1))
+                    else:
+                        now_c = counts_in_period(_ap, hi_set["start"], hi_set["end"])
+                        start_c = pd.Series(dtype="int64")
+                    now_c = now_c.reindex(ids, fill_value=0)
+                    start_c = start_c.reindex(ids, fill_value=0)
+                    h_now, h_start = h_index(now_c), h_index(start_c)
+                    hi_target = hi_target_in or (h_now + 1)
+                    plan = h_index_plan(now_c, hi_target)
+                    plan["name"] = plan["objectid"].map(names_hi)
+                    need = int(plan["needed"].sum())
+
+                    metric_cards([
+                        ("📐 h now", h_now),
+                        ("🏁 h at start", h_start if hi_set["historical"] else "—"),
+                        ("🎯 Target", hi_target),
+                        ("⏳ Plays needed", need if len(plan) == hi_target else "—"),
+                    ])
+                    st.caption(
+                        ("Lifetime plays up to " if hi_set["historical"] else "Plays from the start date up to ")
+                        + f"{hi_set['end']}."
+                        + (f" h at the start = lifetime plays before {hi_set['start']}."
+                           if hi_set["historical"] else "")
+                    )
+                    if len(plan) < hi_target:
+                        st.warning(
+                            f"Only {len(plan)} game(s) in scope, so h = {hi_target} can't be reached. "
+                            "Widen the scope or include unplayed games."
+                        )
+                    elif need == 0:
+                        st.success(f"🎉 You've reached h = {hi_target}.")
+
+                    st.markdown(f"##### Games to play next for h = {hi_target}")
+                    todo = plan[plan["needed"] > 0]
+                    if todo.empty:
+                        st.caption("Nothing left to play for this target.")
+                    else:
+                        show = todo.assign(bgg_url=bgg_url(todo["objectid"]))[
+                            ["rank", "bgg_url", "name", "plays", "needed"]]
+                        show.columns = ["Rank", "BGG", "Game", "Plays", "Plays needed"]
+                        st.dataframe(show, width="stretch", hide_index=True,
+                                     column_config={"BGG": LINK_COL})
+
+                    # Plays by rank, with the line y = rank
+                    ranked = now_c.sort_values(ascending=False)
+                    top = ranked.head(max(30, 2 * max(h_now, hi_target) + 5))
+                    chart = pd.DataFrame({
+                        "rank": range(1, len(top) + 1), "plays": top.values,
+                        "game": [names_hi.get(i, str(i)) for i in top.index],
+                    })
+                    chart["in_h"] = chart["plays"] >= chart["rank"]
+                    fig_hi = go.Figure()
+                    fig_hi.add_bar(
+                        x=chart["rank"], y=chart["plays"], customdata=chart["game"],
+                        marker_color=[THEME["accent"] if v else THEME["card_border"] for v in chart["in_h"]],
+                        hovertemplate="#%{x} %{customdata}: %{y} plays<extra></extra>", name="Plays",
+                    )
+                    fig_hi.add_scatter(
+                        x=chart["rank"], y=chart["rank"], mode="lines", name="y = rank",
+                        line=dict(color="#5b8ef5", dash="dash"),
+                    )
+                    fig_hi.update_layout(
+                        template=THEME["plotly_tmpl"], paper_bgcolor=THEME["plot_paper"],
+                        plot_bgcolor=THEME["plot_bg"], font_color=THEME["plot_font"], height=340,
+                        margin=dict(t=30, b=40), xaxis_title="Rank", yaxis_title="Plays",
+                        yaxis_range=[0, max(int(chart["plays"].head(1).max() if len(chart) else 1),
+                                            len(chart)) * 1.05 if len(chart) else 1],
+                        showlegend=False, title="Plays by rank (gold bars count towards h)",
+                    )
+                    _chart_axes(fig_hi)
+                    st.plotly_chart(fig_hi, width="stretch")
+
+        # ── DIVERSITY (T16) ───────────────────────────────────────────────────
+        with sub_diversity:
+            st.markdown("#### 🌈 Diversity")
+            st.markdown(
+                "Play as many **different** games as you can in the period. Base games count once "
+                "each; only plays in the period count, even if you join late. "
+                "**NTM** = new to me (first-ever play in the period), **Dusty** = not played in "
+                "the 3 years before the start."
+            )
+            # Easy = different games in the same-length period just before the start, + 3
+            _dv_ap = st.session_state.get("all_plays")
+            _dv_start = st.session_state.get("dv_set_start", dt.date(dt.date.today().year, 1, 1))
+            _dv_end = st.session_state.get("dv_set_end", dt.date(dt.date.today().year, 12, 31))
+            _dv_len = (pd.Timestamp(_dv_end) - pd.Timestamp(_dv_start)).days + 1
+            _dv_prev_start = pd.Timestamp(_dv_start) - pd.Timedelta(days=_dv_len)
+            _dv_prev = 0
+            if _dv_ap is not None and not _dv_ap.empty:
+                _dv_prev = len(diversity_games(
+                    _dv_ap, _dv_prev_start, pd.Timestamp(_dv_start) - pd.Timedelta(days=1),
+                    include_expansions=bool(st.session_state.get("dv_expansions", False)),
+                ))
+            dv_set = challenge_settings(
+                "dv", show=["start", "end", "difficulty"],
+                defaults={"difficulty": "Normal"}, levels=diversity_levels(_dv_prev),
+                typed_levels=["Easy"],
+            )
+            if dv_set["difficulty"] == "Easy":
+                st.caption("Easy is 'as many as you can, plus 3': type your own target. Suggestion: "
+                           f"the {_dv_prev} different games you played in the previous period, + 3 = "
+                           f"{_dv_prev + 3}.")
+            c1, c2 = st.columns(2)
+            with c1:
+                dv_restriction = st.selectbox(
+                    "Count", DIV_RESTRICTIONS, key="dv_restriction",
+                    help="Optional restriction: only count owned, NTM or Dusty games.",
+                )
+            with c2:
+                st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
+                dv_exp = st.checkbox(
+                    "Count expansion plays", value=False, key="dv_expansions",
+                    help="Off: plays logged against an expansion are left out "
+                         "(standalone expansions can't be told apart yet).",
+                )
+
+            if st.button("Load Diversity", key="btn_dv"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                else:
+                    _ap = st.session_state["all_plays"]
+                    owned_ids = coll.loc[coll["own"].fillna(False).astype(bool), "objectid"]
+                    dv_all = diversity_games(
+                        _ap, dv_set["start"], dv_set["end"], owned_ids, include_expansions=dv_exp
+                    )
+                    dv = diversity_filter(dv_all, dv_restriction)
+                    names_dv = coll.drop_duplicates("objectid").set_index("objectid")["name"]
+                    dv = dv.assign(name=dv["objectid"].map(names_dv).fillna(dv["game_name"]))
+                    target = int(dv_set["target"] or 1)
+
+                    metric_cards([
+                        ("🌈 Different games", f"{len(dv)}/{target}"),
+                        ("🆕 NTM", int(dv["ntm"].sum())),
+                        ("🕸️ Dusty", int(dv["dusty"].sum())),
+                        ("🏠 Owned", int(dv["owned"].sum())),
+                    ])
+                    st.caption(
+                        f"Period: {dv_set['start']} → {dv_set['end']} · counting: {dv_restriction}"
+                        + ("" if dv_exp else " · expansion plays left out")
+                    )
+                    if len(dv) >= target:
+                        st.success(f"🎉 {dv_set['difficulty']} target reached: {len(dv)} different games.")
+                    else:
+                        st.info(f"{target - len(dv)} more different game(s) to reach {target}.")
+                    if dv_set["difficulty"] == "Obsessed":
+                        nd = int((dv["ntm"] | dv["dusty"]).sum())
+                        st.markdown(
+                            f"Obsessed also needs **100 new or dusty games**: you have **{nd}**"
+                            + (" ✅" if nd >= 100 else f" ({100 - nd} to go).")
+                        )
+
+                    cum = cumulative_distinct(dv)
+                    if not cum.empty:
+                        fig_dv = go.Figure()
+                        fig_dv.add_scatter(
+                            x=cum["date"], y=cum["distinct"], mode="lines", line_shape="hv",
+                            line=dict(color=THEME["accent"]), name="Different games",
+                        )
+                        fig_dv.add_hline(y=target, line=dict(color="#5b8ef5", dash="dash"),
+                                         annotation_text=f"Target {target}")
+                        fig_dv.update_layout(
+                            template=THEME["plotly_tmpl"], paper_bgcolor=THEME["plot_paper"],
+                            plot_bgcolor=THEME["plot_bg"], font_color=THEME["plot_font"], height=320,
+                            margin=dict(t=30, b=40), showlegend=False,
+                            title="Different games so far", yaxis_title="Different games",
+                        )
+                        _chart_axes(fig_dv)
+                        st.plotly_chart(fig_dv, width="stretch")
+
+                    st.markdown(f"##### Games ({len(dv)})")
+                    tags = dv.apply(
+                        lambda r: " ".join(t for t, on in (("🆕 NTM", r.ntm), ("🕸️ Dusty", r.dusty),
+                                                           ("🏠 Owned", r.owned)) if on), axis=1,
+                    ) if not dv.empty else pd.Series(dtype=str)
+                    show = dv.assign(
+                        bgg_url=bgg_url(dv["objectid"]) if not dv.empty else pd.Series(dtype=str),
+                        first=dv["first_play"].dt.strftime("%Y-%m-%d") if not dv.empty else pd.Series(dtype=str),
+                        tags=tags,
+                    )[["bgg_url", "name", "first", "plays", "tags"]]
+                    show.columns = ["BGG", "Game", "First play in period", "Plays", "Tags"]
+                    st.dataframe(show, width="stretch", hide_index=True,
+                                 column_config={"BGG": LINK_COL})
+
+        # ── MAGIC NUMBER (T17) ────────────────────────────────────────────────
+        with sub_magic:
+            st.markdown("#### 🪄 Magic Number")
+            st.markdown(
+                "Your Magic Number is how many games you **own but have never played**. "
+                "The goal is to reach 0 at some point in the year, cut it by a checkpoint, "
+                "or play every game on a priority list. Expansions are left out."
+            )
+            owned_mn = coll[coll["own"].fillna(False).astype(bool)].drop_duplicates("objectid")
+            mn_set = challenge_settings(
+                "mn", show=["start", "end", "exclusions"],
+                labels={"end": "Count plays up to"}, games=owned_mn,
+            )
+            c1, c2 = st.columns(2)
+            with c1:
+                mn_cp = st.selectbox(
+                    "Checkpoint", [MN_ZERO, *MN_CHECKPOINTS, MN_FIXED], key="mn_checkpoint",
+                )
+            mn_fixed = None
+            if mn_cp == MN_FIXED:
+                with c2:
+                    mn_fixed = int(st.number_input("Cut it by (games)", min_value=1, value=10, step=1,
+                                                   key="mn_fixed"))
+            _mn_names = owned_mn.set_index("objectid")["name"].to_dict()
+            mn_priority = st.multiselect(
+                "Priority list (optional): games you'll play this year",
+                sorted(_mn_names, key=lambda i: str(_mn_names[i]).lower()),
+                format_func=lambda i: _mn_names.get(i, str(i)), key="mn_priority",
+            )
+
+            if st.button("Load Magic Number", key="btn_mn"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                else:
+                    _ap = st.session_state["all_plays"]
+                    pool = apply_exclusions(owned_mn, mn_set["exclusions"])
+                    mn = magic_number(pool["objectid"], _ap, mn_set["start"], mn_set["end"])
+                    cp = magic_checkpoint(len(mn["at_start"]), len(mn["now"]), mn_cp, mn_fixed)
+
+                    metric_cards([
+                        ("🪄 Magic Number now", len(mn["now"])),
+                        ("🏁 At the start", len(mn["at_start"])),
+                        ("📉 Reduction", "—" if cp["reduction_pct"] is None else f"{cp['reduction_pct']:.0f}%"),
+                        ("🎯 Checkpoint", f"≤ {cp['target']}"),
+                    ])
+                    st.caption(
+                        f"At the start = owned games with no play before {mn_set['start']}; "
+                        f"now = no play up to {mn_set['end']}. Both use your collection as it is today."
+                    )
+                    if cp["done"]:
+                        st.success(f"🎉 {mn_cp}: done ({len(mn['now'])} ≤ {cp['target']}).")
+                    else:
+                        st.info(f"{mn_cp}: play {cp['to_go']} more unplayed game(s) to get to {cp['target']}.")
+
+                    if mn_priority:
+                        _in_p = counts_in_period(_ap, mn_set["start"], mn_set["end"])
+                        pr = pd.DataFrame({"objectid": mn_priority})
+                        pr["name"] = pr["objectid"].map(_mn_names)
+                        pr["plays"] = pr["objectid"].map(_in_p).fillna(0).astype(int)
+                        done_n = int((pr["plays"] > 0).sum())
+                        st.markdown(f"##### Priority list: {done_n}/{len(pr)} played")
+                        show = pr.assign(bgg_url=bgg_url(pr["objectid"]),
+                                         status=pr["plays"].map(lambda n: "✅" if n else "⬜"))[
+                            ["status", "bgg_url", "name", "plays"]]
+                        show.columns = ["", "BGG", "Game", "Plays in period"]
+                        st.dataframe(show, width="stretch", hide_index=True,
+                                     column_config={"BGG": LINK_COL})
+
+                    st.markdown(f"##### Still unplayed ({len(mn['now'])})")
+                    if mn["now"]:
+                        un = pool.set_index("objectid").loc[mn["now"]].reset_index()
+                        un["bgg_url"] = bgg_url(un["objectid"])
+                        un["year"] = un["year"] if "year" in un else ""
+                        show = un.sort_values("name")[["bgg_url", "name", "year"]]
+                        show.columns = ["BGG", "Game", "Year"]
+                        st.dataframe(show, width="stretch", hide_index=True,
+                                     column_config={"BGG": LINK_COL})
+                    else:
+                        st.caption("None: every owned game has been played. 🎉")
+
+                    if mn["played_since"]:
+                        st.markdown(f"##### Played since the start ({len(mn['played_since'])})")
+                        ps = pool.set_index("objectid").loc[mn["played_since"]].reset_index()
+                        ps["bgg_url"] = bgg_url(ps["objectid"])
+                        show = ps.sort_values("name")[["bgg_url", "name"]]
+                        show.columns = ["BGG", "Game"]
+                        st.dataframe(show, width="stretch", hide_index=True,
+                                     column_config={"BGG": LINK_COL})
+
+        # ── DEEP DIVE (T18) ───────────────────────────────────────────────────
+        with sub_deepdive:
+            st.markdown("#### 🤿 Deep Dive")
+            st.markdown(
+                "Get games to high **lifetime** play counts: **Quarter** = 25, **Century** = 100, "
+                "**Millennium** = 1000. A milestone counts in the period it's first reached, even if "
+                "most plays came earlier. **Zero to Hero** = reaching 100 plays in the same period "
+                "as the game's first-ever play (it's also a Quarter and a Century)."
+            )
+            dd_set = challenge_settings(
+                "dd", show=["start", "end", "scope", "exclusions"],
+                defaults={"scope": SCOPE_PLAYED}, games=coll,
+            )
+            c1, c2 = st.columns(2)
+            with c1:
+                dd_level = st.selectbox(
+                    "Level", list(DEEP_DIVE_LEVELS) + [DD_CUSTOM], index=1, key="dd_level",
+                    help="Easy 3 Q + 1 C · Normal 5 Q + 2 C · Hard 10 Q + 3 C (one Zero to Hero) · "
+                         "Ultimate 15 Q + 5 C (one Zero to Hero) + 1 M.",
+                )
+            with c2:
+                st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
+                dd_every = st.checkbox(
+                    "Count every 25 / 100 plays", value=False, key="dd_every",
+                    help="Custom option: 50, 75, … each count as another Quarter, "
+                         "and 200, 300, … as another Century.",
+                )
+            dd_custom = None
+            if dd_level == DD_CUSTOM:
+                cc = st.columns(4)
+                dd_custom = tuple(
+                    int(col.number_input(lbl, min_value=0, value=v, step=1, key=f"dd_custom_{k}"))
+                    for col, (k, lbl, v) in zip(cc, [("q", "Quarters", 5), ("c", "Centuries", 2),
+                                                     ("m", "Millennia", 0), ("z", "Zero to Heroes", 0)])
+                )
+
+            if st.button("Load Deep Dive", key="btn_dd"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                else:
+                    _ap = st.session_state["all_plays"]
+                    pool = apply_exclusions(
+                        games_in_scope(coll, _ap, dd_set["scope"]), dd_set["exclusions"]
+                    ).drop_duplicates("objectid")
+                    names_dd = pool.set_index("objectid")["name"]
+                    dd = deep_dive(_ap, pool["objectid"], dd_set["start"], dd_set["end"], every=dd_every)
+                    dd["name"] = dd["objectid"].map(names_dd)
+                    tot = deep_dive_totals(dd)
+                    goal = deep_dive_goal(dd_level, tot, dd_custom)
+                    nd = goal["need"]
+
+                    def _vs(k):
+                        return f"{tot[k]}/{nd[k]}" if nd[k] else str(tot[k])
+
+                    metric_cards([
+                        ("🥉 Quarters", _vs("quarters")), ("🥈 Centuries", _vs("centuries")),
+                        ("🥇 Millennia", _vs("millennia")), ("🦸 Zero to Hero", _vs("zero_to_hero")),
+                        ("⭐ Score", tot["score"]),
+                    ])
+                    st.caption(
+                        f"Period: {dd_set['start']} → {dd_set['end']}. Score: 1 per Quarter, "
+                        "5 per Century, 50 per Millennium."
+                    )
+                    if goal["done"]:
+                        st.success(f"🎉 {dd_level} level complete!")
+                    else:
+                        left = [f"{v} {k.replace('_', ' ')}" for k, v in goal["left"].items() if v]
+                        st.info(f"{dd_level}: still needed {', '.join(left)}.")
+
+                    hit = dd[(dd["quarters"] + dd["centuries"] + dd["millennia"]) > 0].copy()
+                    st.markdown(f"##### Milestones reached in the period ({len(hit)} games)")
+                    if hit.empty:
+                        st.caption("No milestone reached in this period yet.")
+                    else:
+                        def _got(r):
+                            parts = []
+                            for k, lbl in (("quarters", "Q"), ("centuries", "C"), ("millennia", "M")):
+                                if r[k]:
+                                    parts.append(f"{r[k]}×{lbl}" if r[k] > 1 else lbl)
+                            if r["zero_to_hero"]:
+                                parts.append("🦸 Zero to Hero")
+                            return " + ".join(parts)
+                        hit["got"] = hit.apply(_got, axis=1)
+                        hit["bgg_url"] = bgg_url(hit["objectid"])
+                        show = hit.sort_values(["score", "plays_at_end"], ascending=False)[
+                            ["bgg_url", "name", "plays_before", "plays_at_end", "got", "next_milestone", "to_go"]]
+                        show.columns = ["BGG", "Game", "Plays at start", "Plays now", "Milestones",
+                                        "Next milestone", "Plays to go"]
+                        st.dataframe(show, width="stretch", hide_index=True,
+                                     column_config={"BGG": LINK_COL})
+
+                    close = dd[dd["next_milestone"].notna() & (dd["plays_at_end"] > 0)].sort_values(
+                        ["to_go", "plays_at_end"], ascending=[True, False]).head(15)
+                    st.markdown("##### Closest to their next milestone")
+                    if close.empty:
+                        st.caption("No played game is short of a milestone.")
+                    else:
+                        show = close.assign(bgg_url=bgg_url(close["objectid"]))[
+                            ["bgg_url", "name", "plays_at_end", "next_milestone", "to_go"]]
+                        show.columns = ["BGG", "Game", "Plays now", "Next milestone", "Plays to go"]
+                        st.dataframe(show, width="stretch", hide_index=True,
+                                     column_config={"BGG": LINK_COL})
+
+        # ── EXPANSIONS (T19) ──────────────────────────────────────────────────
+        with sub_expansions:
+            st.markdown("#### 🧩 Expansions")
+            st.markdown(
+                "Get your owned expansions to the table: play the **base games that have at least "
+                "one expansion you own** during the period. The first load asks BGG which base game "
+                "each expansion belongs to (cached for an hour)."
+            )
+            ex_set = challenge_settings(
+                "ex", show=["start", "end", "exclusions", "play_count"], games=coll,
+            )
+            ex_require = st.checkbox(
+                "Only count a logged play of the expansion itself", value=False, key="ex_require",
+                help="Off: a play of the base game covers it. On: at least one of its owned "
+                     "expansions needs its own logged play in the period.",
+            )
+
+            if st.button("Load Expansions", key="btn_ex"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                _exp = st.session_state.get("expansions", pd.DataFrame())
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                elif _exp is None or _exp.empty or not _exp["own"].fillna(False).astype(bool).any():
+                    st.info("No owned expansions in your BGG collection.")
+                else:
+                    _ap = st.session_state["all_plays"]
+                    owned_exp = _exp[_exp["own"].fillna(False).astype(bool)][["objectid", "name"]]
+                    try:
+                        with st.spinner(f"Asking BGG for the base games of {len(owned_exp)} expansions…"):
+                            links = fetch_expansion_bases(tuple(sorted(owned_exp["objectid"].astype(int))))
+                    except BGGError as e:
+                        st.error(f"Couldn't load the expansions' base games: {e}")
+                        links = None
+                    if links is not None:
+                        ex = expansions_challenge(
+                            owned_exp, links, _ap, ex_set["start"], ex_set["end"], require_expansion_play=ex_require
+                        )
+                        ex = apply_exclusions(ex.rename(columns={"base_id": "objectid"}), ex_set["exclusions"])
+                        ex = filter_by_play_count(
+                            ex, counts_at(_ap), ex_set["min_plays"], ex_set["max_plays"], ex_set["include_unplayed"],
+                        )
+                        names_ex = coll.drop_duplicates("objectid").set_index("objectid")["name"]
+                        ex["name"] = ex["objectid"].map(names_ex).fillna(ex["base_name"])
+                        # distinct owned expansions (one can belong to several base games)
+                        _exp_in_p = counts_in_period(_ap, ex_set["start"], ex_set["end"])
+                        _linked = set(links["expansion_id"])
+                        n_exp_total = len(_linked & set(owned_exp["objectid"]))
+                        n_exp_played = sum(1 for i in _linked if int(_exp_in_p.get(i, 0)) > 0)
+                        no_base = sorted(set(owned_exp["objectid"]) - set(links["expansion_id"]))
+
+                        metric_cards([
+                            ("🧩 Base games with owned expansions", len(ex)),
+                            ("✅ Covered", f"{int(ex['covered'].sum())}/{len(ex)}"),
+                            ("🎲 Expansions played", f"{n_exp_played}/{n_exp_total}"),
+                        ])
+                        st.caption(
+                            f"Period: {ex_set['start']} → {ex_set['end']}. "
+                            + ("Covered = one of its owned expansions has its own logged play."
+                               if ex_require else "Covered = the base game was played.")
+                            + " BGG's play history does include expansion plays, logged under the expansion."
+                        )
+                        if no_base:
+                            st.caption(f"{len(no_base)} owned expansion(s) have no base game on BGG and are left out.")
+
+                        def _table(df):
+                            show = df.assign(bgg_url=bgg_url(df["objectid"]),
+                                             status=df["covered"].map(lambda c: "✅" if c else "⬜"))[
+                                ["status", "bgg_url", "name", "expansions", "base_plays", "expansions_played"]]
+                            show.columns = ["", "BGG", "Base game", "Owned expansions",
+                                            "Base plays in period", "Expansions played"]
+                            st.dataframe(show, width="stretch", hide_index=True,
+                                         column_config={"BGG": LINK_COL})
+
+                        st.markdown("##### All base games")
+                        if ex.empty:
+                            st.caption("No base games left after the filters.")
+                        else:
+                            _table(ex)
+                        todo = ex[~ex["covered"]]
+                        st.markdown(f"##### Not played yet ({len(todo)})")
+                        if todo.empty:
+                            st.caption("Every base game is covered. 🎉")
+                        else:
+                            _table(todo)

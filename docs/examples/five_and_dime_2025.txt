@@ -1,0 +1,305 @@
+[b]Normal level completed[/b]
+
+I will aim for the normal level.
+
+[microbadge=54118]: Plays from 2025.
+[microbadge=54120]: Plays from before 2025.
+[microbadge=54126]: New game in 2025.
+The number next to the game name is the number of plays at the start of the year.
+
+[b]Fives[/b]
+
+[b]Progress: 5/5[/b]
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118] [microbadge=54118]	Modern Art Card Game	3
+[microbadge=54120] [microbadge=54118] [microbadge=54118] [microbadge=54118] [microbadge=54118]	Ichor	1
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118]	The Lord of the Rings	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118]	Qwixx	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118]	Fantastic Factories	4
+
+[microbadge=54118] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Holly Oak	[microbadge=54126]
+[microbadge=54118] [microbadge=54118] [microbadge=54118] [microbadge=54116] [microbadge=54116]	Boo to the Goose	 [microbadge=54126]
+[microbadge=54118] [microbadge=54118] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Zero Hero  [microbadge=54126]
+[microbadge=54118] [microbadge=54118] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Get the Cheese  [microbadge=54126]
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Pop-Tarts Game	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Penguin Party	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Rajas of the Ganges: Cards & Karma	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Ghosts of Christmas	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Back to the Future: Back in Time	1
+[microbadge=54120] [microbadge=54118] [microbadge=54118] [microbadge=54116] [microbadge=54116]	Treasure of the Dragons	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Deep Sea Adventure Boost	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Moving Wild	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Order Overload: Oink Games	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Petiquette	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Tropichaos	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Council of Shadows	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Disney Animated	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Sandcastles of Burgundy	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	In Front of the Elevators	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	E.T. The Extra-Terrestrial: Light Years From Home Game	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Botswana	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Marabunta	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	DANGER: The High Voltage Game	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	King of Tokyo: Duel	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Courtisans	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Sobek: 2 Players	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Deep Dive	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Ratzia	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Big Boss	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Dying Message	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Hunger	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Goblin Vaults	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Rebel Princess: Deluxe Edition	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Mesos	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Faraway	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Riverboat	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Sakura	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Iliad	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Rumble Nation	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Deus	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Middle Ages	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Egizia: Shifting Sands	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Merv: The Heart of the Silk Road	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Blue Lagoon	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Black Friday	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Renature	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Murano	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Autobahn	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Druids of Edora	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	King's Road	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Havalandi	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Amun-Re: 20th Anniversary Edition	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Ape Town	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Bruxelles 1893: Belle Époque	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	El Grande	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Trismegistus: The Ultimate Formula	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Gazebo	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Navegador	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Carcassonne: The Castle	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Pioneers	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Yokohama	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Darwin's Journey	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Council of 4	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Sabika	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Men-Nefer	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Tabannusi: Builders of Ur	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Brass: Lancashire	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Golem	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Crystal Palace	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Rebirth	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Atiwa	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	ORBIT	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Beyond the Horizon	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Reavers of Midgard	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Rats of Wistar	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Dice Realms	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Leonardo da Vinci's Codex Leicester	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Colosseum	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	SETI: Search for Extraterrestrial Intelligence	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	EGO	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	SILOS	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Name of the Rose	1
+[microbadge=54120] [microbadge=54118] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Speicherstadt	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Civolution	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Cuzco	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Vienna	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Merlin: Big Box	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Hamburg	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	New York City	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Kathmandu	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Nassau	1
+[microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Propolis	1
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Yacht Rock	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Crew: The Quest for Planet Nine	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	My Village	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Disney Villains: The Card Game	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	HILO	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Welcome to the Dungeon	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Red7	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Ruins	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Lord of the Rings: Adventure to Mount Doom	2
+[microbadge=54120] [microbadge=54120] [microbadge=54118] [microbadge=54118] [microbadge=54116]	Yokai Pagoda	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Pick 'n Packers	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Longboard	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Castles of Burgundy: The Dice Game	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Cascadito	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Pumafiosi	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Hold Your Ground	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Blue Moon City	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Big Top	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Godzilla: Tokyo Clash	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Tutankhamun	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Truffle Shuffle	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Hollywood 1947	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Odin	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Cities	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Hansa Teutonica	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Irish Gauge	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Pillars of the Earth: Builders Duel	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Waterfall Park	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	First Rat	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Burgle Bros.	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Valparaíso	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Elfenland	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	London (Second Edition)	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Classic Art	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Cryo	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Switch & Signal	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Hobbit	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Sumatra	2
+[microbadge=54120] [microbadge=54120] [microbadge=54118] [microbadge=54116] [microbadge=54116]	Masters of Renaissance: Lorenzo il Magnifico – The Card Game	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Ierusalem: Anno Domini	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	La Granja	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	AquaSphere	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Tekhenu: Obelisk of the Sun	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Nucleum	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Tiletum	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Challengers!	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Finspan	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Zoo Vadis	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Cascadero	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Transgalactica	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Battle of Five Armies	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Strasbourg	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Barrage	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Luna	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Amsterdam	2
+[microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Mariposas	2
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	The Lord of the Rings: The Battle for Middle-Earth	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Mada	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Disney: A Goofy Movie Game	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	FTW?!	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Sushizock im Gockelwok	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Revolution of 1828	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Speculation	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Fae	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Jalape-NO!	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Fishing	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Roma	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Planted: A Game of Nature & Nurture	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Whale Riders	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Sea Dragons	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Point City	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Caverna: Cave vs Cave	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	New York Zoo	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	The Lord of the Rings: Duel for Middle-earth	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Rialto	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	The Siege of Runedar	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Taj Mahal	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Bomb Busters	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Wandering Towers	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Star Wars: The Deckbuilding Game	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Stephenson's Rocket	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Terraforming Mars: The Dice Game	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Mille Fiori	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Viticulture Essential Edition	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Tigris & Euphrates	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Bonfire	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Revive	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Lost Ruins of Arnak	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Brass: Birmingham	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Biss 20	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118] [microbadge=54116]	Biblios	3
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	PUSH	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Money!	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Inferno	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Maskmen	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Targi	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Velonimo	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Knarr	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Kariba	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Diamant	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	The Taverns of Tiefenthal	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Toy Story: Obstacles & Adventures	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	The White Castle	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Sunrise Lane	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Beyond the Sun	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Spiel mit Lukas: Dribbel-Fieber	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Witchstone	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Forum Trajanum	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Alma Mater	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Rum & Pirates	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Marco Polo II: In the Service of the Khan	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Kokopelli	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Marrakesh	4
+
+[b]Dimes[/b]
+
+[b]Progress: 5/5[/b]
+
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118]	Iberia	9
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118]	Tzolk'in: The Mayan Calendar	9
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118]	High Society	9
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118] [microbadge=54118] [microbadge=54118]	The Lord of the Rings: The Two Towers– Trick-Taking Game	8
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118] [microbadge=54118] [microbadge=54118] [microbadge=54118] 	L.A.M.A. Kadabra	7
+
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118][microbadge=54118][microbadge=54118][microbadge=54118][microbadge=54118]					Sky Team	4
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Cofee Rush	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Shadow Blades	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Poison	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Pickomino	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	For the King (and Me)	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Schotten Totten 2	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Duel for Cardia	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Ticket to Ride: New York	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Flotsam Fight	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Hot Lead	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Gang	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Ninja Master	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Castle Combo	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Mythical Dice	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Arena: Roma II	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Pan Am	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Kashgar: Merchants of the Silk Road	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Voodoo Prince	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Amerigo	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Clank!: A Deck-Building Adventure	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Quest for El Dorado	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Coimbra	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Ethnos	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Macao	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Babylonia	5
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Flip 7	6
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Jórvík	6
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Bloody Inn	6
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Isle of Skye: From Chieftain to King	6
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Bora Bora	6
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Winner's Circle	6
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Pollen	6
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	World's Fair 1893	6
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Red Cathedral	6
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Terraforming Mars: Ares Expedition	6
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Tiger & Dragon	6
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Newton	6
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Cubitos	6
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Bruges	6
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Samurai	6
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	High Score	7
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Spots	7
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Touria	7
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118] [microbadge=54116] [microbadge=54116]	Raptor	7
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Horrified	7
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Oracle of Delphi	7
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Century: Eastern Wonders	7
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	Century: A New World	7
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Godfather: Corleone's Empire	7
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Voyages of Marco Polo	7
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Castles of Burgundy: Special Edition	7
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116] [microbadge=54116]	The Lord of the Rings: The Two Towers – Trick-Taking Game	7
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Don't L.L.A.M.A. Dice	8
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Jump Drive	8
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Schotten Totten	8
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118] [microbadge=54116]	It Happens..	8
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Star Wars: Jabba's Palace – A Love Letter Game	8
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Istanbul	8
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118] [microbadge=54116]	MLEM: Space Agency	8
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Splendor Duel	8
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Troyes	8
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54118] [microbadge=54116]	Lorenzo il Magnifico	8
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Star Wars: The Clone Wars	8
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Village	8
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Flamme Rouge	8
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116] [microbadge=54116]	Slay the Spire: The Board Game	8
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Power Grid	9
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Notre Dame: 10th Anniversary	9
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Grand Austria Hotel	9
+[microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54120] [microbadge=54116]	Altiplano	9
