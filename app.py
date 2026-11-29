@@ -357,8 +357,20 @@ def challenge_settings(
 # ── BGG API helpers ─────────────────────────────────────────────────────────────
 BGG_API = "https://boardgamegeek.com/xmlapi2"
 
+def get_token() -> str:
+    """BGG API token: session (if ever set), then .streamlit/secrets.toml, then the
+    BGG_TOKEN environment variable. Returns "" when none is set."""
+    token = st.session_state.get("api_token", "")
+    if not token:
+        try:
+            token = st.secrets.get("BGG_TOKEN", "")
+        except Exception:  # no secrets.toml at all
+            token = ""
+    return (token or os.environ.get("BGG_TOKEN", "")).strip()
+
+
 def get_headers():
-    token = st.session_state.get("api_token", "") or os.environ.get("BGG_TOKEN", "")
+    token = get_token()
     if token:
         return {"Authorization": f"Bearer {token}"}
     return {}
@@ -369,7 +381,7 @@ def _get_xml(url: str, params: dict) -> ET.Element | None:
     Returns None for 400/404, raises BGGAuthError on 401/403 and BGGError
     once retries run out, so the app shows an error instead of spinning.
     """
-    return bgg_get_xml(url, params, token=get_headers().get("Authorization", "").removeprefix("Bearer "))
+    return bgg_get_xml(url, params, token=get_token())
 
 @st.cache_data(ttl=300, show_spinner=False)
 def fetch_collection(username: str, expansions: bool = False) -> pd.DataFrame:
@@ -611,7 +623,13 @@ with st.sidebar:
     username = st.text_input("Your BGG username", placeholder=" ", key="sb_username")
 
     load_btn = st.button("🎲 Load everything", use_container_width=True)
-    if load_btn and username:
+    if load_btn and not get_token():
+        st.error(
+            "No BGG API token found. Add `BGG_TOKEN = \"...\"` to `.streamlit/secrets.toml` "
+            "(or set the BGG_TOKEN environment variable) and reload the page. "
+            "Get a token at [boardgamegeek.com/applications](https://boardgamegeek.com/applications)."
+        )
+    elif load_btn and username:
         username = username.strip()
         for key in ["collection", "expansions", "all_plays", "game_details"]:
             st.session_state.pop(key, None)
