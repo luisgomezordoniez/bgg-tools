@@ -26,6 +26,13 @@ A Streamlit web app for exploring your BoardGameGeek collection.
 
 ## Setup
 
+### Runtime
+
+The live app runs on **Streamlit Cloud with Python 3.14** (the Python version is chosen in the app's
+deploy settings on Streamlit Cloud). `requirements.txt` pins **pandas 3.1.1** and
+**numpy 2.5.5**, which work on Python 3.14, so local runs match the Cloud. Use Python 3.11 or newer
+locally (the tests also pass on 3.13).
+
 ### 1. Clone & install
 
 ```bash

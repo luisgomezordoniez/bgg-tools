@@ -1,5 +1,9 @@
-streamlit>=1.35.0
+# Streamlit Cloud runs Python 3.14. pandas and numpy are pinned to versions
+# tested with it (and with the local .venv); streamlit >= 1.67 is the first
+# range that allows pandas 3.
+streamlit>=1.67.0
 requests>=2.31.0
-pandas>=2.0.0
+pandas==3.1.1
+numpy==2.5.5
 scipy>=1.11.0
 plotly>=5.18.0
