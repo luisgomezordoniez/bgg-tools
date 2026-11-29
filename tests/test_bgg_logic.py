@@ -222,3 +222,4 @@ def test_play_count_does_not_modify_input(games, lifetime):
     before = games.copy()
     filter_by_play_count(games, lifetime, max_plays=4)
     pd.testing.assert_frame_equal(games, before)
+

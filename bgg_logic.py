@@ -169,3 +169,4 @@ def filter_by_play_count(
     if include_unplayed:
         keep |= ~played
     return out[keep].copy()
+

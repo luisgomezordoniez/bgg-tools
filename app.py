@@ -391,20 +391,27 @@ def _get_xml(url: str, params: dict, retries: int = 8) -> ET.Element | None:
     return None
 
 @st.cache_data(ttl=300, show_spinner=False)
-def fetch_collection(username: str) -> pd.DataFrame:
+def fetch_collection(username: str, expansions: bool = False) -> pd.DataFrame:
     """Fetch a user's BGG collection including status, last-modified date, and original name.
+
+    By default returns base games only (``excludesubtype=boardgameexpansion``).
+    With ``expansions=True`` it returns only the expansions
+    (``subtype=boardgameexpansion``); the app keeps those in their own
+    DataFrame. Every row has an ``is_expansion`` flag.
 
     Acquisition date and price are private on BGG (only visible to the logged-in
     owner), so they are not read here. `acquiredfrom` is the seller/source, not a date.
     """
-    root = _get_xml(
-        f"{BGG_API}/collection",
-        {"username": username, "stats": 1, "excludesubtype": "boardgameexpansion"},
-    )
+    params = {"username": username, "stats": 1}
+    if expansions:
+        params["subtype"] = "boardgameexpansion"
+    else:
+        params["excludesubtype"] = "boardgameexpansion"
+    root = _get_xml(f"{BGG_API}/collection", params)
     if root is None:
         return pd.DataFrame(columns=[
             "objectid", "name", "year", "rating", "numplays",
-            "status", "thumbnail", "last_modified",
+            "status", "thumbnail", "last_modified", "is_expansion",
         ])
 
     rows = []
@@ -476,12 +483,13 @@ def fetch_collection(username: str) -> pd.DataFrame:
             "last_modified": last_mod,
             "own":           own,
             "rank":          rank,
+            "is_expansion":  expansions,
         })
 
     if not rows:
         return pd.DataFrame(columns=[
             "objectid", "name", "year", "rating", "numplays",
-            "status", "thumbnail", "last_modified", "own",
+            "status", "thumbnail", "last_modified", "own", "is_expansion",
         ])
 
     df = pd.DataFrame(rows)
@@ -619,7 +627,7 @@ with st.sidebar:
     load_btn = st.button("🎲 Load everything", use_container_width=True)
     if load_btn and username:
         username = username.strip()
-        for key in ["collection", "all_plays", "game_details"]:
+        for key in ["collection", "expansions", "all_plays", "game_details"]:
             st.session_state.pop(key, None)
 
         progress = st.sidebar.progress(0, text="Fetching collection…")
@@ -629,8 +637,13 @@ with st.sidebar:
         fetch_game_details.clear()
         fetch_plays.clear()
 
-        # Step 1 — collection
+        # Step 1 — collection (base games only; every tab uses this)
         df_raw = fetch_collection(username)
+        progress.progress(15, text="Fetching expansions…")
+
+        # Step 1b — expansions, kept apart; only the Collection tab can show them (T10)
+        df_exp = fetch_collection(username, expansions=True) if not df_raw.empty else pd.DataFrame()
+        st.session_state["expansions"] = df_exp
         progress.progress(20, text="Fetching game details…")
 
         if not df_raw.empty:
@@ -651,6 +664,9 @@ with st.sidebar:
         df_s = st.session_state["collection"]
         owned = (df_s["status"] == "Owned").sum()
         st.success(f"✅ {len(df_s)} items ({owned} owned)")
+        n_exp = len(st.session_state.get("expansions", pd.DataFrame()))
+        if n_exp:
+            st.caption(f"+ {n_exp} expansions (shown in the Collection tab)")
     if "all_plays" in st.session_state and not st.session_state["all_plays"].empty:
         np_ = len(st.session_state["all_plays"])
         st.success(f"🎮 {np_:,} plays")
@@ -682,6 +698,17 @@ with tab_collection:
         st.info("Enter your BGG username in the sidebar and click **Load my collection**.")
     else:
         df = st.session_state["collection"].copy()
+
+        # Display option only: expansions never reach the other tabs (T10)
+        exp_df = st.session_state.get("expansions", pd.DataFrame())
+        show_exp = st.checkbox(
+            f"Include expansions ({len(exp_df)})", value=False, key="coll_include_expansions",
+            disabled=exp_df.empty,
+            help="Show your expansions alongside base games on this tab. "
+                 "Challenges, Compatibility and Mechanics always use base games only.",
+        )
+        if show_exp and not exp_df.empty:
+            df = pd.concat([df, exp_df], ignore_index=True).sort_values("name").reset_index(drop=True)
 
         # ── Metrics ──
         c1, c2, c3, c4 = st.columns(4)
