@@ -101,7 +101,7 @@ the challenge period, **L** means lifetime plays.
 
 | Challenge | Status | Counts | Scope default | Needs extra data | Priority |
 |---|---|:-:|---|---|:-:|
-| NxN (10x10) | planned | P | All played | — | ⭐⭐⭐ |
+| NxN (10x10) | **built** (T13) | P | All played | — | ⭐⭐⭐ |
 | Staircase | planned | P | All played | — | ⭐⭐⭐ |
 | Lifetime Staircase | planned | L | All played | — | ⭐⭐ |
 | H-Index | planned | L | All played | — | ⭐⭐⭐ |
@@ -148,6 +148,10 @@ Total = Σ progress / N². The challenge is complete when every game has N plays
 
 **Output:** cards (games complete k/N, plays x/N², plays to go), an N×N grid of
 filled squares, and a table with a progress bar for each game.
+
+**Built (T13):** sub-tab 🔟 NxN. Auto picks the N games with the most plays in the period
+(ties: lower BGG id first); Declared keeps the chosen games, even unplayed. Code: `nxn_progress()`,
+`nxn_summary()` in `bgg_logic.py`.
 
 #### Staircase
 **Origin.** Created by Keith Koskie as a more flexible 10x10. Run as a yearly geeklist,

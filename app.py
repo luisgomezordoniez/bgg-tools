@@ -11,12 +11,13 @@ import datetime as dt
 
 from bgg_api import BGGError, BGGAuthError, get_xml as bgg_get_xml
 from bgg_logic import (
-    SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_RATED,
+    SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_PLAYED, SCOPE_RATED,
     plays_in_period, counts_in_period, counts_at, games_in_scope, apply_exclusions,
     filter_by_play_count, plays_problem,
     milestones_in_period, closest_to_targets,
     FIVE_AND_DIME_LEVELS, FD_OBSESSED, FD_CUSTOM, five_and_dime_goal,
     FD_BADGES, FD_BADGE_LEGEND, build_five_and_dime_post,
+    NXN_AUTO, NXN_DECLARED, nxn_progress, nxn_summary,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -399,6 +400,27 @@ def fd_level_summary(level, counts, custom_count, custom_mode, obsessed_all, his
             left.append(f"{g['need_10']} more game(s) to 10")
         joiner = " and " if (level in ("Normal", "Extreme") or (level == FD_CUSTOM and custom_mode == "and")) else " or "
         st.info(f"**{level}** goal: {g['goal']} ({how}). Still needed: {joiner.join(left)}.")
+
+
+def square_rows(rows: list, size: int = 18) -> None:
+    """Rows of small squares: ``[(label, filled, total), ...]``.
+
+    Filled squares use the accent colour, the rest the card border colour.
+    Used by the NxN grid and the Staircase triangle.
+    """
+    def sq(on):
+        bg = THEME["accent"] if on else THEME["card_border"]
+        return (f'<span style="display:inline-block;width:{size}px;height:{size}px;'
+                f'margin:1px;border-radius:3px;background:{bg}"></span>')
+    html = []
+    for label, filled, total in rows:
+        cells = "".join(sq(i < filled) for i in range(int(total)))
+        html.append(
+            f'<div style="display:flex;align-items:center;gap:0.6rem;line-height:1">'
+            f'<div style="white-space:nowrap">{cells}</div>'
+            f'<div style="color:{THEME["text"]};font-size:0.85rem">{label}</div></div>'
+        )
+    st.markdown("".join(html), unsafe_allow_html=True)
 
 
 # ── BGG API helpers ─────────────────────────────────────────────────────────────
@@ -1494,7 +1516,8 @@ with tab_challenges:
 
         (
             sub_calendar, sub_centuries, sub_archaeologist,
-            sub_purge, sub_fivedimes, sub_byyear
+            sub_purge, sub_fivedimes, sub_byyear,
+            sub_nxn,
         ) = st.tabs([
             "📅 Play Calendar",
             "🗂️ Centuries",
@@ -1502,6 +1525,7 @@ with tab_challenges:
             "🔥 Play Purge",
             "🎯 Five and Dime",
             "📊 Played Each Year",
+            "🔟 NxN",
         ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
@@ -2156,3 +2180,90 @@ with tab_challenges:
                         )
                         _chart_axes(fig_py)
                         st.plotly_chart(fig_py, use_container_width=True)
+
+        # ── NxN (T13) ─────────────────────────────────────────────────────────
+        with sub_nxn:
+            st.markdown("#### 🔟 NxN")
+            st.markdown(
+                "Play **N different games N times each** during the period "
+                "(the classic 10x10 is 100 plays). Only plays between the start and end dates count."
+            )
+            nxn_set = challenge_settings(
+                "nxn", show=["start", "end", "scope", "exclusions"],
+                defaults={"scope": SCOPE_PLAYED}, games=coll,
+            )
+            nc1, nc2 = st.columns(2)
+            with nc1:
+                nxn_n = int(st.number_input("N", min_value=1, max_value=50, value=10, step=1, key="nxn_n"))
+            with nc2:
+                nxn_mode = st.radio(
+                    "Games", [NXN_AUTO, NXN_DECLARED], horizontal=True, key="nxn_mode",
+                    help="Auto: your N most-played games in the period. Declared: you pick the N games.",
+                )
+            _nxn_pool = None
+            nxn_declared = None
+            if nxn_mode == NXN_DECLARED:
+                _ap_n = st.session_state.get("all_plays")
+                _nxn_pool = apply_exclusions(
+                    games_in_scope(coll, _ap_n, nxn_set["scope"]), nxn_set["exclusions"]
+                )
+                _nxn_names = _nxn_pool.drop_duplicates("objectid").set_index("objectid")["name"].to_dict()
+                nxn_declared = st.multiselect(
+                    f"Your {nxn_n} games", sorted(_nxn_names, key=lambda i: str(_nxn_names[i]).lower()),
+                    format_func=lambda i: _nxn_names.get(i, str(i)), max_selections=nxn_n,
+                    key="nxn_declared",
+                )
+
+            if st.button("Load NxN", key="btn_nxn"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                elif nxn_mode == NXN_DECLARED and not nxn_declared:
+                    st.warning(f"Pick your {nxn_n} games first.")
+                else:
+                    _ap = st.session_state["all_plays"]
+                    pool = apply_exclusions(
+                        games_in_scope(coll, _ap, nxn_set["scope"]), nxn_set["exclusions"]
+                    )
+                    names_n = pool.drop_duplicates("objectid").set_index("objectid")["name"]
+                    prog = nxn_progress(
+                        _ap, pool["objectid"], nxn_set["start"], nxn_set["end"], nxn_n,
+                        declared=nxn_declared if nxn_mode == NXN_DECLARED else None,
+                    )
+                    prog["name"] = prog["objectid"].map(names_n).fillna(prog["objectid"].astype(str))
+                    summ = nxn_summary(prog, nxn_n)
+
+                    metric_cards([
+                        ("✅ Games complete", f"{summ['games_done']}/{nxn_n}"),
+                        ("🎲 Plays", f"{summ['counted']}/{summ['total']}"),
+                        ("⏳ Plays to go", summ["to_go"]),
+                        ("📈 Progress", f"{summ['pct']:.0f}%"),
+                    ])
+                    st.caption(f"Period: {nxn_set['start']} → {nxn_set['end']}.")
+                    if summ["complete"]:
+                        st.success(f"🎉 {nxn_n}x{nxn_n} complete!")
+                    if len(prog) < nxn_n:
+                        st.info(f"Only {len(prog)} game(s) so far: play {nxn_n - len(prog)} more different game(s).")
+
+                    st.markdown(f"##### {nxn_n}×{nxn_n} grid")
+                    grid = [(f"{r.name} ({r.plays})", r.counted, nxn_n) for r in prog.itertuples()]
+                    grid += [("—", 0, nxn_n)] * (nxn_n - len(prog))
+                    square_rows(grid)
+
+                    st.markdown("##### Games")
+                    show = prog.assign(
+                        bgg_url=bgg_url(prog["objectid"]),
+                        pct=(prog["counted"] / nxn_n * 100).round(1),
+                    )[["bgg_url", "name", "plays", "to_go", "pct"]]
+                    show.columns = ["BGG", "Game", "Plays in period", "Plays to go", "Progress %"]
+                    st.dataframe(
+                        show, use_container_width=True, hide_index=True,
+                        column_config={
+                            "BGG": LINK_COL,
+                            "Progress %": st.column_config.ProgressColumn(
+                                "Progress", format="%.0f%%", min_value=0, max_value=100
+                            ),
+                        },
+                    )

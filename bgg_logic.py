@@ -459,3 +459,63 @@ def build_five_and_dime_post(
     while lines and lines[-1] == "":
         lines.pop()
     return "\n".join(lines) + "\n"
+
+
+# ── T13: NxN ──────────────────────────────────────────────────────────────────
+NXN_AUTO = "Auto"
+NXN_DECLARED = "Declared"
+
+
+def nxn_progress(
+    plays: pd.DataFrame,
+    ids,
+    start=None,
+    end=None,
+    n: int = 10,
+    declared=None,
+    include_incomplete: bool = True,
+) -> pd.DataFrame:
+    """Per-game progress for an NxN challenge (e.g. 10x10).
+
+    * Auto (``declared`` None): the N games in ``ids`` with the most plays in the
+      period (ties: lower objectid first, so the pick is stable).
+    * Declared: the games in ``declared`` (in that order, at most N), whatever
+      their plays, so unplayed declared games show as 0.
+
+    Columns: ``objectid``, ``plays`` (in the period), ``counted`` = min(plays, N),
+    ``to_go`` = N − counted, ``done``.
+    """
+    n = int(n)
+    counts = counts_in_period(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="int64")
+    if declared is not None:
+        chosen = list(dict.fromkeys(int(i) for i in declared))[:n]
+        out = pd.DataFrame({"objectid": chosen})
+        out["plays"] = out["objectid"].map(counts).fillna(0).astype("int64")
+    else:
+        pool = pd.DataFrame({"objectid": list(dict.fromkeys(int(i) for i in ids))})
+        pool["plays"] = pool["objectid"].map(counts).fillna(0).astype("int64")
+        out = pool[pool["plays"] > 0].sort_values(["plays", "objectid"], ascending=[False, True]).head(n)
+    out = out.reset_index(drop=True)
+    out["counted"] = out["plays"].clip(upper=n).astype("int64")
+    out["to_go"] = (n - out["counted"]).astype("int64")
+    out["done"] = out["counted"] >= n
+    return out
+
+
+def nxn_summary(progress: pd.DataFrame, n: int) -> dict:
+    """Totals for an NxN: games complete k/N, plays counted x/N², plays to go, %.
+
+    Missing games (fewer than N picked) count as N plays to go each.
+    """
+    n = int(n)
+    counted = int(progress["counted"].sum()) if not progress.empty else 0
+    total = n * n
+    return {
+        "games_done": int(progress["done"].sum()) if not progress.empty else 0,
+        "games_picked": len(progress),
+        "counted": counted,
+        "total": total,
+        "to_go": total - counted,
+        "pct": round(counted * 100 / total, 1) if total else 0.0,
+        "complete": counted == total,
+    }

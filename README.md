@@ -14,6 +14,7 @@ A Streamlit web app for exploring your BoardGameGeek collection.
   - 🔥 **Play Purge** — find owned games not played since a cutoff date, candidates to revisit or sell
   - 🎯 **Five and Dime** — track games reaching 5 or 10 plays between a start and end date, or which games *reached* 5 or 10 lifetime plays in that period (and which are closest), with Easy / Normal / Hard / Extreme / Obsessed levels and a copy-ready BGG post (BBCode microbadges)
   - 📊 **Played Each Year** — see a year-by-year breakdown of every game you've played
+  - 🔟 **NxN** — play N different games N times each (e.g. 10x10), auto-picked or declared, with an N×N grid
   - Shared filters: **play-count filter** (min/max lifetime plays) in Play Purge and Five and Dime, and an **Include expansions** checkbox on the Collection tab (display only)
   - Planned challenges and their rules are in [CHALLENGES.md](CHALLENGES.md); the task list is in [docs/TASKS.csv](docs/TASKS.csv)
 
