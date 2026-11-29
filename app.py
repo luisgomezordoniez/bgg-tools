@@ -12,6 +12,7 @@ import datetime as dt
 from bgg_logic import (
     SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_RATED,
     plays_in_period, counts_at, games_in_scope, apply_exclusions,
+    filter_by_play_count,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -226,7 +227,7 @@ def challenge_settings(
     Only the settings named in ``show`` are drawn; the rest keep their default
     so callers can always read every key. Possible names:
     ``start``, ``end``, ``historical``, ``scope``, ``ranking``, ``difficulty``,
-    ``exclusions``.
+    ``exclusions``, ``play_count``.
 
     * ``defaults`` overrides the default value of any setting.
     * ``labels`` overrides a widget label (e.g. "Not played since (cutoff)").
@@ -247,6 +248,9 @@ def challenge_settings(
         "difficulty": None,
         "target":     None,
         "exclusions": [],
+        "min_plays":  0,
+        "max_plays":  None,
+        "include_unplayed": True,
     }
     d.update(defaults or {})
     lab = {
@@ -257,6 +261,9 @@ def challenge_settings(
         "ranking":    "Ranking snapshot",
         "difficulty": "Difficulty",
         "exclusions": "Leave out these games",
+        "min_plays":  "Min lifetime plays",
+        "max_plays":  "Max lifetime plays (blank = no limit)",
+        "include_unplayed": "Include unplayed games",
     }
     lab.update(labels or {})
     out = dict(d)
@@ -321,6 +328,28 @@ def challenge_settings(
                 format_func=lambda i: names_by_id.get(i, str(i)), key=k("exclusions"),
                 help="DST (deferred, sold or traded), games you don't have to hand, pardoned games…",
             )
+
+        if "play_count" in show:
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                out["min_plays"] = st.number_input(
+                    lab["min_plays"], min_value=0, step=1, value=int(d["min_plays"] or 0),
+                    key=k("min_plays"),
+                )
+            with c2:
+                out["max_plays"] = st.number_input(
+                    lab["max_plays"], min_value=0, step=1, value=d["max_plays"],
+                    key=k("max_plays"), placeholder="no limit",
+                    help="e.g. 4 for 'under 5', 9 for 'under 10'.",
+                )
+            with c3:
+                st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
+                out["include_unplayed"] = st.checkbox(
+                    lab["include_unplayed"], value=bool(d["include_unplayed"]),
+                    key=k("include_unplayed"),
+                )
+            if out["max_plays"] is not None and out["max_plays"] < out["min_plays"]:
+                st.caption("⚠️ Max is below min, so only unplayed games (if included) will show.")
     return out
 
 
@@ -1641,7 +1670,7 @@ with tab_challenges:
                 "candidates to play again or to sell. Fetches your full play history."
             )
             purge_set = challenge_settings(
-                "purge", show=["end", "scope", "exclusions"],
+                "purge", show=["end", "scope", "exclusions", "play_count"],
                 defaults={"end": dt.date(2025, 12, 31)},
                 labels={"end": "Not played since (cutoff)"},
                 games=coll,
@@ -1657,6 +1686,10 @@ with tab_challenges:
                     owned_purge = apply_exclusions(
                         games_in_scope(coll, plays_purge, purge_set["scope"]), purge_set["exclusions"]
                     )[["objectid","name"]].copy()
+                    owned_purge = filter_by_play_count(
+                        owned_purge, counts_at(plays_purge),
+                        purge_set["min_plays"], purge_set["max_plays"], purge_set["include_unplayed"],
+                    )[["objectid","name"]]
 
                     if plays_purge.empty:
                         last_played = pd.DataFrame(columns=["objectid","last_played"])
@@ -1696,7 +1729,7 @@ with tab_challenges:
             )
 
             fd_set = challenge_settings(
-                "fd", show=["start", "historical", "scope", "exclusions"],
+                "fd", show=["start", "historical", "scope", "exclusions", "play_count"],
                 defaults={"start": dt.date(2026, 1, 1), "historical": False},
                 games=coll,
             )
@@ -1713,6 +1746,11 @@ with tab_challenges:
                     owned_fd = apply_exclusions(
                         games_in_scope(coll, _ap, fd_set["scope"]), fd_set["exclusions"]
                     )[["objectid","name"]].copy()
+                    # Play-count filter always uses lifetime plays, whatever the start date
+                    owned_fd = filter_by_play_count(
+                        owned_fd, counts_at(_ap),
+                        fd_set["min_plays"], fd_set["max_plays"], fd_set["include_unplayed"],
+                    )[["objectid","name"]]
 
                     if plays_fd.empty:
                         plays_counts = pd.DataFrame(columns=["objectid","plays_in_range"])

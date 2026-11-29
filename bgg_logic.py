@@ -137,3 +137,35 @@ def apply_exclusions(games: pd.DataFrame, excluded_ids) -> pd.DataFrame:
     if not excluded_ids:
         return games
     return games[~games["objectid"].isin(set(excluded_ids))].copy()
+
+
+# ── T09: play-count filter ─────────────────────────────────────────────────────
+def filter_by_play_count(
+    games: pd.DataFrame,
+    lifetime_counts: pd.Series,
+    min_plays: int | None = 0,
+    max_plays: int | None = None,
+    include_unplayed: bool = True,
+) -> pd.DataFrame:
+    """Keep games whose lifetime play count is within ``[min_plays, max_plays]``.
+
+    * ``lifetime_counts`` maps ``objectid`` → plays (e.g. ``counts_at(plays)``);
+      games missing from it have 0 plays.
+    * ``max_plays=None`` means no upper limit.
+    * Unplayed games (0 plays) are kept only when ``include_unplayed`` is True,
+      whatever ``min_plays`` says; they're dropped when it's False even if
+      ``min_plays`` is 0.
+
+    Returns a copy of ``games`` with a ``lifetime_plays`` column added.
+    """
+    out = games.copy()
+    counts = lifetime_counts if lifetime_counts is not None else pd.Series(dtype="int64")
+    out["lifetime_plays"] = out["objectid"].map(counts).fillna(0).astype("int64")
+    lo = int(min_plays or 0)
+    played = out["lifetime_plays"] > 0
+    keep = played & (out["lifetime_plays"] >= lo)
+    if max_plays is not None:
+        keep &= out["lifetime_plays"] <= int(max_plays)
+    if include_unplayed:
+        keep |= ~played
+    return out[keep].copy()
