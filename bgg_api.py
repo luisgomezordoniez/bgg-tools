@@ -120,3 +120,4 @@ def parse_thing_links(root: ET.Element | None, link_type: str = "boardgameexpans
             ],
         })
     return out
+
