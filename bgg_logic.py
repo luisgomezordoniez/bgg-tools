@@ -84,3 +84,56 @@ def counts_at(
     to get zeros.
     """
     return counts_in_period(plays, None, as_of, include_incomplete)
+
+
+# ── T08: game scope ────────────────────────────────────────────────────────────
+SCOPE_OWNED = "Owned only"
+SCOPE_COLLECTION = "All in collection"
+SCOPE_PLAYED = "All played games"
+SCOPE_RATED = "All rated games"
+SCOPES = [SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_PLAYED, SCOPE_RATED]
+
+
+def games_in_scope(coll: pd.DataFrame, plays: pd.DataFrame | None, scope: str) -> pd.DataFrame:
+    """Return the games (``objectid``, ``name``) that a challenge should look at.
+
+    * Owned only        – collection rows with ``own`` True.
+    * All in collection – every collection row (owned, previously owned, rated,
+                          played, …; whatever ``fetch_collection`` kept).
+    * All played games  – every game with at least one logged play, *including*
+                          games that aren't in the collection (name from the play).
+    * All rated games   – collection rows with a user rating.
+
+    Extra collection columns (rank, year, …) are kept when the game is in the
+    collection, so callers can still use them.
+    """
+    if scope not in SCOPES:
+        raise ValueError(f"Unknown scope: {scope!r}")
+    coll = coll if coll is not None else pd.DataFrame(columns=["objectid", "name"])
+
+    if scope == SCOPE_OWNED:
+        out = coll[coll["own"].fillna(False).astype(bool)] if "own" in coll else coll.iloc[0:0]
+    elif scope == SCOPE_COLLECTION:
+        out = coll
+    elif scope == SCOPE_RATED:
+        out = coll[coll["rating"].notna()] if "rating" in coll else coll.iloc[0:0]
+    else:  # played
+        if plays is None or plays.empty:
+            return coll.iloc[0:0].copy()
+        played = (
+            plays.groupby("objectid", as_index=False)
+            .agg(game_name=("game_name", "first") if "game_name" in plays else ("objectid", "first"))
+        )
+        out = played.merge(coll, on="objectid", how="left")
+        if "name" not in out:
+            out["name"] = None
+        out["name"] = out["name"].where(out["name"].notna() & (out["name"] != ""), out["game_name"])
+        out = out.drop(columns=["game_name"])
+    return out.drop_duplicates("objectid").reset_index(drop=True).copy()
+
+
+def apply_exclusions(games: pd.DataFrame, excluded_ids) -> pd.DataFrame:
+    """Drop games whose ``objectid`` is in ``excluded_ids`` (DST, pardoned, …)."""
+    if not excluded_ids:
+        return games
+    return games[~games["objectid"].isin(set(excluded_ids))].copy()
