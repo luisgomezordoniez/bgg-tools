@@ -356,6 +356,9 @@ def challenge_settings(
 
 # ── BGG API helpers ─────────────────────────────────────────────────────────────
 BGG_API = "https://boardgamegeek.com/xmlapi2"
+# BGG answers are cached for an hour, so loading the same user again is fast.
+# The sidebar's "Refresh from BGG" checkbox clears the caches first.
+BGG_CACHE_TTL = 3600
 
 def get_token() -> str:
     """BGG API token: session (if ever set), then .streamlit/secrets.toml, then the
@@ -383,7 +386,7 @@ def _get_xml(url: str, params: dict) -> ET.Element | None:
     """
     return bgg_get_xml(url, params, token=get_token())
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
 def fetch_collection(username: str, expansions: bool = False) -> pd.DataFrame:
     """Fetch a user's BGG collection including status, last-modified date, and original name.
 
@@ -559,16 +562,18 @@ def _fetch_game_details_uncached(game_ids: tuple) -> pd.DataFrame:
     )
 
 
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
 def fetch_game_details(game_ids: tuple) -> pd.DataFrame:
     return _fetch_game_details_uncached(game_ids)
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
 def fetch_plays(username: str, start_date: str = "", end_date: str = "") -> pd.DataFrame:
     """Fetch all logged plays for a user between start_date and end_date (YYYY-MM-DD).
     Returns one row per play (quantity is expanded) with columns:
-    date, objectid, game_name, incomplete (True when BGG's play@incomplete is set)."""
+    date, objectid, game_name, incomplete (True when BGG's play@incomplete is set),
+    is_expansion (True when the played item is an expansion; /plays?subtype=boardgame
+    returns those too)."""
     all_rows = []
     page = 1
     while True:
@@ -595,12 +600,16 @@ def fetch_plays(username: str, start_date: str = "", end_date: str = "") -> pd.D
             objectid = int(item_el.attrib.get("objectid", 0))
             game_name = item_el.attrib.get("name", "")
             incomplete = play.attrib.get("incomplete", "0") == "1"
+            # An expansion play is tagged with both boardgame and boardgameexpansion
+            subtypes = {s.attrib.get("value", "") for s in item_el.findall("subtypes/subtype")}
+            is_expansion = "boardgameexpansion" in subtypes
             for _ in range(quantity):
                 all_rows.append({
-                    "date":       date_str,
-                    "objectid":   objectid,
-                    "game_name":  game_name,
-                    "incomplete": incomplete,
+                    "date":         date_str,
+                    "objectid":     objectid,
+                    "game_name":    game_name,
+                    "incomplete":   incomplete,
+                    "is_expansion": is_expansion,
                 })
         # BGG paginates at 100 plays/page
         total = int(root.attrib.get("total", 0))
@@ -610,7 +619,7 @@ def fetch_plays(username: str, start_date: str = "", end_date: str = "") -> pd.D
         time.sleep(1.0)  # be kind to the API between pages
 
     if not all_rows:
-        return pd.DataFrame(columns=["date", "objectid", "game_name", "incomplete"])
+        return pd.DataFrame(columns=["date", "objectid", "game_name", "incomplete", "is_expansion"])
     df = pd.DataFrame(all_rows)
     df["date"] = pd.to_datetime(df["date"], errors="coerce")
     return df.dropna(subset=["date"]).reset_index(drop=True)
@@ -623,6 +632,11 @@ with st.sidebar:
     username = st.text_input("Your BGG username", placeholder=" ", key="sb_username")
 
     load_btn = st.button("🎲 Load everything", use_container_width=True)
+    refresh_bgg = st.checkbox(
+        "Refresh from BGG", value=False, key="sb_refresh",
+        help="BGG data is kept for an hour. Tick this to fetch everything again "
+             "(e.g. right after logging new plays).",
+    )
     if load_btn and not get_token():
         st.error(
             "No BGG API token found. Add `BGG_TOKEN = \"...\"` to `.streamlit/secrets.toml` "
@@ -636,10 +650,11 @@ with st.sidebar:
 
         progress = st.sidebar.progress(0, text="Fetching collection…")
 
-        # Clear cached data so we always get fresh results
-        fetch_collection.clear()
-        fetch_game_details.clear()
-        fetch_plays.clear()
+        # Cached for an hour (BGG_CACHE_TTL); only fetch again when asked to
+        if refresh_bgg:
+            fetch_collection.clear()
+            fetch_game_details.clear()
+            fetch_plays.clear()
 
         # Step 1 — collection (base games only; every tab uses this)
         try:
@@ -1251,7 +1266,7 @@ with tab_mechanics:
             coll = st.session_state["collection"].query("own == True")
             owned_ids = tuple(coll["objectid"].tolist())
 
-            # Fetch on demand — @st.cache_data (ttl=600s) avoids redundant API calls.
+            # Fetch on demand — @st.cache_data (1 hour, BGG_CACHE_TTL) avoids repeat API calls.
             if "game_details" not in st.session_state or st.session_state["game_details"].empty:
                 n_chunks = max(1, (len(owned_ids) + 49) // 50)
                 with st.spinner(f"Fetching mechanics for {len(owned_ids)} games ({n_chunks} requests, ~{n_chunks*2}s)…"):
