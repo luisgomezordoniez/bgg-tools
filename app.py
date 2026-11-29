@@ -13,7 +13,7 @@ from bgg_api import BGGError, BGGAuthError, get_xml as bgg_get_xml
 from bgg_logic import (
     SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_RATED,
     plays_in_period, counts_at, games_in_scope, apply_exclusions,
-    filter_by_play_count,
+    filter_by_play_count, plays_problem,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -631,7 +631,7 @@ with st.sidebar:
         )
     elif load_btn and username:
         username = username.strip()
-        for key in ["collection", "expansions", "all_plays", "game_details"]:
+        for key in ["collection", "expansions", "all_plays", "plays_error", "game_details"]:
             st.session_state.pop(key, None)
 
         progress = st.sidebar.progress(0, text="Fetching collection…")
@@ -665,8 +665,9 @@ with st.sidebar:
             try:
                 st.session_state["all_plays"] = fetch_plays(username)
             except Exception as e:
+                # Leave all_plays unset so the Challenges tab says it failed, not "no plays"
                 st.warning(f"⚠️ Play history failed: {e} Challenges won't work until it loads.")
-                st.session_state["all_plays"] = pd.DataFrame(columns=["date","objectid","game_name","incomplete"])
+                st.session_state["plays_error"] = str(e)
 
         st.session_state["collection"] = df_raw
         st.session_state["username"]   = username
@@ -680,9 +681,12 @@ with st.sidebar:
         n_exp = len(st.session_state.get("expansions", pd.DataFrame()))
         if n_exp:
             st.caption(f"+ {n_exp} expansions (shown in the Collection tab)")
-    if "all_plays" in st.session_state and not st.session_state["all_plays"].empty:
+    if "all_plays" in st.session_state:
         np_ = len(st.session_state["all_plays"])
-        st.success(f"🎮 {np_:,} plays")
+        if np_:
+            st.success(f"🎮 {np_:,} plays")
+        else:
+            st.info("🎮 No plays logged on BGG for this user.")
 
     # ── Powered by BGG (required by XML API Terms of Use) ──
     st.markdown("---")
@@ -1451,8 +1455,11 @@ with tab_challenges:
                 labels={"start": "Fetch plays from", "end": "Fetch plays until"},
             )
             if st.button("Load play calendar", key="btn_calendar"):
-                if "all_plays" not in st.session_state or st.session_state["all_plays"].empty:
-                    st.warning("Click **🎲 Load everything** in the sidebar first.")
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
                 else:
                     plays_df = plays_in_period(
                         st.session_state["all_plays"], cal_set["start"], cal_set["end"]
@@ -1555,8 +1562,11 @@ with tab_challenges:
                 games=coll,
             )
             if st.button("Load Centuries", key="btn_centuries"):
-                if "all_plays" not in st.session_state or st.session_state["all_plays"].empty:
-                    st.warning("Click **🎲 Load everything** in the sidebar first.")
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
                 else:
                     _ap = st.session_state["all_plays"]
                     plays_cen = plays_in_period(_ap, cen_set["start"], cen_set["end"])
@@ -1641,8 +1651,11 @@ with tab_challenges:
                 games=coll,
             )
             if st.button("Load Archaeologist", key="btn_arch"):
-                if "all_plays" not in st.session_state or st.session_state["all_plays"].empty:
-                    st.warning("Click **🎲 Load everything** in the sidebar first.")
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
                 else:
                     _ap = st.session_state["all_plays"]
                     plays_arch = plays_in_period(_ap, arch_set["start"], arch_set["end"])
@@ -1722,8 +1735,11 @@ with tab_challenges:
             purge_cutoff = purge_set["end"]
 
             if st.button("Run Play Purge", key="btn_purge"):
-                if "all_plays" not in st.session_state or st.session_state["all_plays"].empty:
-                    st.warning("Click **🎲 Load everything** in the sidebar first.")
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
                 else:
                     plays_purge = st.session_state["all_plays"].copy()
 
@@ -1780,8 +1796,11 @@ with tab_challenges:
             fd_target = st.number_input("Play target per game", min_value=1, value=5, step=1, key="fd_target")
 
             if st.button("Load Five Dimes", key="btn_fd"):
-                if "all_plays" not in st.session_state or st.session_state["all_plays"].empty:
-                    st.warning("Click **🎲 Load everything** in the sidebar first.")
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
                 else:
                     _ap = st.session_state["all_plays"]
                     # Historical off: plays from the start date up to today. On: lifetime plays.
@@ -1874,8 +1893,11 @@ with tab_challenges:
             )
 
             if st.button("Load year breakdown", key="btn_peryear"):
-                if "all_plays" not in st.session_state or st.session_state["all_plays"].empty:
-                    st.warning("Click **🎲 Load everything** in the sidebar first.")
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
                 else:
                     _ap = st.session_state["all_plays"]
                     plays_py = plays_in_period(_ap, py_set["start"], py_set["end"])

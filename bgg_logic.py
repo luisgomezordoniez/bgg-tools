@@ -170,3 +170,24 @@ def filter_by_play_count(
         keep |= ~played
     return out[keep].copy()
 
+
+# ── Play-history guard ─────────────────────────────────────────────────────────
+NO_PLAYS_MESSAGE = "No plays logged on BGG for this user."
+NOT_LOADED_MESSAGE = "Click **🎲 Load everything** in the sidebar first."
+
+
+def plays_problem(all_plays: pd.DataFrame | None, error: str | None = None):
+    """Why a play-based tool can't run yet, as ``(level, message)``; None when it can.
+
+    * play history failed to load      → ("warning", "...try again")
+    * nothing loaded yet               → ("warning", NOT_LOADED_MESSAGE)
+    * loaded, but the user has 0 plays → ("info", NO_PLAYS_MESSAGE)
+    """
+    if error:
+        return ("warning", f"⚠️ Play history didn't load: {error} "
+                           "Click **🎲 Load everything** to try again.")
+    if all_plays is None:
+        return ("warning", NOT_LOADED_MESSAGE)
+    if all_plays.empty:
+        return ("info", NO_PLAYS_MESSAGE)
+    return None
