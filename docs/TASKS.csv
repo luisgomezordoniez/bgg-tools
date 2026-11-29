@@ -8,7 +8,7 @@ T06,plays_in_period() and counts_at(date) helpers,Building block,1,⭐⭐⭐,To 
 T07,Store play@incomplete as a column,Building block,1,⭐⭐,To do,,Spec,Each challenge decides whether incomplete plays count.
 T08,Game scope filter,Building block,1,⭐⭐⭐,To do,T05,Spec,Owned only · All in collection · All played games · All rated games.
 T09,Play-count filter (min/max lifetime plays),Forum request,1,⭐⭐⭐,To do,T05,"Olaf Slomp, TA MN","Include/exclude unplayed games and thresholds like under 5 or under 10. Use in Play Purge, Five and Dime and H-Index. Promised Oct 10."
-T10,Expansions filter (include/exclude),Forum request,1,⭐⭐,To do,T05,TA MN,"Collection currently excludes expansions; make it a toggle (excludesubtype=boardgameexpansion). Decide per challenge whether expansion plays count."
+T10,Expansions filter (include/exclude),Forum request,1,⭐⭐,To do,T05,TA MN,"Load expansions once with the collection (subtype=boardgameexpansion) and keep them in their own DataFrame. Add an Include expansions checkbox on the Collection tab only, as a display option (no reload). Challenges, Compatibility and other tabs stay base-games only."
 T11,Five and Dime: start/end date filter,Challenge change,2,⭐⭐⭐,To do,"T05, T06",Chuck Berry,"Show games that reached 5 or 10 lifetime plays within the range (count before start < target, count at end ≥ target), and games closest to 5 or 10."
 T12,Five and Dime: level presets,Challenge change,2,⭐⭐,To do,T11,Spec,"Easy / Normal / Hard / Extreme / Obsessed; count games that reached ≥5 and ≥10."
 T13,Create NxN (10x10) challenge,New challenge,2,⭐⭐⭐,To do,"T05, T06",Spec,"Auto or declared games; N×N grid and per-game progress bars."

@@ -44,7 +44,7 @@ are `{prefix}_set_<name>`. The ranking snapshot only offers **Live ranks** until
 | **Difficulty** | the challenge's levels + **Custom** | Fills in the target from the challenge's levels. Custom lets the user type their own. |
 | **Exclusions** | a list of games to leave out | Covers DST (Deferred, Sold or Traded), games you don't have to hand, games you keep but won't play, or a game you've decided to pardon. |
 | **Play-count filter** | min / max lifetime plays · include unplayed games | Narrows the game list by lifetime plays, e.g. "under 5", "under 10", or "only games I've played". See below. |
-| **Include expansions** | sidebar toggle (off by default) | Whether owned expansions appear in the collection. See below. |
+| **Include expansions** | checkbox in the **Collection tab** only (off by default) | A display option for the collection list. Challenges and other tabs always use base games. See below. |
 
 **Play-count filter** (forum request: Olaf Slomp, TA MN).
 - *Settings:* **Min lifetime plays** (default 0), **Max lifetime plays** (blank = no limit),
@@ -56,10 +56,13 @@ are `{prefix}_set_<name>`. The ranking snapshot only offers **Live ranks** until
 - *Used by:* Play Purge, Five and Dime, and H-Index once it's built.
 
 **Expansions filter** (forum request: TA MN).
-- *Setting:* a sidebar toggle **Include expansions**, off by default so the app behaves as before.
-- *Data:* the collection call keeps `excludesubtype=boardgameexpansion` for base games, and a
-  second call with `subtype=boardgameexpansion` returns the expansions. The app keeps both, with an
-  `is_expansion` column, and the toggle decides which rows the tabs see.
+- *Setting:* an **Include expansions** checkbox in the **Collection tab** only, off by default.
+  It's a display option: it adds expansions to what that tab shows, with no reload.
+- *Data:* **Load everything** fetches base games (`excludesubtype=boardgameexpansion`, as before)
+  and, in a second call, the expansions (`subtype=boardgameexpansion`). Expansions are kept in their
+  own DataFrame (`st.session_state["expansions"]`, with `is_expansion = True`).
+- *Everywhere else* (Challenges, Compatibility, Mechanics) uses base games only, exactly as before.
+  A challenge that needs expansions (e.g. the Expansions challenge) reads `expansions` directly.
 - *Plays:* expansion plays are logged against the expansion's own `objectid`. Each challenge
   decides whether they count; the overview table's notes say which.
 
@@ -76,7 +79,7 @@ are `{prefix}_set_<name>`. The ranking snapshot only offers **Live ranks** until
 | Data | Where it comes from | Status |
 |---|---|---|
 | Plays (date, game, quantity) | `/plays`, full history → `all_plays` | ✅ already loaded |
-| Collection (own status, user rating, number of plays, year published, rank) | `/collection?stats=1` (expansions excluded) | ✅ already loaded |
+| Collection (own status, user rating, number of plays, year published, rank) | `/collection?stats=1&excludesubtype=boardgameexpansion` → `collection`; `subtype=boardgameexpansion` → `expansions` (separate) | ✅ already loaded; expansions only shown in the Collection tab when its checkbox is on |
 | Mechanics, weight, playing time | `/thing?stats=1` → `game_details` | ✅ loaded, but only when the Mechanics tab asks for it |
 | **Categories, families, designers** | `/thing` `link[@type=boardgamecategory / boardgamefamily / boardgamedesigner]` | ❌ **to add** in `_fetch_game_details_uncached` (the same request that already returns mechanics) |
 | Details for games you played but don't own | `/thing` for the IDs that appear in `all_plays` | ❌ to add: needed when the scope is "All played games" |
@@ -125,7 +128,7 @@ the challenge period, **L** means lifetime plays.
 | Filter | Status | Used by | Priority |
 |---|---|---|:-:|
 | Play-count filter (min/max lifetime plays) | **exists** (T09) in Play Purge and Five and Dime; H-Index when built | Play Purge, Five and Dime, H-Index | ⭐⭐⭐ |
-| Include expansions toggle | planned | collection (all tabs); each challenge decides on expansion plays | ⭐⭐ |
+| Include expansions checkbox | **exists** (T10), Collection tab only, off by default | Collection tab display; other tabs use base games only | ⭐⭐ |
 
 ---
 
