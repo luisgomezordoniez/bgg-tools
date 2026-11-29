@@ -14,6 +14,8 @@ A Streamlit web app for exploring your BoardGameGeek collection.
   - 🔥 **Play Purge** — find owned games not played since a cutoff date, candidates to revisit or sell
   - 🎯 **Five Dimes** — track which owned games have reached a target play count since a start date
   - 📊 **Played Each Year** — see a year-by-year breakdown of every game you've played
+  - Shared filters: **play-count filter** (min/max lifetime plays) in Play Purge and Five Dimes, and an **Include expansions** toggle in the sidebar
+  - Planned challenges and their rules are in [CHALLENGES.md](CHALLENGES.md); the task list is in [docs/TASKS.csv](docs/TASKS.csv)
 
 ## Setup
 
