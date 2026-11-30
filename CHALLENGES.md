@@ -112,7 +112,7 @@ the challenge period, **L** means lifetime plays.
 | Through the Years | **built** (T24) | P | All played | year published for unowned games | ⭐⭐ |
 | Old but Good | **built** (T25) | P | All played | year published | ⭐⭐ |
 | Families / Categories / Mechanics | **built** (T22) | P | Owned / All rated | families, categories (`/thing`) | ⭐⭐ |
-| Favorite Designer | planned | P | Owned / All played | designers (`/thing`) | ⭐⭐ |
+| Favorite Designer | **built** (T23) | P | Owned / All played | designers (`/thing`) | ⭐⭐ |
 | Expansions | **built** (T19) | P | Owned | owned expansions + their base game (`/thing` inbound link) | ⭐⭐ |
 | More/Most Plays | under study | L | All played | **every user's plays per game** (scheduled tally job) | ⭐⭐ |
 | GHI Support | under study | L | All played | **every user's plays per game** (scheduled tally job) | ⭐⭐ |
@@ -452,6 +452,12 @@ Online, offline and solo all count. Expansions can count as separate games.
 **Setup:** designers (pick from those in your collection), x games each, or "all owned", level, period.
 **Calculation.** For each designer: distinct games played in the period, compared with x or with their owned games.
 **Output:** a card for each designer (games played / target) and the games left to play.
+
+**Built (T23):** sub-tab ✏️ Favorite Designer. **Load designers** reads the designers of the games in
+scope from `/thing` (cached 24 h); then pick designers (sorted by different games played in the period, then
+owned), the goal (*x games each*, with an editable number per designer for bonuses like 5x5 + 1, or *All owned
+games*) and the level (Easy 1 · Normal 3 · Hard 4 or 1 all-owned · Extreme 5 or 2 · Obsessed 7 or 3 designers).
+"(Uncredited)" is ignored. Code: `designer_options()`, `designer_progress()`, `designer_summary()` in `bgg_logic.py`.
 
 #### Expansions
 **Rules.** Get your owned expansions to the table: play base games that have at least one

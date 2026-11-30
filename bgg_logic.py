@@ -1432,3 +1432,88 @@ def old_but_good(games: pd.DataFrame, plays: pd.DataFrame, cutoff_year: int,
     unplayed["year"] = map_ids(uo, old).astype("int64") if len(uo) else pd.Series(dtype="int64")
     unplayed = unplayed.sort_values(["year", "name"], kind="stable").reset_index(drop=True)
     return {"played": played, "unplayed_owned": unplayed}
+
+
+# ── T23: Favorite Designer ─────────────────────────────────────────────────────
+DESIGNER_LEVELS = {
+    # level: (designers needed with x games each, or designers needed with all owned games)
+    "Easy": (1, None), "Normal": (3, None), "Hard": (4, 1), "Extreme": (5, 2), "Obsessed": (7, 3),
+}
+DESIGNER_SKIP = {"(Uncredited)"}
+FDZ_EACH = "x games each"
+FDZ_ALL = "All owned games"
+
+
+def _designer_games(links: dict, ids) -> dict:
+    """designer → [objectid, …] for the games in ``ids``."""
+    out = {}
+    for g in ids:
+        for d in links.get(int(g), ()):
+            if d and d not in DESIGNER_SKIP:
+                out.setdefault(d, []).append(int(g))
+    return out
+
+
+def designer_options(scope_games: pd.DataFrame, links: dict, plays: pd.DataFrame,
+                     start=None, end=None, owned_ids=(), include_incomplete: bool = True) -> pd.DataFrame:
+    """Designers of the games in scope: ``designer``, ``played`` (different games
+    played in the period), ``owned``, ``in_scope``. Most played first, then most owned."""
+    cols = ["designer", "played", "owned", "in_scope"]
+    if scope_games is None or scope_games.empty or not links:
+        return pd.DataFrame(columns=cols)
+    ids = [int(g) for g in scope_games["objectid"].drop_duplicates()]
+    first = first_play_dates(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="datetime64[ns]")
+    played, owned = set(int(g) for g in first.index), {int(g) for g in owned_ids}
+    rows = [{"designer": d, "played": len(set(gs) & played), "owned": len(set(gs) & owned),
+             "in_scope": len(set(gs))} for d, gs in _designer_games(links, ids).items()]
+    out = pd.DataFrame(rows, columns=cols)
+    return out.sort_values(["played", "owned", "designer"], ascending=[False, False, True],
+                           kind="stable").reset_index(drop=True)
+
+
+def designer_progress(designers: list, targets: dict, scope_games: pd.DataFrame, links: dict,
+                      plays: pd.DataFrame, start=None, end=None, owned_ids=(),
+                      mode: str = FDZ_EACH, include_incomplete: bool = True) -> pd.DataFrame:
+    """One row per chosen designer, in the order given.
+
+    Different games by the designer, in scope, with a play in the period count
+    (first play order). ``targets`` maps designer → x games; with ``mode`` =
+    "All owned games" the target is the number of owned games by the designer and
+    only owned games count. Columns: ``designer``, ``played``, ``played_names``,
+    ``target``, ``done``, ``candidates`` (owned games not played in the period),
+    ``candidate_names``.
+    """
+    cols = ["designer", "played", "played_names", "target", "done", "candidates", "candidate_names"]
+    sg = scope_games if scope_games is not None else pd.DataFrame(columns=["objectid", "name"])
+    names = sg.drop_duplicates("objectid").set_index("objectid")["name"].astype(str).to_dict() if len(sg) else {}
+    first = first_play_dates(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="datetime64[ns]")
+    owned = {int(g) for g in owned_ids}
+    by_d = _designer_games(links, list(names))
+    rows = []
+    for d in designers:
+        games = sorted(set(by_d.get(d, [])))
+        if mode == FDZ_ALL:
+            games = [g for g in games if g in owned]
+        played = sorted((g for g in games if g in first.index), key=lambda g: (first[g], names.get(g, "")))
+        cand = sorted((g for g in games if g in owned and g not in first.index),
+                      key=lambda g: names.get(g, "").lower())
+        target = len(games) if mode == FDZ_ALL else int(targets.get(d, 0) or 0)
+        rows.append({"designer": d, "played": played, "played_names": [names.get(g, str(g)) for g in played],
+                     "target": target, "done": target > 0 and len(played) >= target,
+                     "candidates": cand, "candidate_names": [names.get(g, str(g)) for g in cand]})
+    return pd.DataFrame(rows, columns=cols)
+
+
+def designer_summary(progress: pd.DataFrame, level: str | None = None, mode: str = FDZ_EACH) -> dict:
+    """Games counted (each designer capped at its target) against the total target,
+    designers done, and whether ``level`` is met."""
+    if progress is None or progress.empty:
+        return {"counted": 0, "needed": 0, "designers_done": 0, "level_done": False, "level_need": None}
+    counted = int(sum(min(len(p), t) for p, t in zip(progress["played"], progress["target"])))
+    needed = int(progress["target"].sum())
+    done = int(progress["done"].sum())
+    need = None
+    if level in DESIGNER_LEVELS:
+        need = DESIGNER_LEVELS[level][1 if mode == FDZ_ALL else 0]
+    return {"counted": counted, "needed": needed, "designers_done": done,
+            "level_done": need is not None and done >= need, "level_need": need}

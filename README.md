@@ -23,6 +23,7 @@ A Streamlit web app for exploring your BoardGameGeek collection.
   - 🧬 **Families / Categories / Mechanics** — play games from as many families, categories or mechanics as you can; each game counts once, up to 3 per item
   - 📆 **Through the Years** — a game published in every year from a start year, with owned candidates for the missing years
   - 🏛️ **Old but Good** — different games published before a cutoff year, against Easy 9 … Obsessed 81
+  - ✏️ **Favorite Designer** — different games by your favorite designers, x each or all you own
   - Shared filters: **play-count filter** (min/max lifetime plays) in Play Purge and Five and Dime, and an **Include expansions** checkbox on the Collection tab (display only)
   - Planned challenges and their rules are in [CHALLENGES.md](CHALLENGES.md); the task list is in [docs/TASKS.csv](docs/TASKS.csv)
 

@@ -34,6 +34,7 @@ from bgg_logic import (
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
     game_links, fcm_challenge, fcm_summary,
     through_the_years, OLD_BUT_GOOD_LEVELS, old_but_good,
+    DESIGNER_LEVELS, FDZ_EACH, FDZ_ALL, designer_options, designer_progress, designer_summary,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -1653,7 +1654,7 @@ with tab_challenges:
             sub_calendar, sub_centuries,
             sub_purge, sub_fivedimes, sub_byyear,
             sub_nxn, sub_stair, sub_hindex, sub_diversity, sub_magic, sub_deepdive,
-            sub_expansions, sub_fcm, sub_tty, sub_obg,
+            sub_expansions, sub_fcm, sub_tty, sub_obg, sub_fdz,
         ) = st.tabs([
             "📅 Play Calendar",
             "🗂️ Centuries",
@@ -1670,6 +1671,7 @@ with tab_challenges:
             "🧬 Families / Categories / Mechanics",
             "📆 Through the Years",
             "🏛️ Old but Good",
+            "✏️ Favorite Designer",
         ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
@@ -3175,4 +3177,108 @@ with tab_challenges:
                         _un = _un[["bgg_url", "name", "year"]]
                         _un.columns = ["BGG", "Game", "Year"]
                         st.dataframe(_un, width="stretch", hide_index=True, column_config={"BGG": LINK_COL})
+
+        # ── FAVORITE DESIGNER (T23) ───────────────────────────────────────────
+        with sub_fdz:
+            st.markdown("#### ✏️ Favorite Designer")
+            st.markdown(
+                "Choose favorite designers and play several **different games** by each in the "
+                "period (online, offline and solo all count). Either x games from each designer, "
+                "or all the games you own by them. Click **Load designers** first: it reads the "
+                "designers of the games in your scope from BGG."
+            )
+            fdz_set = challenge_settings(
+                "fdz", show=["start", "end", "scope", "exclusions"],
+                defaults={"scope": SCOPE_PLAYED}, games=coll,
+            )
+            c1, c2 = st.columns(2)
+            with c1:
+                fdz_level = st.selectbox("Level", list(DESIGNER_LEVELS), index=1, key="fdz_level")
+            with c2:
+                fdz_mode = st.radio("Goal", [FDZ_EACH, FDZ_ALL], horizontal=True, key="fdz_mode")
+            _need_each, _need_all = DESIGNER_LEVELS[fdz_level]
+            if fdz_mode == FDZ_ALL and _need_all is None:
+                st.caption(f"{fdz_level} has no 'all owned games' option; it needs "
+                           f"{_need_each} designer(s) with x games each.")
+            else:
+                _n = _need_all if fdz_mode == FDZ_ALL else _need_each
+                st.caption(f"{fdz_level}: {_n} designer(s)"
+                           + (" with all their owned games played." if fdz_mode == FDZ_ALL else " with x games each."))
+
+            if st.button("Load designers", key="btn_fdz"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                else:
+                    _ap = st.session_state["all_plays"]
+                    _scope = apply_exclusions(
+                        games_in_scope(coll, _ap, fdz_set["scope"], need_details=True), fdz_set["exclusions"]
+                    )
+                    try:
+                        st.session_state["fdz_data"] = {
+                            "scope": _scope, "links": scope_links(_scope, "designers"),
+                            "settings": (fdz_set["start"], fdz_set["end"], fdz_set["scope"],
+                                         tuple(fdz_set["exclusions"])),
+                        }
+                    except BGGError as e:
+                        st.error(f"Couldn't load game details from BGG: {e}")
+
+            fdz_data = st.session_state.get("fdz_data")
+            if fdz_data and "all_plays" in st.session_state:
+                _ap = st.session_state["all_plays"]
+                if fdz_data["settings"] != (fdz_set["start"], fdz_set["end"], fdz_set["scope"],
+                                            tuple(fdz_set["exclusions"])):
+                    st.caption("⚠️ Settings changed since the last load: click **Load designers** again.")
+                _owned_ids = coll.loc[coll["own"].fillna(False).astype(bool), "objectid"]
+                fdz_opts = designer_options(fdz_data["scope"], fdz_data["links"], _ap,
+                                            fdz_set["start"], fdz_set["end"], owned_ids=_owned_ids)
+                if fdz_opts.empty:
+                    st.info("No designers found for the games in this scope.")
+                else:
+                    _label = {r.designer: f"{r.designer} ({r.played} played, {r.owned} owned)"
+                              for r in fdz_opts.itertuples()}
+                    _default_n = (_need_all if fdz_mode == FDZ_ALL and _need_all else _need_each) or 1
+                    fdz_pick = st.multiselect(
+                        "Your designers", list(fdz_opts["designer"]),
+                        default=list(fdz_opts["designer"][:_default_n]), format_func=lambda d: _label[d],
+                        key="fdz_pick", help="Sorted by different games played in the period, then owned.",
+                    )
+                    fdz_targets = {}
+                    if fdz_mode == FDZ_EACH and fdz_pick:
+                        fdz_x = st.number_input("x games each", min_value=1, value=5, step=1, key="fdz_x")
+                        _ed = st.data_editor(
+                            pd.DataFrame({"Designer": fdz_pick, "Games": [int(fdz_x)] * len(fdz_pick)}),
+                            disabled=["Designer"], hide_index=True, key=f"fdz_targets_{int(fdz_x)}",
+                            column_config={"Games": st.column_config.NumberColumn(min_value=1, step=1)},
+                        )
+                        fdz_targets = dict(zip(_ed["Designer"], _ed["Games"].fillna(int(fdz_x)).astype(int)))
+                        st.caption("Change a designer's number for a bonus game, e.g. 5x5 + 1.")
+                    fdz_prog = designer_progress(
+                        fdz_pick, fdz_targets, fdz_data["scope"], fdz_data["links"], _ap,
+                        fdz_set["start"], fdz_set["end"], owned_ids=_owned_ids, mode=fdz_mode,
+                    )
+                    fdz_sum = designer_summary(fdz_prog, fdz_level, fdz_mode)
+                    if not fdz_prog.empty:
+                        metric_cards([
+                            ("Games counted", f"{fdz_sum['counted']} / {fdz_sum['needed']}"),
+                            ("Designers done", f"{fdz_sum['designers_done']} / {len(fdz_prog)}"),
+                            (f"{fdz_level} needs", f"{fdz_sum['level_need'] or '—'} designer(s)"),
+                        ])
+                        if fdz_sum["level_done"]:
+                            st.success(f"🎉 {fdz_level} level reached.")
+                        square_rows([
+                            (f"{'✅ ' if r.done else ''}{r.designer}: {len(r.played)}/{r.target}",
+                             min(len(r.played), r.target), r.target)
+                            for r in fdz_prog.itertuples()
+                        ])
+                        st.markdown("")
+                        fdz_tbl = pd.DataFrame({
+                            "Designer": fdz_prog["designer"],
+                            "Played": [f"{len(p)}/{t}" for p, t in zip(fdz_prog["played"], fdz_prog["target"])],
+                            "Games played": fdz_prog["played_names"].map(lambda x: ", ".join(x) or "—"),
+                            "Owned, not played yet": fdz_prog["candidate_names"].map(lambda x: ", ".join(x) or "—"),
+                        })
+                        st.dataframe(fdz_tbl, width="stretch", hide_index=True)
 
