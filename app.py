@@ -3120,7 +3120,7 @@ with tab_challenges:
                 "Three BGG geeklists with the same rules: play games from as many **families**, "
                 "**categories** or **mechanics** as you can this year. Each game counts for one "
                 "item only, and up to 3 games count per item. The level is the number of games "
-                "placed. Games are placed by filling the items with the fewest played games first."
+                "placed. Games are placed so that as many as possible count (a maximum matching)."
             )
             fcm_kind = st.radio("Type", list(FCM_KINDS), index=2, horizontal=True, key="fcm_kind")
             fcm_set = challenge_settings(

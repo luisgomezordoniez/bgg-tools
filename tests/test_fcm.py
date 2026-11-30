@@ -22,16 +22,75 @@ def test_game_links_first_frame_wins_and_skips_missing():
     assert game_links(a, col="designers") == {}
 
 
-def test_place_games_fewest_options_first():
-    # item "Rare" has only game 1; "Common" has 1, 2, 3, 4. Greedy by item size
-    # puts 1 in Rare, so Common gets 2, 3, 4 (cap 3).
-    out = place_games({"Common": [1, 2, 3, 4], "Rare": [1]}, cap=3,
-                      game_items={1: ("Common", "Rare"), 2: ("Common",), 3: ("Common",), 4: ("Common",)})
+def test_place_games_basic():
+    out = place_games({"Common": [1, 2, 3, 4], "Rare": [1]}, cap=3)
     assert out == {"Rare": [1], "Common": [2, 3, 4]}
-    # cap 1: the less flexible game goes first
-    out = place_games({"A": [1, 2]}, cap=1, game_items={1: ("A", "B"), 2: ("A",)})
-    assert out == {"A": [2]}
+    assert sum(map(len, place_games({"A": [1, 2]}, cap=1).values())) == 1
     assert place_games({}) == {}
+
+
+def test_place_games_beats_fewest_options_first():
+    # The old fewest-options-first fill put game 2 in A and game 1 in B, leaving C
+    # with nothing: 2 placed. A maximum matching places all 3.
+    out = place_games({"C": [1, 2], "B": [1, 3], "A": [2, 3]}, cap=1)
+    assert sorted(g for gs in out.values() for g in gs) == [1, 2, 3]
+    # earlier games (order) are placed first when not every game fits
+    out = place_games({"X": [1, 2]}, cap=1, order={2: 0, 1: 1})
+    assert out == {"X": [2]}
+
+
+def _max_flow(items, cap):
+    """Reference maximum placement (Edmonds–Karp on source → games → items → sink)."""
+    from collections import deque
+    games = sorted({g for gs in items.values() for g in gs})
+    S, T = "S", "T"
+    graph = {}
+
+    def add(u, v, c):
+        graph.setdefault(u, {})[v] = graph.get(u, {}).get(v, 0) + c
+        graph.setdefault(v, {}).setdefault(u, 0)
+    for g in games:
+        add(S, ("g", g), 1)
+    for i, gs in items.items():
+        add(("i", i), T, cap)
+        for g in gs:
+            add(("g", g), ("i", i), 1)
+    flow = 0
+    while True:
+        prev = {S: None}
+        q = deque([S])
+        while q and T not in prev:
+            u = q.popleft()
+            for v, c in graph.get(u, {}).items():
+                if c > 0 and v not in prev:
+                    prev[v] = u
+                    q.append(v)
+        if T not in prev:
+            return flow
+        v = T
+        while prev[v] is not None:
+            u = prev[v]
+            graph[u][v] -= 1
+            graph[v][u] += 1
+            v = u
+        flow += 1
+
+
+def test_place_games_is_maximum_on_random_cases():
+    import random
+    rng = random.Random(7)
+    for _ in range(300):
+        n_games, n_items, cap = rng.randint(1, 25), rng.randint(1, 12), rng.randint(1, 3)
+        items = {}
+        for g in range(1, n_games + 1):
+            for i in rng.sample(range(n_items), rng.randint(1, min(4, n_items))):
+                items.setdefault(f"I{i}", []).append(g)
+        out = place_games(items, cap=cap)
+        placed = [g for gs in out.values() for g in gs]
+        assert len(placed) == len(set(placed))  # each game once
+        assert all(len(gs) <= cap for gs in out.values())
+        assert all(g in items[i] for i, gs in out.items() for g in gs)
+        assert len(placed) == _max_flow(items, cap)
 
 
 def test_fcm_challenge_places_each_game_once():

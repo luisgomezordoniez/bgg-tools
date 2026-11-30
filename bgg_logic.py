@@ -1337,22 +1337,91 @@ def game_links(*frames: pd.DataFrame | None, col: str) -> dict:
 
 def place_games(item_games: dict, cap: int = FCM_CAP, game_items: dict | None = None,
                 order: dict | None = None) -> dict:
-    """Place each game in at most one item, up to ``cap`` games per item.
+    """Place each game in at most one item, up to ``cap`` games per item, so that
+    as many games as possible are placed (a maximum capacity-``cap`` bipartite
+    matching, found with augmenting paths: a game takes a free slot, or moves an
+    already placed game to another item that still has room).
 
-    Version 1 of the capacity-k matching (CHALLENGES.md): items with the fewest
-    games are filled first; within an item, games that belong to fewer items go
-    first (then ``order``, e.g. first play date, then id), so flexible games stay
-    free for later items. Returns ``item → [objectid, …]`` for every item.
+    Games are tried in ``order`` (e.g. first play date, then id), and each game
+    tries its items with the fewest games first, so the result is stable.
+    Returns ``item → [objectid, …]`` for every item, each list in ``order``.
     """
-    game_items = game_items or {}
+    import sys
+
     order = order or {}
-    placed, out = set(), {}
-    for item in sorted(item_games, key=lambda i: (len(item_games[i]), str(i).lower())):
-        free = [g for g in item_games[item] if g not in placed]
-        free.sort(key=lambda g: (len(game_items.get(g, ())), order.get(g, 0), g))
-        out[item] = free[:cap]
-        placed.update(out[item])
-    return out
+    if game_items is None:
+        game_items = {}
+        for item, games in item_games.items():
+            for g in games:
+                game_items.setdefault(g, []).append(item)
+    else:
+        game_items = {g: [i for i in its if i in item_games and g in item_games[i]]
+                      for g, its in game_items.items()}
+        for item, games in item_games.items():
+            for g in games:
+                if item not in game_items.setdefault(g, []):
+                    game_items[g].append(item)
+    size = {i: len(gs) for i, gs in item_games.items()}
+    for g in game_items:
+        game_items[g] = sorted(set(game_items[g]), key=lambda i: (size.get(i, 0), str(i).lower()))
+    placed = {i: [] for i in item_games}
+    where = {}
+
+    def augment(g, seen):
+        for item in game_items.get(g, ()):
+            if item in seen:
+                continue
+            seen.add(item)
+            if len(placed[item]) < cap:
+                placed[item].append(g)
+                where[g] = item
+                return True
+        for item in game_items.get(g, ()):
+            for other in list(placed[item]):
+                if ("g", other) in seen:
+                    continue
+                seen.add(("g", other))
+                if augment_from(other, item, seen):
+                    placed[item].append(g)
+                    where[g] = item
+                    return True
+        return False
+
+    def augment_from(g, current, seen):
+        """Move ``g`` out of ``current`` to another item (possibly moving others)."""
+        placed[current].remove(g)
+        del where[g]
+        for item in game_items.get(g, ()):
+            if item == current or item in seen:
+                continue
+            seen.add(item)
+            if len(placed[item]) < cap:
+                placed[item].append(g)
+                where[g] = item
+                return True
+        for item in game_items.get(g, ()):
+            if item == current:
+                continue
+            for other in list(placed[item]):
+                if ("g", other) in seen:
+                    continue
+                seen.add(("g", other))
+                if augment_from(other, item, seen):
+                    placed[item].append(g)
+                    where[g] = item
+                    return True
+        placed[current].append(g)  # couldn't move: put it back
+        where[g] = current
+        return False
+
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(max(limit, 10 * len(game_items) + 1000))
+    try:
+        for g in sorted(game_items, key=lambda g: (order.get(g, 0), g)):
+            augment(g, set())
+    finally:
+        sys.setrecursionlimit(limit)
+    return {i: sorted(gs, key=lambda g: (order.get(g, 0), g)) for i, gs in placed.items()}
 
 
 def fcm_challenge(scope_games: pd.DataFrame, links: dict, plays: pd.DataFrame,
@@ -1362,7 +1431,7 @@ def fcm_challenge(scope_games: pd.DataFrame, links: dict, plays: pd.DataFrame,
 
     ``links`` is ``game_links(..., col=…)`` (``objectid`` → item names). A game
     counts when it's in scope and has a play in the period; it's placed in one item
-    only (``place_games``). Columns: ``item``, ``placed``, ``placed_names``,
+    only (``place_games``, a maximum matching). Columns: ``item``, ``placed``, ``placed_names``,
     ``n_placed``, ``played`` (all games played in the period in that item),
     ``n_played``, ``options`` (unplayed games in scope), ``option_names``,
     ``n_options``. Sorted by placed games (most first), then item name.

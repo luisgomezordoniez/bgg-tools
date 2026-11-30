@@ -439,14 +439,15 @@ with a selector**: Family · Category · Mechanic.
 - *Progress view:* for each item, the games played in the period.
 - *Placing games:* a game usually belongs to several items but can count for only one.
   Placing games so the most count is a capacity-k matching problem, solved with a small
-  max-flow. A simple first version: fill the items with the fewest options first.
+  max-flow (built: augmenting paths in `place_games()`).
 
 **Output:** placed games against the level, items filled (k games each) against the total,
 and a table that can be expanded per item (Item · Games played · Unplayed options in scope).
 
 **Built (T22):** sub-tab 🧬 Families / Categories / Mechanics with a Type selector. Scope defaults to
-*Owned only*; details come from `/thing` (cached 24 h). Placement v1 = fewest-options-first
-(`place_games()`), cap 3 per item. Code: `game_links()`, `place_games()`, `fcm_challenge()`, `fcm_summary()`.
+*Owned only*; details come from `/thing` (cached 24 h). Placement = a **maximum matching** (augmenting
+paths, no extra library; `place_games()`), cap 3 per item: as many games as possible are placed. It replaced
+the v1 fewest-options-first fill (2026, Owned only: HoneyCake13 Categories 97 → 98 of 103; the rest unchanged). Code: `game_links()`, `place_games()`, `fcm_challenge()`, `fcm_summary()`.
 
 #### Favorite Designer
 **Rules.** Choose favorite designers and play several different games by each.
