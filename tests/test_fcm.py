@@ -63,3 +63,10 @@ def test_fcm_empty_cases():
     items = fcm_challenge(scope, {1: ("X",)}, plays([]))
     assert items.iloc[0]["n_placed"] == 0 and items.iloc[0]["options"] == [1]
     assert fcm_summary(items) == {"placed": 0, "filled": 0, "items": 1, "played": 0}
+
+
+def test_drop_meta_families():
+    from bgg_logic import drop_meta_families
+    links = {1: ("Digital Implementations: Board Game Arena", "Animals: Birds", "Crowdfunding: Kickstarter"),
+             2: ("Players: Games with Solitaire Rules",), 3: ()}
+    assert drop_meta_families(links) == {1: ("Animals: Birds",), 2: (), 3: ()}

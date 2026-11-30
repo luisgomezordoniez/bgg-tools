@@ -31,7 +31,8 @@ from bgg_logic import (
     expansion_base_links, expansions_challenge,
     details_frame, unowned_played_ids, played_extra_games,
     BAND_KINDS, BAND_MILLENNIA, rank_bands, centuries_progress, centuries_summary,
-    FCM_KINDS, FCM_LEVELS, FCM_CAP, game_links, fcm_challenge, fcm_summary,
+    FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
+    game_links, fcm_challenge, fcm_summary,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -2970,10 +2971,19 @@ with tab_challenges:
                 defaults={"scope": SCOPE_OWNED}, levels=FCM_LEVELS,
                 labels={"difficulty": "Level (games placed)"}, games=coll,
             )
-            fcm_per = st.number_input(
-                "Games per item you're aiming for", min_value=1, max_value=FCM_CAP, value=1, step=1,
-                key="fcm_per", help="An item is filled when it has this many games placed (the cap is 3).",
-            )
+            c1, c2 = st.columns(2)
+            with c1:
+                fcm_per = st.number_input(
+                    "Games per item you're aiming for", min_value=1, max_value=FCM_CAP, value=1, step=1,
+                    key="fcm_per", help="An item is filled when it has this many games placed (the cap is 3).",
+                )
+            with c2:
+                fcm_meta = st.checkbox(
+                    "Leave out listing families", value=False, key="fcm_meta",
+                    disabled=fcm_kind != "Family",
+                    help="Families about how the game is listed rather than the game: "
+                         + ", ".join(FCM_META_FAMILIES) + " (e.g. \"Digital Implementations: Board Game Arena\").",
+                )
             if st.button("Load Families / Categories / Mechanics", key="btn_fcm"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2988,6 +2998,8 @@ with tab_challenges:
                     )
                     try:
                         fcm_links = scope_links(fcm_scope, FCM_KINDS[fcm_kind])
+                        if fcm_kind == "Family" and fcm_meta:
+                            fcm_links = drop_meta_families(fcm_links)
                     except BGGError as e:
                         st.error(f"Couldn't load game details from BGG: {e}")
                         fcm_links = {}
@@ -3027,8 +3039,9 @@ with tab_challenges:
                         })
                         st.markdown(f"##### {_word.capitalize()} with games placed")
                         st.dataframe(fcm_tbl[fcm_tbl["Placed"] > 0], width="stretch", hide_index=True)
-                        st.markdown(f"##### Not started ({int((fcm_tbl['Placed'] == 0).sum())})")
-                        st.caption("Your options: games in scope with this item that you haven't played in the period.")
+                        st.markdown(f"##### No games placed yet ({int((fcm_tbl['Placed'] == 0).sum())})")
+                        st.caption("Games you played here (if any) are already placed in another item. "
+                                   "Options = games in scope with this item that you haven't played in the period.")
                         st.dataframe(
                             fcm_tbl[fcm_tbl["Placed"] == 0].sort_values("Unplayed options", ascending=False),
                             width="stretch", hide_index=True,

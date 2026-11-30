@@ -1251,6 +1251,19 @@ FCM_LEVELS = {"Easy": 25, "Normal": 50, "Hard": 75, "Insane": 100}
 FCM_CAP = 3  # at most 3 games count for each family / category / mechanic
 
 
+# BGG family groups that describe the listing rather than the game itself
+FCM_META_FAMILIES = ("Admin", "Crowdfunding", "Digital Implementations", "Misc",
+                     "Players", "Versions & Editions")
+
+
+def drop_meta_families(links: dict, prefixes=FCM_META_FAMILIES) -> dict:
+    """``links`` without families like "Digital Implementations: Board Game Arena"
+    or "Crowdfunding: Kickstarter" (matched on the part before the first colon)."""
+    pre = set(prefixes)
+    return {g: tuple(f for f in fams if f.split(":", 1)[0].strip() not in pre)
+            for g, fams in links.items()}
+
+
 def game_links(*frames: pd.DataFrame | None, col: str) -> dict:
     """``objectid`` → tuple of names in ``col`` (e.g. "designers") from
     ``game_details`` and/or ``played_extra`` frames. The first frame that knows a
