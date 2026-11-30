@@ -109,7 +109,7 @@ the challenge period, **L** means lifetime plays.
 | Deep Dive | **built** (T18) | L | All played | — | ⭐⭐⭐ |
 | Diversity | **built** (T16) | P | All played | — | ⭐⭐⭐ |
 | Centuries (+ Decades, Millennia = Archaeologist) | **built** (T26) | P | All played | ranking snapshot (live ranks for now) | ⭐⭐ |
-| Through the Years | planned | P | All played | year published for unowned games | ⭐⭐ |
+| Through the Years | **built** (T24) | P | All played | year published for unowned games | ⭐⭐ |
 | Old but Good | planned | P | All played | year published | ⭐⭐ |
 | Families / Categories / Mechanics | **built** (T22) | P | Owned / All rated | families, categories (`/thing`) | ⭐⭐ |
 | Favorite Designer | planned | P | Owned / All played | designers (`/thing`) | ⭐⭐ |
@@ -384,6 +384,11 @@ A year is covered when it has at least one game.
 
 **Output:** a grid of years (covered or not), each with its games, and a list of missing years.
 For each missing year, suggest owned games published that year.
+
+**Built (T24):** sub-tab 📆 Through the Years. First year (default 1995) to last year (default the
+end date's year); every year is listed. Scope defaults to *All played games* (years of unowned games come
+from `/thing`, T20). *Count expansion plays* (on) counts expansions with their own year. A game counts
+with the year BGG lists for it. Code: `through_the_years()` in `bgg_logic.py`.
 
 #### Old but Good
 **Rules.** Pick a cutoff year. Play **different** games published *before* that year

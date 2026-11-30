@@ -1350,3 +1350,51 @@ def fcm_summary(items: pd.DataFrame, per_item: int = 1) -> dict:
     return {"placed": int(items["n_placed"].sum()),
             "filled": int((items["n_placed"] >= int(per_item)).sum()),
             "items": len(items), "played": len(played)}
+
+
+def _game_years(games: pd.DataFrame) -> pd.Series:
+    """``objectid`` → year published (int) for games with a known year."""
+    if games is None or games.empty:
+        return pd.Series(dtype="int64")
+    col = "year_int" if "year_int" in games else "year"
+    yrs = pd.to_numeric(games[col], errors="coerce") if col in games else pd.Series(dtype=float)
+    out = pd.Series(yrs.values, index=games["objectid"].astype(int).values).dropna()
+    out = out[out > 0]
+    return out[~out.index.duplicated()].astype("int64")
+
+
+# ── T24: Through the Years ─────────────────────────────────────────────────────
+def through_the_years(games: pd.DataFrame, plays: pd.DataFrame, first_year: int,
+                      last_year: int, start=None, end=None, owned_ids=(),
+                      include_expansions: bool = True, include_incomplete: bool = True) -> pd.DataFrame:
+    """One row per year from ``first_year`` to ``last_year`` (all years, even empty).
+
+    ``games`` are the games in scope with their year published (``year_int``).
+    A year is covered when a game published that year has a play in the period
+    (expansion plays count with the expansion's own year unless
+    ``include_expansions`` is False). ``candidates`` are owned games
+    (``owned_ids``) from that year without a play in the period, by name.
+
+    Columns: ``year``, ``played`` (ids, by first play in the period then name),
+    ``played_names``, ``covered``, ``candidates``, ``candidate_names``.
+    """
+    cols = ["year", "played", "played_names", "covered", "candidates", "candidate_names"]
+    years = _game_years(games)
+    names = (games.drop_duplicates("objectid").set_index("objectid")["name"].astype(str).to_dict()
+             if games is not None and not games.empty else {})
+    p = plays if include_expansions or plays is None else drop_expansion_plays(plays)
+    first = first_play_dates(p, start, end, include_incomplete) if p is not None else pd.Series(dtype="datetime64[ns]")
+    first = first[first.index.isin(years.index)]
+    owned = {int(i) for i in owned_ids}
+    rows = []
+    for y in range(int(first_year), int(last_year) + 1):
+        in_year = years[years == y].index
+        played = sorted((int(g) for g in in_year if g in first.index),
+                        key=lambda g: (first[g], names.get(g, "")))
+        cand = sorted((int(g) for g in in_year if g in owned and g not in first.index),
+                      key=lambda g: names.get(g, "").lower())
+        rows.append({"year": y, "played": played, "played_names": [names.get(g, str(g)) for g in played],
+                     "covered": bool(played), "candidates": cand,
+                     "candidate_names": [names.get(g, str(g)) for g in cand]})
+    return pd.DataFrame(rows, columns=cols)
+

@@ -33,6 +33,7 @@ from bgg_logic import (
     BAND_KINDS, BAND_MILLENNIA, rank_bands, centuries_progress, centuries_summary,
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
     game_links, fcm_challenge, fcm_summary,
+    through_the_years,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -1652,7 +1653,7 @@ with tab_challenges:
             sub_calendar, sub_centuries,
             sub_purge, sub_fivedimes, sub_byyear,
             sub_nxn, sub_stair, sub_hindex, sub_diversity, sub_magic, sub_deepdive,
-            sub_expansions, sub_fcm,
+            sub_expansions, sub_fcm, sub_tty,
         ) = st.tabs([
             "📅 Play Calendar",
             "🗂️ Centuries",
@@ -1667,6 +1668,7 @@ with tab_challenges:
             "🤿 Deep Dive",
             "🧩 Expansions",
             "🧬 Families / Categories / Mechanics",
+            "📆 Through the Years",
         ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
@@ -3047,3 +3049,74 @@ with tab_challenges:
                             width="stretch", hide_index=True,
                         )
 
+        # ── THROUGH THE YEARS (T24) ────────────────────────────────────────────
+        with sub_tty:
+            st.markdown("#### 📆 Through the Years")
+            st.markdown(
+                "Play a game published in **every year** from a start year up to now. Expansions "
+                "count with their own year. A game counts with the year BGG lists for it (e.g. Ra: "
+                "1999). Played games you don't own count too."
+            )
+            tty_set = challenge_settings(
+                "tty", show=["start", "end", "scope", "exclusions"],
+                defaults={"scope": SCOPE_PLAYED}, games=coll,
+            )
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                tty_first = st.number_input("First year", min_value=1800, max_value=dt.date.today().year + 1,
+                                            value=1995, step=1, key="tty_first")
+            with c2:
+                tty_last = st.number_input("Last year", min_value=1800, max_value=dt.date.today().year + 5,
+                                           value=tty_set["end"].year, step=1, key="tty_last")
+            with c3:
+                st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
+                tty_exp = st.checkbox("Count expansion plays", value=True, key="tty_exp")
+            if st.button("Load Through the Years", key="btn_tty"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                elif tty_last < tty_first:
+                    st.warning("The last year is before the first year.")
+                else:
+                    _ap = st.session_state["all_plays"]
+                    tty_scope = apply_exclusions(
+                        games_in_scope(coll, _ap, tty_set["scope"], need_details=True), tty_set["exclusions"]
+                    )
+                    _owned_ids = coll.loc[coll["own"].fillna(False).astype(bool), "objectid"]
+                    tty = through_the_years(
+                        tty_scope, _ap, int(tty_first), int(tty_last), tty_set["start"], tty_set["end"],
+                        owned_ids=_owned_ids, include_expansions=tty_exp,
+                    )
+                    n_cov = int(tty["covered"].sum())
+                    metric_cards([
+                        ("Years covered", f"{n_cov} / {len(tty)}"),
+                        ("Years missing", len(tty) - n_cov),
+                        ("Games played", int(tty["played"].map(len).sum())),
+                    ])
+                    if n_cov == len(tty):
+                        st.success(f"🎉 Every year from {int(tty_first)} to {int(tty_last)} is covered.")
+                    # One row of squares per decade
+                    _rows = []
+                    for dec in range((int(tty_first) // 10) * 10, int(tty_last) + 1, 10):
+                        yrs = tty[(tty["year"] >= dec) & (tty["year"] < dec + 10)]
+                        _rows.append((f"{dec}s: {int(yrs['covered'].sum())}/{len(yrs)}",
+                                      int(yrs["covered"].sum()), len(yrs)))
+                    st.caption("Years covered per decade")
+                    square_rows(_rows)
+                    tty_tbl = pd.DataFrame({
+                        "Year": tty["year"].astype(int),
+                        "Covered": tty["covered"].map({True: "✅", False: "⬜"}),
+                        "Games played": tty["played_names"].map(lambda x: ", ".join(x) or "—"),
+                        "Owned candidates": tty["candidate_names"].map(
+                            lambda x: ", ".join(x[:6]) + (f" … (+{len(x) - 6})" if len(x) > 6 else "") or "—"
+                        ),
+                    })
+                    st.dataframe(tty_tbl, width="stretch", hide_index=True)
+                    missing = tty_tbl[tty_tbl["Covered"] == "⬜"]
+                    st.markdown(f"##### Missing years ({len(missing)})")
+                    if missing.empty:
+                        st.caption("None. 🎉")
+                    else:
+                        st.dataframe(missing[["Year", "Owned candidates"]], width="stretch", hide_index=True)
