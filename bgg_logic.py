@@ -1637,3 +1637,33 @@ def build_expansions_post(exp: pd.DataFrame, level: str, intro: str = "",
     while lines and lines[-1] == "":
         lines.pop()
     return "\n".join(lines) + "\n"
+
+
+def build_designer_post(progress: pd.DataFrame, intro: str = "", candidates: bool = True) -> str:
+    """BGG post like docs/examples/designers_2026.txt.
+
+    ``[b]Progress: counted/needed[/b]``, ``[i]Challenge completed![/i]`` once every
+    designer has reached their target, a blank line, the optional intro and a blank
+    line, then one line per designer: one star per game of the target (:star: for
+    played, :nostar: for to go), ``[b]Designer[/b]:`` and the games played
+    (``[thing=ID][/thing]``, comma-separated). With ``candidates``, a
+    ``[b]Candidates[/b]`` block lists the owned games not played yet for the
+    designers still short.
+    """
+    s = designer_summary(progress)
+    lines = [f"[b]Progress: {s['counted']}/{s['needed']}[/b]"]
+    if s["needed"] and s["counted"] >= s["needed"]:
+        lines.append("[i]Challenge completed![/i]")
+    lines.append("")
+    if intro.strip():
+        lines += [intro.strip(), ""]
+    for r in progress.itertuples():
+        games = ", ".join(thing_tag(g) for g in r.played)
+        lines.append(f"{stars(len(r.played), r.target)} [b]{r.designer}[/b]: {games}".rstrip())
+    todo = [r for r in progress.itertuples() if not r.done and r.candidate_names]
+    if candidates and todo:
+        lines += ["", "[b]Candidates[/b]"]
+        lines += [f"{NOSTAR} [b]{r.designer}[/b]: {', '.join(r.candidate_names)}" for r in todo]
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"

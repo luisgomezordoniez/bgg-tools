@@ -58,3 +58,53 @@ def test_designer_empty_cases():
     assert prog.empty and designer_summary(prog)["counted"] == 0
     prog = designer_progress(["Reiner Knizia"], {"Reiner Knizia": 2}, SCOPE, LINKS, plays([]))
     assert prog.iloc[0]["played"] == []
+
+
+EXAMPLE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "docs", "examples", "designers_2026.txt")
+
+
+def test_designer_post_matches_example():
+    from bgg_logic import build_designer_post
+    raw = open(EXAMPLE, encoding="utf-8").read().strip("\n").split("\n")
+    lines = [ln for ln in raw if not ln.startswith(("Comment for claude", "[listitem="))]
+    while lines[0] == "":
+        lines.pop(0)
+    while lines[-1] == "":
+        lines.pop()
+    ex = "\n".join(lines) + "\n"
+    rows = [ln for ln in lines if ":star:" in ln]
+    scope, links, ps, designers, targets = [], {}, [], [], {}
+    day = 0
+    for ln in rows:
+        name = ln.split("[b]")[1].split("[/b]")[0]
+        ids = [int(t.split("]")[0]) for t in ln.split("[thing=")[1:]]
+        designers.append(name)
+        targets[name] = ln.count(":star:")
+        for g in ids:
+            scope.append((g, f"G{g}"))
+            links[g] = (name,)
+            day += 1
+            ps.append((pd.Timestamp("2026-01-01") + pd.Timedelta(days=day), g))
+    prog = designer_progress(designers, targets, pd.DataFrame(scope, columns=["objectid", "name"]), links,
+                             plays(ps), "2026-01-01", "2026-12-31")
+    ours = build_designer_post(prog, intro="I'll do a 5x5 +1 challenge of")
+    # Hand-made differences: the progress count (6 + 4 × 5 = 26 played), and the
+    # leading space / missing colon on the later designer lines.
+    fixed = ex.replace("Progress: 25/26", "Progress: 26/26").replace("\n :star:", "\n:star:")
+    for d in designers[1:]:
+        fixed = fixed.replace(f"[b]{d}[/b] [thing", f"[b]{d}[/b]: [thing")
+    assert ours == fixed
+
+
+def test_designer_post_in_progress_with_candidates():
+    from bgg_logic import build_designer_post
+    prog = designer_progress(["Reiner Knizia"], {"Reiner Knizia": 3}, SCOPE, LINKS, P,
+                             "2026-01-01", "2026-12-31", owned_ids=[1, 2])
+    assert build_designer_post(prog) == (
+        "[b]Progress: 2/3[/b]\n\n"
+        ":star: :star: :nostar: [b]Reiner Knizia[/b]: [thing=1][/thing], [thing=4][/thing]\n\n"
+        "[b]Candidates[/b]\n"
+        ":nostar: [b]Reiner Knizia[/b]: Tigris\n"
+    )
+    assert build_designer_post(prog.iloc[0:0]) == "[b]Progress: 0/0[/b]\n"

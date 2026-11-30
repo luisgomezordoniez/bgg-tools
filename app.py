@@ -36,6 +36,7 @@ from bgg_logic import (
     game_links, fcm_challenge, fcm_summary,
     through_the_years, OLD_BUT_GOOD_LEVELS, old_but_good,
     DESIGNER_LEVELS, FDZ_EACH, FDZ_ALL, designer_options, designer_progress, designer_summary,
+    build_designer_post,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -3266,6 +3267,7 @@ with tab_challenges:
                 st.caption(f"{fdz_level}: {_n} designer(s)"
                            + (" with all their owned games played." if fdz_mode == FDZ_ALL else " with x games each."))
 
+            fdz_intro = post_intro("fdz")
             if st.button("Load designers", key="btn_fdz"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -3342,4 +3344,6 @@ with tab_challenges:
                             "Owned, not played yet": fdz_prog["candidate_names"].map(lambda x: ", ".join(x) or "—"),
                         })
                         st.dataframe(fdz_tbl, width="stretch", hide_index=True)
+                        post_box(build_designer_post(fdz_prog, fdz_intro),
+                                 f"favorite_designer_{fdz_set['start'].year}.txt", "fdz_post")
 

@@ -465,6 +465,11 @@ owned), the goal (*x games each*, with an editable number per designer for bonus
 games*) and the level (Easy 1 · Normal 3 · Hard 4 or 1 all-owned · Extreme 5 or 2 · Obsessed 7 or 3 designers).
 "(Uncredited)" is ignored. Code: `designer_options()`, `designer_progress()`, `designer_summary()` in `bgg_logic.py`.
 
+**BGG post (T48):** like `docs/examples/designers_2026.txt`: `[b]Progress: counted/needed[/b]`,
+`[i]Challenge completed![/i]` once every designer reached their number, the intro, then per designer one star per
+game of their target, `[b]Name[/b]:` and the games played as `[thing=ID][/thing]`. A `[b]Candidates[/b]` block
+lists the owned games not played yet for designers still short. Code: `build_designer_post()`.
+
 #### Expansions
 **Rules.** Get your owned expansions to the table: play base games that have at least one
 expansion you own during the period. (Proposed by Luis; level numbers to be set.)
