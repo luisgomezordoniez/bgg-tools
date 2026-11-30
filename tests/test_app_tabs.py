@@ -1,0 +1,140 @@
+"""Run the whole Streamlit script with fixture data (no BGG calls) and click the
+challenges that read /thing details, twice, so the second run hits the cache.
+
+Regression test for the live crash "CacheReplayClosureError" (a cached function
+drew a progress bar; replaying it on a cache hit failed).
+"""
+import os
+import sys
+import xml.etree.ElementTree as ET
+from xml.sax.saxutils import quoteattr
+
+import pandas as pd
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
+import bgg_api  # noqa: E402
+
+# objectid: (name, year, rank, categories, mechanics, families, designers, owned)
+GAMES = {
+    12: ("Ra", 1999, 250, ["Ancient"], ["Auction / Bidding"], ["Theme: Egypt"], ["Reiner Knizia"], True),
+    42: ("Tigris & Euphrates", 1997, 120, ["Ancient"], ["Tile Placement"], ["Theme: Mesopotamia"], ["Reiner Knizia"], True),
+    230802: ("Azul", 2017, 80, ["Abstract Strategy"], ["Tile Placement", "Set Collection"], ["Components: Tiles"], ["Michael Kiesling"], True),
+    224517: ("Brass: Birmingham", 2018, 1, ["Economic"], ["Hand Management"], ["Country: England"], ["Martin Wallace"], True),
+    50: ("Lost Cities", 1999, 600, ["Card Game"], ["Hand Management"], [], ["Reiner Knizia"], False),  # played, not owned
+}
+PLAYS = [("2026-01-05", 12), ("2026-02-01", 230802), ("2026-02-03", 230802), ("2026-03-01", 50),
+         ("2025-06-01", 42), ("2026-04-01", 224517)]
+
+
+def thing_xml(ids):
+    items = []
+    for gid in ids:
+        if gid not in GAMES:
+            continue
+        name, year, rank, cats, mechs, fams, des, _ = GAMES[gid]
+        links = "".join(f'<link type="{t}" id="1" value={quoteattr(v)}/>' for t, vals in (
+            ("boardgamecategory", cats), ("boardgamemechanic", mechs),
+            ("boardgamefamily", fams), ("boardgamedesigner", des)) for v in vals)
+        items.append(
+            f'<item type="boardgame" id="{gid}"><name type="primary" value={quoteattr(name)}/>'
+            f'<yearpublished value="{year}"/>{links}<statistics><ratings><ranks>'
+            f'<rank name="boardgame" value="{rank}"/></ranks></ratings></statistics></item>'
+        )
+    return ET.fromstring(f"<items>{''.join(items)}</items>")
+
+
+def fake_get_xml(url, params, token="", **kw):
+    if url.endswith("/thing"):
+        return thing_xml([int(i) for i in str(params["id"]).split(",")])
+    return None
+
+
+def session():
+    owned = [g for g, v in GAMES.items() if v[7]]
+    coll = pd.DataFrame({
+        "objectid": owned, "name": [GAMES[g][0] for g in owned],
+        "year": [str(GAMES[g][1]) for g in owned], "rating": [8.0] * len(owned), "numplays": 1,
+        "status": "Owned", "thumbnail": "", "last_modified": "", "own": True,
+        "rank": [GAMES[g][2] for g in owned], "is_expansion": False,
+    })
+    coll["last_modified_dt"] = pd.NaT
+    coll["year_int"] = pd.to_numeric(coll["year"])
+    plays = pd.DataFrame(PLAYS, columns=["date", "objectid"])
+    plays["date"] = pd.to_datetime(plays["date"])
+    plays["game_name"] = plays["objectid"].map(lambda g: GAMES[g][0])
+    plays["incomplete"] = False
+    plays["is_expansion"] = False
+    return {"collection": coll, "expansions": pd.DataFrame(), "all_plays": plays,
+            "played_extra_ids": (50,), "username": "fixture"}
+
+
+@pytest.fixture
+def app(monkeypatch):
+    monkeypatch.setattr(bgg_api, "get_xml", fake_get_xml)
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=60)
+    for k, v in session().items():
+        at.session_state[k] = v
+    at.run()
+    assert not at.exception
+    return at
+
+
+def click(at, key):
+    at.button(key=key).click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert not at.error, [e.value for e in at.error]
+
+
+SCOPES = ["Owned only", "All played games"]
+
+
+@pytest.mark.parametrize("btn,prefix", [("btn_fcm", "fcm"), ("btn_tty", "tty"), ("btn_obg", "obg"),
+                                        ("btn_fdz", "fdz")])
+def test_details_tabs_survive_cache_hits(app, btn, prefix):
+    at = app
+    for scope in SCOPES:
+        at.selectbox(key=f"{prefix}_set_scope").set_value(scope).run()
+        click(at, btn)
+        at.run()  # plain rerun (everything cached now)
+        assert not at.exception, [e.value for e in at.exception]
+        click(at, btn)  # cache hit for every /thing batch
+
+
+def test_fcm_kinds(app):
+    at = app
+    for kind in ["Family", "Category", "Mechanic"]:
+        at.radio(key="fcm_kind").set_value(kind).run()
+        click(at, "btn_fcm")
+    assert any("Games placed" in m.value for m in at.markdown)
+
+
+def test_rerun_after_all_tabs_loaded(app):
+    at = app
+    for btn in ["btn_fcm", "btn_tty", "btn_obg", "btn_fdz", "btn_centuries"]:
+        click(at, btn)
+    at.run()
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+
+
+def test_error_in_one_tab_stays_in_that_tab(monkeypatch, app):
+    """tab_guard: a crash in Old but Good shows st.error there; the script goes on."""
+    import bgg_logic
+
+    def boom(*a, **k):
+        raise KeyError("boom")
+    monkeypatch.setattr(bgg_logic, "old_but_good", boom)
+    at = app
+    at.button(key="btn_obg").click().run()
+    assert any("Old but Good hit an error" in e.value for e in at.error)
+    # the only exception element is the one shown in the tab's Details expander
+    assert [e.message for e in at.exception] == ["'boom'"]
+    # the script went on past that tab: the last sub-tab was drawn
+    assert any("Favorite Designer" in m.value for m in at.markdown)
+    monkeypatch.undo()
+    monkeypatch.setattr(bgg_api, "get_xml", fake_get_xml)
+    click(at, "btn_tty")  # another tab works on the next run
