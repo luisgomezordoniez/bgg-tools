@@ -32,6 +32,7 @@ from bgg_logic import (
     details_frame, unowned_played_ids, played_extra_games,
     BAND_KINDS, BAND_MILLENNIA, rank_bands, centuries_progress, centuries_summary,
     build_centuries_post, EXPANSION_LEVELS, expansions_played, build_expansions_post,
+    CAL_BADGES, CAL_BADGE_LEGEND, play_calendar_days, play_calendar_goal, build_play_calendar_post,
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
     game_links, fcm_challenge, fcm_summary,
     through_the_years, build_through_the_years_post, OLD_BUT_GOOD_LEVELS, old_but_good,
@@ -1709,6 +1710,36 @@ with tab_challenges:
                 defaults={"start": dt.date(2020, 1, 1), "end": dt.date.today()},
                 labels={"start": "Fetch plays from", "end": "Fetch plays until"},
             )
+            with st.expander("📋 BGG post settings (Play Calendar challenge)"):
+                st.caption(
+                    "The post lists your **missing days**: dates with fewer plays than the target "
+                    "before the challenge started, any year. Stars = plays logged on that date."
+                )
+                _y = dt.date.today().year
+                c1, c2, c3, c4 = st.columns(4)
+                with c1:
+                    calp_start = st.date_input("Challenge start", dt.date(_y, 1, 1), key="calp_start",
+                                               min_value=CHALLENGE_MIN_DATE)
+                with c2:
+                    calp_end = st.date_input("Challenge end", dt.date(_y, 12, 31), key="calp_end",
+                                             min_value=CHALLENGE_MIN_DATE, max_value=dt.date(_y + 5, 12, 31))
+                with c3:
+                    calp_target = st.number_input("Plays per date", min_value=1, max_value=10, value=3,
+                                                  step=1, key="calp_target")
+                with c4:
+                    calp_share = st.number_input("Goal: % of missing days", min_value=1, max_value=100,
+                                                 value=50, step=5, key="calp_share")
+                calp_intro = post_intro(
+                    "calp", f"I'll try to get close to {int(calp_target)} plays per date on at least "
+                            f"{int(calp_share)}% of my missing days!",
+                )
+                st.caption("Badges: " + " · ".join(f"{CAL_BADGE_LEGEND[k]} = {v}" for k, v in CAL_BADGES.items()))
+                c1, c2, c3 = st.columns(3)
+                calp_badges = {}
+                for col, k in zip((c1, c2, c3), CAL_BADGES):
+                    with col:
+                        calp_badges[k] = st.number_input(CAL_BADGE_LEGEND[k], min_value=1, value=CAL_BADGES[k],
+                                                         step=1, key=f"calp_badge_{k}")
             if st.button("Load play calendar", key="btn_calendar"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -1802,6 +1833,20 @@ with tab_challenges:
                         if not missing.empty:
                             with st.expander(f"Missing day-month combos ({len(missing)})"):
                                 st.dataframe(missing, width="stretch", hide_index=True)
+
+                    # BGG post for the Play Calendar challenge (its own period, all plays)
+                    calp_days = play_calendar_days(
+                        st.session_state["all_plays"], calp_start, calp_end, int(calp_target)
+                    )
+                    calp_goal = play_calendar_goal(len(calp_days), int(calp_share) / 100)
+                    st.markdown(
+                        f"**Challenge {calp_start.year}:** {int(calp_days['done'].sum())} / {calp_goal} "
+                        f"missing days at {int(calp_target)}+ plays ({len(calp_days)} missing days at the start)."
+                    )
+                    post_box(
+                        build_play_calendar_post(calp_days, int(calp_target), calp_goal, calp_intro, calp_badges),
+                        f"play_calendar_{calp_start.year}.txt", "calp_post",
+                    )
 
         # ── CENTURIES (Decades / Centuries / Millennia = Archaeologist), T26 ─────
         with sub_centuries:

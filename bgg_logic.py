@@ -1692,3 +1692,77 @@ def build_through_the_years_post(tty: pd.DataFrame, intro: str = "", max_candida
     while lines and lines[-1] == "":
         lines.pop()
     return "\n".join(lines) + "\n"
+
+
+# ── Play Calendar BGG post ─────────────────────────────────────────────────────
+CAL_BADGES = {"done": 39148, "open": 39149, "previous": 39144}
+CAL_BADGE_LEGEND = {"done": "Date done (target reached)", "open": "Date still to do",
+                    "previous": "Played only in a previous year"}
+
+
+def play_calendar_days(plays: pd.DataFrame, start=None, end=None, target: int = 3,
+                       include_incomplete: bool = True) -> pd.DataFrame:
+    """The "missing days" of a Play Calendar goal: every day-month (Feb 29 included)
+    with fewer than ``target`` plays logged before ``start`` (any year).
+
+    Columns: ``month``, ``day``, ``label`` ("jan-17"), ``before`` (plays on that
+    date before the start), ``in_period`` (plays on that date in the period),
+    ``total``, ``done`` (total ≥ target) and ``status``: "done", "previous" (plays
+    only from before the start) or "open". Calendar order.
+    """
+    cal = pd.DataFrame({"d": pd.date_range("2024-01-01", "2024-12-31", freq="D")})
+    cal["mmdd"] = cal["d"].dt.strftime("%m-%d")
+
+    def per_day(sel):
+        if sel is None or sel.empty:
+            return pd.Series(dtype="int64")
+        return pd.to_datetime(sel["date"]).dt.strftime("%m-%d").value_counts()
+
+    s = _day(start)
+    before = per_day(plays_in_period(plays, None, s - pd.Timedelta(days=1), include_incomplete)
+                     if s is not None and plays is not None else None)
+    during = per_day(plays_in_period(plays, start, end, include_incomplete) if plays is not None else None)
+    cal["before"] = map_counts(cal["mmdd"], before)
+    cal["in_period"] = map_counts(cal["mmdd"], during)
+    cal = cal[cal["before"] < int(target)].copy()
+    cal["month"], cal["day"] = cal["d"].dt.month, cal["d"].dt.day
+    cal["label"] = cal["d"].dt.strftime("%b-%d").str.lower()
+    cal["total"] = cal["before"] + cal["in_period"]
+    cal["done"] = cal["total"] >= int(target)
+    cal["status"] = "open"
+    cal.loc[(cal["in_period"] == 0) & (cal["before"] > 0), "status"] = "previous"
+    cal.loc[cal["done"], "status"] = "done"
+    return cal[["month", "day", "label", "before", "in_period", "total", "done", "status"]].reset_index(drop=True)
+
+
+def play_calendar_goal(n_days: int, share: float = 0.5) -> int:
+    """Days to complete: ``share`` of the missing days, rounded up (49 × 50 % → 25)."""
+    import math
+    return int(math.ceil(n_days * float(share) - 1e-9))
+
+
+def build_play_calendar_post(days: pd.DataFrame, target: int = 3, goal: int | None = None,
+                             intro: str = "", badges: dict | None = None) -> str:
+    """BGG post like docs/examples/play_calendar_2026.txt.
+
+    Intro, a blank line, ``Progress: done/goal``, two blank lines, then one row per
+    missing day: status badge + TAB + "jan-17" + TAB + ``target`` stars (:star: per
+    play logged on that date, :nostar: for the rest), months separated by a blank
+    line. Badges: 39148 done, 39144 played only in a previous year, 39149 still to do.
+    """
+    b = dict(CAL_BADGES)
+    b.update(badges or {})
+    goal = play_calendar_goal(len(days)) if goal is None else int(goal)
+    lines = []
+    if intro.strip():
+        lines += [intro.strip(), ""]
+    lines += [f"Progress: {int(days['done'].sum()) if len(days) else 0}/{goal}", "", ""]
+    prev_month = None
+    for r in days.itertuples():
+        if prev_month is not None and r.month != prev_month:
+            lines.append("")
+        prev_month = r.month
+        lines.append(f"{microbadge(b[r.status])}\t{r.label}\t{stars(r.total, target)}")
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"

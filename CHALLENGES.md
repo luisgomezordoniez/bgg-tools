@@ -649,6 +649,13 @@ c_h ≥ h. Supported when your plays ≥ GHI. Plays to support = `max(0, GHI −
 Cover all 366 day–month dates in any year. Shows a heatmap and the missing dates.
 Settings: a date range.
 
+**BGG post** (like `docs/examples/play_calendar_2026.txt`, set up in *📋 BGG post settings*): the challenge
+lists your **missing days**, every day-month with fewer than *Plays per date* (default 3) plays logged before the
+challenge start, any year. Goal = *% of missing days* (default 50 %, rounded up). Post: intro, `Progress: done/goal`,
+two blank lines, then per missing day a badge + TAB + `jan-17` + TAB + one star per play on that date (:nostar: for
+the rest), months separated by a blank line. Badges: 39148 done, 39144 played only in a previous year, 39149 still
+to do (editable). Code: `play_calendar_days()`, `play_calendar_goal()`, `build_play_calendar_post()`.
+
 #### Archaeologist
 1,000-rank bands below the top 1,000. **Merged into Centuries (T26)** as its *Millennia* option.
 
