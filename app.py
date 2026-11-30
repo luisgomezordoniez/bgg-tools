@@ -1713,8 +1713,9 @@ with tab_challenges:
             )
             with st.expander("📋 BGG post settings (Play Calendar challenge)"):
                 st.caption(
-                    "The post lists your **missing days**: dates with fewer plays than the target "
-                    "before the challenge started, any year. Stars = plays logged on that date."
+                    "The post lists your **missing dates**: day-months with no play logged before the "
+                    "challenge start, any year (Feb 29 included). ⭐ = a play on that date in the challenge; "
+                    "a date is completed when it reaches the plays per date."
                 )
                 _y = dt.date.today().year
                 c1, c2, c3, c4 = st.columns(4)
@@ -1735,9 +1736,9 @@ with tab_challenges:
                             f"{int(calp_share)}% of my missing days!",
                 )
                 st.caption("Badges: " + " · ".join(f"{CAL_BADGE_LEGEND[k]} = {v}" for k, v in CAL_BADGES.items()))
-                c1, c2, c3 = st.columns(3)
+                c1, c2 = st.columns(2)
                 calp_badges = {}
-                for col, k in zip((c1, c2, c3), CAL_BADGES):
+                for col, k in zip((c1, c2), CAL_BADGES):
                     with col:
                         calp_badges[k] = st.number_input(CAL_BADGE_LEGEND[k], min_value=1, value=CAL_BADGES[k],
                                                          step=1, key=f"calp_badge_{k}")
@@ -1842,7 +1843,8 @@ with tab_challenges:
                     calp_goal = play_calendar_goal(len(calp_days), int(calp_share) / 100)
                     st.markdown(
                         f"**Challenge {calp_start.year}:** {int(calp_days['done'].sum())} / {calp_goal} "
-                        f"missing days at {int(calp_target)}+ plays ({len(calp_days)} missing days at the start)."
+                        f"missing dates with {int(calp_target)}+ plays in the challenge "
+                        f"({len(calp_days)} missing dates at the start)."
                     )
                     post_box(
                         build_play_calendar_post(calp_days, int(calp_target), calp_goal, calp_intro, calp_badges),

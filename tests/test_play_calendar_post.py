@@ -1,4 +1,4 @@
-"""Play Calendar: missing days and the BGG post."""
+"""Play Calendar: missing dates and the BGG post."""
 import os
 import re
 import sys
@@ -19,15 +19,21 @@ def plays(dates):
     return df
 
 
-def test_days_status_and_goal():
-    p = plays(["2020-01-17"] * 2 + ["2026-01-17"] + ["2019-03-03"] + ["2026-05-05"] * 2 + ["2021-07-07"] * 3)
+def test_missing_dates_and_status():
+    p = plays(["2026-01-17"] * 3 + ["2019-03-03"] + ["2026-05-05"] * 2 + ["2021-07-07"])
     d = play_calendar_days(p, "2026-01-01", "2026-12-31").set_index("label")
-    assert len(d) == 365  # jul-07 already had 3 plays before 2026
-    assert d.loc["jan-17", "status"] == "done" and d.loc["jan-17", "total"] == 3
-    assert d.loc["mar-03", "status"] == "previous"
+    assert len(d) == 364  # mar-03 and jul-07 were played before 2026
+    assert "mar-03" not in d.index and "jul-07" not in d.index
+    assert d.loc["jan-17", "status"] == "done" and d.loc["jan-17", "in_period"] == 3
     assert d.loc["may-05", "status"] == "open" and d.loc["may-05", "in_period"] == 2
-    assert d.loc["feb-29", "total"] == 0 and d.loc["feb-29", "status"] == "open"
+    # Feb 29 can't be played in 2026: still a missing date
+    assert d.loc["feb-29", "in_period"] == 0 and d.loc["feb-29", "status"] == "open"
     assert play_calendar_goal(49) == 25 and play_calendar_goal(0) == 0
+
+
+def test_target_one():
+    d = play_calendar_days(plays(["2026-01-17"]), "2026-01-01", "2026-12-31", target=1).set_index("label")
+    assert d.loc["jan-17", "done"] and not d.loc["jan-18", "done"]
 
 
 def test_days_empty():
@@ -37,13 +43,13 @@ def test_days_empty():
 
 
 def _canonical(line):
-    """An example row with its stars written the same way: the hand-made post mixes
+    """An example row, read the same way whatever the hand-made post used: it mixes
     ⭐, :nostar: and the 39149 badge for empty slots, and spaces for TABs."""
     m = re.match(r"(\[microbadge=\d+\])\s+([a-z]{3}-\d\d)\s*(.*)$", line)
     badge, label, rest = m.groups()
     n = rest.count(":star:") + rest.count("⭐")
     if badge == "[microbadge=39148]":
-        n = 3  # a done date has 3 plays (two rows show only 2 stars)
+        n = 3  # a completed date has 3 plays (two rows show only 2 stars)
     return badge, label, n
 
 
@@ -53,27 +59,25 @@ def test_post_matches_example():
     while lines[0] == "":
         lines.pop(0)
     rows = [_canonical(ln) for ln in lines if ln.startswith("[microbadge=")]
-    # Every other date already had 3 plays before 2026
     listed = {lbl for _, lbl, _ in rows}
     dates = []
-    for d in pd.date_range("2024-01-01", "2024-12-31"):
-        lbl = d.strftime("%b-%d").lower()
-        if lbl not in listed:
-            dates += [d.replace(year=2020)] * 3
-    for badge, lbl, n in rows:
-        day = pd.Timestamp(f"2024-{lbl}")
-        # 2026 has no Feb 29, so its plays are from 2024: "played in a previous year" (39144),
-        # where the hand-made post shows 39149
-        year = 2020 if badge == "[microbadge=39144]" else (2024 if lbl == "feb-29" else 2026)
-        dates += [day.replace(year=year)] * n
+    for d in pd.date_range("2024-01-01", "2024-12-31"):  # every other date was played before 2026
+        if d.strftime("%b-%d").lower() not in listed:
+            dates.append(d.replace(year=2020))
+    for _, lbl, n in rows:
+        if lbl != "feb-29":  # no Feb 29 in 2026: its stars can't be from the period
+            dates += [pd.Timestamp(f"2026-{lbl}")] * n
     days = play_calendar_days(plays(dates), "2026-01-01", "2026-12-31")
-    intro = lines[0]
-    ours = build_play_calendar_post(days, target=3, goal=play_calendar_goal(len(days), 0.5), intro=intro)
+    ours = build_play_calendar_post(days, target=3, goal=play_calendar_goal(len(days), 0.5), intro=lines[0])
     expected = []
     for ln in lines:
         if ln.startswith("[microbadge="):
             badge, lbl, n = _canonical(ln)
-            badge = "[microbadge=39144]" if lbl == "feb-29" else badge
+            if lbl == "feb-29":
+                n = 0
+            # 39144 (late Nov / Dec rows) doesn't match the definitions: those dates
+            # are not completed, so they are "still missing" (39149).
+            badge = "[microbadge=39149]" if badge == "[microbadge=39144]" else badge
             ln = f"{badge}\t{lbl}\t" + " ".join([":star:"] * n + [":nostar:"] * (3 - n))
         expected.append(ln)
     assert ours == "\n".join(expected) + "\n"

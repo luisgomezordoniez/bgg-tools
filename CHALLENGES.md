@@ -650,11 +650,12 @@ Cover all 366 day–month dates in any year. Shows a heatmap and the missing dat
 Settings: a date range.
 
 **BGG post** (like `docs/examples/play_calendar_2026.txt`, set up in *📋 BGG post settings*): the challenge
-lists your **missing days**, every day-month with fewer than *Plays per date* (default 3) plays logged before the
-challenge start, any year. Goal = *% of missing days* (default 50 %, rounded up). Post: intro, `Progress: done/goal`,
-two blank lines, then per missing day a badge + TAB + `jan-17` + TAB + one star per play on that date (:nostar: for
-the rest), months separated by a blank line. Badges: 39148 done, 39144 played only in a previous year, 39149 still
-to do (editable). Code: `play_calendar_days()`, `play_calendar_goal()`, `build_play_calendar_post()`.
+lists your **missing dates**, every day-month (Feb 29 included, even in a non-leap year) with no play logged before
+the challenge start, any year. ⭐ = a play on that date in the challenge, up to *Plays per date* (default 3); a date is
+completed when it reaches that number. Goal = *% of missing dates* (default 50 %, rounded up). Post: intro,
+`Progress: completed/goal`, two blank lines, then per missing date a badge + TAB + `jan-17` + TAB + the stars
+(:nostar: for the rest), months separated by a blank line. Badges: 39148 completed, 39149 still missing (editable).
+Code: `play_calendar_days()`, `play_calendar_goal()`, `build_play_calendar_post()`.
 
 #### Archaeologist
 1,000-rank bands below the top 1,000. **Merged into Centuries (T26)** as its *Millennia* option.

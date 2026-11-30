@@ -1695,20 +1695,18 @@ def build_through_the_years_post(tty: pd.DataFrame, intro: str = "", max_candida
 
 
 # ── Play Calendar BGG post ─────────────────────────────────────────────────────
-CAL_BADGES = {"done": 39148, "open": 39149, "previous": 39144}
-CAL_BADGE_LEGEND = {"done": "Date done (target reached)", "open": "Date still to do",
-                    "previous": "Played only in a previous year"}
+CAL_BADGES = {"done": 39148, "open": 39149}
+CAL_BADGE_LEGEND = {"done": "Date completed (target reached)", "open": "Date still missing"}
 
 
 def play_calendar_days(plays: pd.DataFrame, start=None, end=None, target: int = 3,
                        include_incomplete: bool = True) -> pd.DataFrame:
-    """The "missing days" of a Play Calendar goal: every day-month (Feb 29 included)
-    with fewer than ``target`` plays logged before ``start`` (any year).
+    """The missing dates of a Play Calendar challenge: every day-month (Feb 29
+    included, even in a non-leap year) with no play logged before ``start``, any year.
 
-    Columns: ``month``, ``day``, ``label`` ("jan-17"), ``before`` (plays on that
-    date before the start), ``in_period`` (plays on that date in the period),
-    ``total``, ``done`` (total ≥ target) and ``status``: "done", "previous" (plays
-    only from before the start) or "open". Calendar order.
+    Columns: ``month``, ``day``, ``label`` ("jan-17"), ``in_period`` (plays on that
+    date in the period: the stars), ``done`` (in_period ≥ ``target``) and
+    ``status``: "done" or "open". Calendar order.
     """
     cal = pd.DataFrame({"d": pd.date_range("2024-01-01", "2024-12-31", freq="D")})
     cal["mmdd"] = cal["d"].dt.strftime("%m-%d")
@@ -1722,17 +1720,13 @@ def play_calendar_days(plays: pd.DataFrame, start=None, end=None, target: int = 
     before = per_day(plays_in_period(plays, None, s - pd.Timedelta(days=1), include_incomplete)
                      if s is not None and plays is not None else None)
     during = per_day(plays_in_period(plays, start, end, include_incomplete) if plays is not None else None)
-    cal["before"] = map_counts(cal["mmdd"], before)
+    cal = cal[map_counts(cal["mmdd"], before) == 0].copy()
     cal["in_period"] = map_counts(cal["mmdd"], during)
-    cal = cal[cal["before"] < int(target)].copy()
     cal["month"], cal["day"] = cal["d"].dt.month, cal["d"].dt.day
     cal["label"] = cal["d"].dt.strftime("%b-%d").str.lower()
-    cal["total"] = cal["before"] + cal["in_period"]
-    cal["done"] = cal["total"] >= int(target)
-    cal["status"] = "open"
-    cal.loc[(cal["in_period"] == 0) & (cal["before"] > 0), "status"] = "previous"
-    cal.loc[cal["done"], "status"] = "done"
-    return cal[["month", "day", "label", "before", "in_period", "total", "done", "status"]].reset_index(drop=True)
+    cal["done"] = cal["in_period"] >= int(target)
+    cal["status"] = cal["done"].map({True: "done", False: "open"})
+    return cal[["month", "day", "label", "in_period", "done", "status"]].reset_index(drop=True)
 
 
 def play_calendar_goal(n_days: int, share: float = 0.5) -> int:
@@ -1746,9 +1740,9 @@ def build_play_calendar_post(days: pd.DataFrame, target: int = 3, goal: int | No
     """BGG post like docs/examples/play_calendar_2026.txt.
 
     Intro, a blank line, ``Progress: done/goal``, two blank lines, then one row per
-    missing day: status badge + TAB + "jan-17" + TAB + ``target`` stars (:star: per
-    play logged on that date, :nostar: for the rest), months separated by a blank
-    line. Badges: 39148 done, 39144 played only in a previous year, 39149 still to do.
+    missing date: badge (39148 completed, 39149 still missing) + TAB + "jan-17" +
+    TAB + ``target`` stars (:star: per play on that date in the period, :nostar:
+    for the rest), months separated by a blank line.
     """
     b = dict(CAL_BADGES)
     b.update(badges or {})
@@ -1762,7 +1756,7 @@ def build_play_calendar_post(days: pd.DataFrame, target: int = 3, goal: int | No
         if prev_month is not None and r.month != prev_month:
             lines.append("")
         prev_month = r.month
-        lines.append(f"{microbadge(b[r.status])}\t{r.label}\t{stars(r.total, target)}")
+        lines.append(f"{microbadge(b[r.status])}\t{r.label}\t{stars(r.in_period, target)}")
     while lines and lines[-1] == "":
         lines.pop()
     return "\n".join(lines) + "\n"
