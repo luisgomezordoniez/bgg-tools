@@ -64,3 +64,13 @@ def test_post_matches_example():
                           "2024-12-31", "2026-01-01", "2026-12-31")
     ours = build_play_purge_post(lst, 71, intro=lines[0])
     assert ours == "\n".join(expected) + "\n"
+
+
+def test_purge_cutoff_and_since_text():
+    from bgg_logic import purge_cutoff, purge_since_text
+    assert purge_cutoff(1, 2026) == pd.Timestamp("2024-12-31")
+    assert purge_cutoff(3, 2026) == pd.Timestamp("2022-12-31")
+    assert purge_since_text("2024-12-31", 2026) == "didn't play in 2025"
+    assert purge_since_text("2022-12-31", 2026) == "didn't play in 2023–2025"
+    assert purge_since_text("2024-06-30", 2026) == "haven't played since 2024-06-30"
+    assert purge_since_text("2025-12-31", 2026) == "haven't played since 2025-12-31"

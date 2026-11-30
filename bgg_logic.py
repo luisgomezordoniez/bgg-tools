@@ -1769,6 +1769,22 @@ def build_play_calendar_post(days: pd.DataFrame, target: int = 3, goal: int | No
 
 
 # ── Play Purge BGG post ────────────────────────────────────────────────────────
+def purge_cutoff(n_years: int, year: int) -> pd.Timestamp:
+    """Cutoff for "not played in the last ``n_years`` years" before ``year``:
+    Dec 31 of ``year - n_years - 1`` (n = 1 in 2026 → 2024-12-31)."""
+    return pd.Timestamp(int(year) - int(n_years) - 1, 12, 31)
+
+
+def purge_since_text(cutoff, year: int) -> str:
+    """How the post's intro words the cutoff: "didn't play in 2025",
+    "didn't play in 2024–2025", or "haven't played since 2024-06-30"."""
+    c = pd.Timestamp(cutoff)
+    if (c.month, c.day) != (12, 31) or c.year + 1 >= int(year):
+        return f"haven't played since {c.date()}"
+    first, last = c.year + 1, int(year) - 1
+    return f"didn't play in {first}" if first == last else f"didn't play in {first}–{last}"
+
+
 def play_purge_list(games: pd.DataFrame, plays: pd.DataFrame, cutoff, start=None, end=None,
                     include_incomplete: bool = True) -> pd.DataFrame:
     """Games in ``games`` (e.g. owned) not played after ``cutoff`` as of ``start``:
