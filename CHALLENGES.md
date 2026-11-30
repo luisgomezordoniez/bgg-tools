@@ -499,6 +499,14 @@ call to keep only links that point at base games, not at other expansions; 20 id
 Exclusions and the play-count filter apply to the base games. Code: `expansion_base_links()`,
 `expansions_challenge()` in `bgg_logic.py`, `parse_thing_links()` in `bgg_api.py`.
 
+**Levels and BGG post (T46):** levels count **owned expansions played** in the period: Easy 12 · Normal 25 ·
+Hard 50 · Extreme 75 · Obsessed 125 · Insanity 250 (or Custom). An expansion counts when it has its own logged
+play, or (unless *Only count a logged play of the expansion itself* is on) when one of its base games was played.
+The 📋 BGG post follows `docs/examples/expansions_2025.txt`: intro, `[b]Progress: n/level[/b]`, `[b]Complete![/b]`
+once reached, the counted expansions numbered in play order (`1. :star: [thing=ID][/thing]`), then
+`[b]Candidates:[/b]` and the other owned expansions by name (`:nostar:  Name`).
+Code: `EXPANSION_LEVELS`, `expansions_played()`, `build_expansions_post()`.
+
 ---
 
 ### Collection-health challenges

@@ -31,7 +31,7 @@ from bgg_logic import (
     expansion_base_links, expansions_challenge,
     details_frame, unowned_played_ids, played_extra_games,
     BAND_KINDS, BAND_MILLENNIA, rank_bands, centuries_progress, centuries_summary,
-    build_centuries_post,
+    build_centuries_post, EXPANSION_LEVELS, expansions_played, build_expansions_post,
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
     game_links, fcm_challenge, fcm_summary,
     through_the_years, OLD_BUT_GOOD_LEVELS, old_but_good,
@@ -2921,6 +2921,20 @@ with tab_challenges:
                 help="Off: a play of the base game covers it. On: at least one of its owned "
                      "expansions needs its own logged play in the period.",
             )
+            c1, c2 = st.columns(2)
+            with c1:
+                ex_level = st.selectbox(
+                    "Level (expansions played)", list(EXPANSION_LEVELS) + ["Custom"], index=2,
+                    format_func=lambda l: f"{l} ({EXPANSION_LEVELS[l]})" if l in EXPANSION_LEVELS else l,
+                    key="ex_level",
+                )
+            with c2:
+                ex_target = (st.number_input("Custom target", min_value=1, value=50, step=1, key="ex_target")
+                             if ex_level == "Custom" else EXPANSION_LEVELS[ex_level])
+            ex_intro = post_intro(
+                f"ex_{ex_level}",
+                f"I will try to get the [b]{ex_level}[/b] level. Below are some of my owned expansions:",
+            )
 
             if st.button("Load Expansions", key="btn_ex"):
                 _problem = plays_problem(
@@ -2971,6 +2985,18 @@ with tab_challenges:
                         if no_base:
                             st.caption(f"{len(no_base)} owned expansion(s) have no base game on BGG and are left out.")
 
+                        # T46: expansions that count for the level, and the BGG post
+                        ex_counted = expansions_played(
+                            owned_exp, links, _ap, ex_set["start"], ex_set["end"], require_expansion_play=ex_require,
+                        )
+                        ex_n = int(ex_counted["counted"].sum())
+                        st.markdown(
+                            f"**Level {ex_level}:** {ex_n} / {int(ex_target)} owned expansions played"
+                            + (" 🎉" if ex_n >= int(ex_target) else "")
+                            + (" (an expansion counts when it or its base game was played)." if not ex_require
+                               else " (an expansion counts when it has its own logged play).")
+                        )
+
                         def _table(df):
                             show = df.assign(bgg_url=bgg_url(df["objectid"]),
                                              status=df["covered"].map(lambda c: "✅" if c else "⬜"))[
@@ -2991,6 +3017,10 @@ with tab_challenges:
                             st.caption("Every base game is covered. 🎉")
                         else:
                             _table(todo)
+                        post_box(
+                            build_expansions_post(ex_counted, ex_level, ex_intro, target=int(ex_target)),
+                            f"expansions_{ex_set['start'].year}.txt", "ex_post",
+                        )
 
         # ── FAMILIES / CATEGORIES / MECHANICS (T22) ───────────────────────────
         with sub_fcm:

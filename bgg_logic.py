@@ -1573,3 +1573,67 @@ def designer_summary(progress: pd.DataFrame, level: str | None = None, mode: str
         need = DESIGNER_LEVELS[level][1 if mode == FDZ_ALL else 0]
     return {"counted": counted, "needed": needed, "designers_done": done,
             "level_done": need is not None and done >= need, "level_need": need}
+
+
+# ── T46: Expansions BGG post ───────────────────────────────────────────────────
+EXPANSION_LEVELS = {"Easy": 12, "Normal": 25, "Hard": 50, "Extreme": 75, "Obsessed": 125, "Insanity": 250}
+
+
+def expansions_played(owned_expansions: pd.DataFrame, links: pd.DataFrame | None, plays: pd.DataFrame,
+                      start=None, end=None, require_expansion_play: bool = False,
+                      include_incomplete: bool = True) -> pd.DataFrame:
+    """One row per owned expansion: does it count as played in the period?
+
+    It counts when it has a logged play of its own in the period or, unless
+    ``require_expansion_play``, when one of its base games (``links``) was played.
+    ``date`` = the first such play. Columns: ``objectid``, ``name``, ``counted``,
+    ``date``; counted ones first by date, then the rest by name.
+    """
+    cols = ["objectid", "name", "counted", "date"]
+    if owned_expansions is None or owned_expansions.empty:
+        return pd.DataFrame(columns=cols)
+    out = owned_expansions.drop_duplicates("objectid")[["objectid", "name"]].copy()
+    out["objectid"] = out["objectid"].astype(int)
+    first = first_play_dates(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="datetime64[ns]")
+    own = map_dates(out["objectid"], first)
+    if not require_expansion_play and links is not None and not links.empty:
+        lk = links[["expansion_id", "base_id"]].astype(int).copy()
+        lk["date"] = map_dates(lk["base_id"], first)
+        base_first = lk.dropna(subset=["date"]).groupby("expansion_id")["date"].min()
+        base = map_dates(out["objectid"], base_first)
+        own = pd.concat([own, base], axis=1).min(axis=1)
+    out["date"] = pd.to_datetime(own)
+    out["counted"] = out["date"].notna()
+    out["_n"] = out["name"].astype(str).str.lower()
+    done = out[out["counted"]].sort_values(["date", "_n"], kind="stable")
+    rest = out[~out["counted"]].sort_values("_n", kind="stable")
+    return pd.concat([done, rest])[cols].reset_index(drop=True)
+
+
+def build_expansions_post(exp: pd.DataFrame, level: str, intro: str = "",
+                          target: int | None = None) -> str:
+    """BGG post like docs/examples/expansions_2025.txt.
+
+    Intro, blank line, ``[b]Progress: n/target[/b]`` (target from
+    ``EXPANSION_LEVELS``, or ``target`` for Custom), ``[b]Complete![/b]`` once
+    reached, blank line, the counted expansions numbered ``1. :star: [thing=ID][/thing]``
+    in the order they were played, then ``[b]Candidates:[/b]``, a blank line and
+    the other owned expansions by name as ``:nostar:  Name``.
+    """
+    goal = int(target if target is not None else EXPANSION_LEVELS.get(level, 0))
+    done = exp[exp["counted"]] if exp is not None and not exp.empty else pd.DataFrame(columns=["objectid", "name"])
+    rest = exp[~exp["counted"]] if exp is not None and not exp.empty else pd.DataFrame(columns=["objectid", "name"])
+    lines = []
+    if intro.strip():
+        lines += [intro.strip(), ""]
+    lines.append(f"[b]Progress: {len(done)}/{goal}[/b]")
+    if goal and len(done) >= goal:
+        lines.append("[b]Complete![/b]")
+    lines.append("")
+    lines += [f"{i}. {STAR} {thing_tag(g)}" for i, g in enumerate(done["objectid"], 1)]
+    if len(rest):
+        lines += ["[b]Candidates:[/b]", ""]
+        lines += [f"{NOSTAR}  {n}" for n in rest["name"]]
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"
