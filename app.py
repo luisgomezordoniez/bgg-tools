@@ -3409,7 +3409,7 @@ with tab_challenges:
                         metric_cards([
                             ("Games counted", f"{fdz_sum['counted']} / {fdz_sum['needed']}"),
                             ("Designers done", f"{fdz_sum['designers_done']} / {len(fdz_prog)}"),
-                            (f"{fdz_level} needs", f"{fdz_sum['level_need'] or '—'} designer(s)"),
+                            (f"Designers {fdz_level} needs", fdz_sum["level_need"] or "—"),
                         ])
                         if fdz_sum["level_done"]:
                             st.success(f"🎉 {fdz_level} level reached.")
