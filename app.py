@@ -1,3 +1,5 @@
+import contextlib
+
 import streamlit as st
 import requests
 import xml.etree.ElementTree as ET
@@ -392,6 +394,28 @@ def challenge_settings(
             if out["max_plays"] is not None and out["max_plays"] < out["min_plays"]:
                 st.caption("⚠️ Max is below min, so only unplayed games (if included) will show.")
     return out
+
+
+# ── One challenge's error stays in its own tab ─────────────────────────────────
+try:  # Streamlit's own control flow (st.rerun / st.stop) must pass through
+    from streamlit.runtime.scriptrunner_utils.exceptions import RerunException, StopException
+except ImportError:  # older Streamlit
+    from streamlit.runtime.scriptrunner import RerunException, StopException
+
+
+@contextlib.contextmanager
+def tab_guard(name: str):
+    """Run one Challenges sub-tab. st.tabs runs every tab on each rerun, so an
+    exception in one would stop the whole page; this shows it in that tab instead."""
+    try:
+        yield
+    except (RerunException, StopException):
+        raise
+    except Exception as e:  # noqa: BLE001 — shown to the user, the rest of the page goes on
+        st.error(f"⚠️ {name} hit an error and stopped: {type(e).__name__}: {e}. "
+                 "The other tabs still work.")
+        with st.expander("Details"):
+            st.exception(e)
 
 
 # ── Shared challenge output helpers (CHALLENGES.md §6) ──────────────────────────
@@ -1711,7 +1735,7 @@ with tab_challenges:
         ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
-        with sub_calendar:
+        with sub_calendar, tab_guard("Play Calendar"):
             st.markdown("#### 📅 Play Calendar")
             st.markdown(
                 "Track which **day-month combinations** you've ever logged a play on, "
@@ -1863,7 +1887,7 @@ with tab_challenges:
                     )
 
         # ── CENTURIES (Decades / Centuries / Millennia = Archaeologist), T26 ─────
-        with sub_centuries:
+        with sub_centuries, tab_guard("Centuries"):
             st.markdown("#### 🗂️ Centuries")
             st.markdown(
                 "Play a game from every band of the BGG ranking in the period: **Centuries** "
@@ -1952,7 +1976,7 @@ with tab_challenges:
                         f"_{cen_set['start'].year}.txt", "cen_post",
                     )
         # ── PLAY PURGE ────────────────────────────────────────────────────────
-        with sub_purge:
+        with sub_purge, tab_guard("Play Purge"):
             st.markdown("#### 🔥 Play Purge")
             st.markdown(
                 "Find owned games not played since a cutoff date — "
@@ -2055,7 +2079,7 @@ with tab_challenges:
                              f"play_purge_{pp_start.year}.txt", "pp_post")
 
         # ── FIVE AND DIME (T11, T12) ─────────────────────────────────────────
-        with sub_fivedimes:
+        with sub_fivedimes, tab_guard("Five and Dime"):
             st.markdown("#### 🎯 Five and Dime")
             st.markdown(
                 "Bring your games up to **5** or **10** plays. "
@@ -2273,7 +2297,7 @@ with tab_challenges:
                         )
 
         # ── PLAYED EACH YEAR ─────────────────────────────────────────────────
-        with sub_byyear:
+        with sub_byyear, tab_guard("Played Each Year"):
             st.markdown("#### 📊 Played Each Year")
             st.markdown("How many times did you play each game, year by year?")
 
@@ -2370,7 +2394,7 @@ with tab_challenges:
                         st.plotly_chart(fig_py, width="stretch")
 
         # ── NxN (T13) ─────────────────────────────────────────────────────────
-        with sub_nxn:
+        with sub_nxn, tab_guard("NxN"):
             st.markdown("#### 🔟 NxN")
             st.markdown(
                 "Play **N different games N times each** during the period "
@@ -2457,7 +2481,7 @@ with tab_challenges:
                     )
 
         # ── STAIRCASE (T14) ───────────────────────────────────────────────────
-        with sub_stair:
+        with sub_stair, tab_guard("Staircase"):
             st.markdown("#### 🪜 Staircase")
             st.markdown(
                 "Play game A once, game B twice, game C three times… up to N "
@@ -2586,7 +2610,7 @@ with tab_challenges:
                                  column_config={"BGG": LINK_COL})
 
         # ── H-INDEX (T15) ─────────────────────────────────────────────────────
-        with sub_hindex:
+        with sub_hindex, tab_guard("H-Index"):
             st.markdown("#### 📐 H-Index")
             st.markdown(
                 "Your h-index is the largest **h** where your h-th most-played game has at least "
@@ -2696,7 +2720,7 @@ with tab_challenges:
                     st.plotly_chart(fig_hi, width="stretch")
 
         # ── DIVERSITY (T16) ───────────────────────────────────────────────────
-        with sub_diversity:
+        with sub_diversity, tab_guard("Diversity"):
             st.markdown("#### 🌈 Diversity")
             st.markdown(
                 "Play as many **different** games as you can in the period. Base games count once "
@@ -2810,7 +2834,7 @@ with tab_challenges:
                                  column_config={"BGG": LINK_COL})
 
         # ── MAGIC NUMBER (T17) ────────────────────────────────────────────────
-        with sub_magic:
+        with sub_magic, tab_guard("Magic Number"):
             st.markdown("#### 🪄 Magic Number")
             st.markdown(
                 "Your Magic Number is how many games you **own but have never played**. "
@@ -2902,7 +2926,7 @@ with tab_challenges:
                                      column_config={"BGG": LINK_COL})
 
         # ── DEEP DIVE (T18) ───────────────────────────────────────────────────
-        with sub_deepdive:
+        with sub_deepdive, tab_guard("Deep Dive"):
             st.markdown("#### 🤿 Deep Dive")
             st.markdown(
                 "Get games to high **lifetime** play counts: **Quarter** = 25, **Century** = 100, "
@@ -3008,7 +3032,7 @@ with tab_challenges:
                                      column_config={"BGG": LINK_COL})
 
         # ── EXPANSIONS (T19) ──────────────────────────────────────────────────
-        with sub_expansions:
+        with sub_expansions, tab_guard("Expansions"):
             st.markdown("#### 🧩 Expansions")
             st.markdown(
                 "Get your owned expansions to the table: play the **base games that have at least "
@@ -3125,7 +3149,7 @@ with tab_challenges:
                         )
 
         # ── FAMILIES / CATEGORIES / MECHANICS (T22) ───────────────────────────
-        with sub_fcm:
+        with sub_fcm, tab_guard("Families / Categories / Mechanics"):
             st.markdown("#### 🧬 Families / Categories / Mechanics")
             st.markdown(
                 "Three BGG geeklists with the same rules: play games from as many **families**, "
@@ -3216,7 +3240,7 @@ with tab_challenges:
                         )
 
         # ── THROUGH THE YEARS (T24) ────────────────────────────────────────────
-        with sub_tty:
+        with sub_tty, tab_guard("Through the Years"):
             st.markdown("#### 📆 Through the Years")
             st.markdown(
                 "Play a game published in **every year** from a start year up to now. Expansions "
@@ -3291,7 +3315,7 @@ with tab_challenges:
                              f"through_the_years_{tty_set['start'].year}.txt", "tty_post")
 
         # ── OLD BUT GOOD (T25) ─────────────────────────────────────────────────
-        with sub_obg:
+        with sub_obg, tab_guard("Old but Good"):
             st.markdown("#### 🏛️ Old but Good")
             st.markdown(
                 "Pick a cutoff year and play **different games published before it** during the "
@@ -3345,7 +3369,7 @@ with tab_challenges:
                         st.dataframe(_un, width="stretch", hide_index=True, column_config={"BGG": LINK_COL})
 
         # ── FAVORITE DESIGNER (T23) ───────────────────────────────────────────
-        with sub_fdz:
+        with sub_fdz, tab_guard("Favorite Designer"):
             st.markdown("#### ✏️ Favorite Designer")
             st.markdown(
                 "Choose favorite designers and play several **different games** by each in the "
