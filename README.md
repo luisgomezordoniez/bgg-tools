@@ -9,8 +9,7 @@ A Streamlit web app for exploring your BoardGameGeek collection.
 - **Mechanics Explorer** — pick a game and find others in your collection that share its mechanics; sort results by weight, playing time, BGG rating, or least played
 - **Challenges** — track your progress on several BGG community challenges (see the [BGG Challenges Guild](https://boardgamegeek.com/guild/3835)):
   - 📅 **Play Calendar** — cover all 366 day-month combinations across any year
-  - 🗂️ **Centuries** — play at least one game from each 100-rank band of the BGG rankings
-  - 🏺 **Archaeologist** — explore the deeper rank tiers (1k–2k, 2k–3k, …)
+  - 🗂️ **Centuries** — play a game from every band of the BGG ranking: Centuries (100-rank bands down to 2000), Decades (10-rank bands in the top 100) or Millennia (1,000-rank bands, the 🏺 Archaeologist challenge), including played games you don't own
   - 🔥 **Play Purge** — find owned games not played since a cutoff date, candidates to revisit or sell
   - 🎯 **Five and Dime** — track games reaching 5 or 10 plays between a start and end date, or which games *reached* 5 or 10 lifetime plays in that period (and which are closest), with Easy / Normal / Hard / Extreme / Obsessed levels and a copy-ready BGG post (BBCode microbadges)
   - 📊 **Played Each Year** — see a year-by-year breakdown of every game you've played
@@ -21,6 +20,10 @@ A Streamlit web app for exploring your BoardGameGeek collection.
   - 🪄 **Magic Number** — owned games never played, now and at the start, against a checkpoint (reach 0, −25/50/75 %, or a fixed number), plus a priority list
   - 🤿 **Deep Dive** — Quarters (25), Centuries (100), Millennia (1000) and Zero to Hero reached in the period, with levels, a score and the games closest to their next milestone
   - 🧩 **Expansions** — base games with at least one owned expansion: which were played in the period, and which expansions got their own plays
+  - 🧬 **Families / Categories / Mechanics** — play games from as many families, categories or mechanics as you can; each game counts once, up to 3 per item
+  - 📆 **Through the Years** — a game published in every year from a start year, with owned candidates for the missing years
+  - 🏛️ **Old but Good** — different games published before a cutoff year, against Easy 9 … Obsessed 81
+  - ✏️ **Favorite Designer** — different games by your favorite designers, x each or all you own
   - Shared filters: **play-count filter** (min/max lifetime plays) in Play Purge and Five and Dime, and an **Include expansions** checkbox on the Collection tab (display only)
   - Planned challenges and their rules are in [CHALLENGES.md](CHALLENGES.md); the task list is in [docs/TASKS.csv](docs/TASKS.csv)
 

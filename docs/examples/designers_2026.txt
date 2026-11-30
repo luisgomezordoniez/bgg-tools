@@ -1,0 +1,14 @@
+Comment for claude: For this one I pick first 5 designers and then manually wrote the games I played, maybe it will be good to have a candidates games text below.
+
+[b]Progress: 25/26[/b]
+[i]Challenge completed![/i]
+
+I'll do a 5x5 +1 challenge of
+
+:star: :star: :star: :star: :star: :star: [b]Reiner Knizia[/b]: [thing=1382][/thing], [thing=7483][/thing], [thing=40381][/thing], [thing=220][/thing], [thing=823][/thing], [thing=420915][/thing]
+ :star: :star: :star: :star: :star: [b]Stefan Feld[/b] [thing=66193][/thing], [thing=66505][/thing], [thing=191977][/thing], [thing=84876][/thing], [thing=102680][/thing]
+ :star: :star: :star: :star: :star: [b]Simone Luciani[/b] [thing=126163][/thing], [thing=280453][/thing], [thing=203993][/thing], [thing=171623][/thing], [thing=123576][/thing]
+ :star: :star: :star: :star: :star: [b]Bruno Cathala[/b] [thing=177639][/thing], [thing=204583][/thing], [thing=341358][/thing], [thing=367220][/thing], [thing=421006][/thing]
+ :star: :star: :star: :star: :star: [b]Tom Lehmann[/b] [thing=389513][/thing], [thing=443547][/thing], [thing=205597][/thing], [thing=28143][/thing], [thing=262712][/thing]
+
+[listitem=12383834]2026 Challenge Champion[/listitem]

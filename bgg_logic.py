@@ -119,7 +119,8 @@ SCOPE_RATED = "All rated games"
 SCOPES = [SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_PLAYED, SCOPE_RATED]
 
 
-def games_in_scope(coll: pd.DataFrame, plays: pd.DataFrame | None, scope: str) -> pd.DataFrame:
+def games_in_scope(coll: pd.DataFrame, plays: pd.DataFrame | None, scope: str,
+                   extra: pd.DataFrame | None = None) -> pd.DataFrame:
     """Return the games (``objectid``, ``name``) that a challenge should look at.
 
     * Owned only        – collection rows with ``own`` True.
@@ -131,6 +132,11 @@ def games_in_scope(coll: pd.DataFrame, plays: pd.DataFrame | None, scope: str) -
 
     Extra collection columns (rank, year, …) are kept when the game is in the
     collection, so callers can still use them.
+
+    ``extra`` (T20) holds rows for played games that aren't in the collection
+    (``played_extra_games``, owned expansions…) with the same columns. With
+    *All played games* it fills their rank, year, etc.; collection rows win
+    when an id is in both. The other scopes ignore it.
     """
     if scope not in SCOPES:
         raise ValueError(f"Unknown scope: {scope!r}")
@@ -149,7 +155,10 @@ def games_in_scope(coll: pd.DataFrame, plays: pd.DataFrame | None, scope: str) -
             plays.groupby("objectid", as_index=False)
             .agg(game_name=("game_name", "first") if "game_name" in plays else ("objectid", "first"))
         )
-        out = played.merge(coll, on="objectid", how="left")
+        known = coll
+        if extra is not None and not extra.empty:
+            known = pd.concat([coll, extra], ignore_index=True).drop_duplicates("objectid")
+        out = played.merge(known, on="objectid", how="left")
         if "name" not in out:
             out["name"] = None
         out["name"] = out["name"].where(out["name"].notna() & (out["name"] != ""), out["game_name"])
@@ -1057,3 +1066,835 @@ def expansions_challenge(
     out["n_expansions"] = out["n_expansions"].astype("int64")
     out["covered"] = (out["expansions_played"] > 0) if require_expansion_play else (out["base_plays"] > 0)
     return out[cols].sort_values(["covered", "base_name"], ascending=[False, True]).reset_index(drop=True)
+
+
+# ── T20 / T21: /thing details and played games outside the collection ─────────
+DETAIL_LIST_COLS = ["mechanics", "categories", "families", "designers"]
+DETAIL_COLUMNS = [
+    "objectid", "name", "year", "year_int", "type", "rank", "thumbnail",
+    "avgweight", "baverage", "playingtime", "mechanic", *DETAIL_LIST_COLS,
+]
+STATUS_NOT_IN_COLLECTION = "Not in collection"
+
+
+def details_frame(things: list[dict]) -> pd.DataFrame:
+    """``game_details`` from ``bgg_api.parse_thing_details`` output.
+
+    One row per (game, mechanic) — games with no mechanic get one row with
+    ``mechanic == ""`` — so the Mechanics tab keeps working. Per-game columns:
+    ``year`` (string, "" when unknown, like the collection), ``year_int``,
+    ``type``, ``rank`` and the link lists as tuples (hashable).
+    """
+    rows = []
+    for t in things:
+        base = {k: t.get(k) for k in ("objectid", "name", "type", "rank", "thumbnail",
+                                       "avgweight", "baverage", "playingtime")}
+        base["year"] = str(t["year"]) if t.get("year") else ""
+        base["year_int"] = t.get("year")
+        for k in DETAIL_LIST_COLS:
+            base[k] = tuple(t.get(k) or ())
+        for mech in base["mechanics"] or ("",):
+            rows.append({**base, "mechanic": mech})
+    df = pd.DataFrame(rows, columns=DETAIL_COLUMNS)
+    df["year_int"] = pd.to_numeric(df["year_int"], errors="coerce")
+    df["rank"] = pd.to_numeric(df["rank"], errors="coerce").astype("Int64")
+    return df
+
+
+def unowned_played_ids(plays: pd.DataFrame | None, *known: pd.DataFrame | None) -> tuple:
+    """Sorted ids of played games that aren't in any of the ``known`` frames
+    (the collection, the expansions list…). A tuple, so it can be a cache key."""
+    if plays is None or plays.empty:
+        return ()
+    seen = set()
+    for df in known:
+        if df is not None and not df.empty and "objectid" in df:
+            seen |= set(df["objectid"].astype(int))
+    return tuple(sorted(int(i) for i in set(plays["objectid"].astype(int)) - seen if i > 0))
+
+
+def played_extra_games(ids, details: pd.DataFrame | None, plays: pd.DataFrame) -> pd.DataFrame:
+    """Collection-shaped rows for played games outside the collection (T20).
+
+    ``objectid``, ``name``, ``year``, ``year_int``, ``rank``, ``rating`` (None),
+    ``numplays`` (lifetime logged plays), ``status`` = "Not in collection",
+    ``own`` = False, ``is_expansion`` and the T21 link lists. Name, year and rank
+    come from ``/thing``; a game BGG didn't return keeps the name from the play.
+    """
+    cols = ["objectid", "name", "year", "year_int", "rank", "rating", "numplays",
+            "status", "own", "is_expansion", *DETAIL_LIST_COLS]
+    ids = [int(i) for i in ids]
+    if not ids:
+        return pd.DataFrame(columns=cols)
+    out = pd.DataFrame({"objectid": ids})
+    per_game = (details.drop_duplicates("objectid").set_index("objectid")
+                if details is not None and not details.empty else pd.DataFrame())
+    play_names = (plays.groupby("objectid")["game_name"].first()
+                  if "game_name" in plays and not plays.empty else pd.Series(dtype=object))
+
+    def col(name, default=None):
+        if name in per_game:
+            return map_ids(out["objectid"], per_game[name], default)
+        return pd.Series([default] * len(out), index=out.index, dtype=object)
+
+    name = col("name", "")
+    fallback = map_ids(out["objectid"], play_names, "")
+    out["name"] = name.where(name.astype(bool), fallback)
+    out["year"] = col("year", "").fillna("")
+    out["year_int"] = pd.to_numeric(col("year_int"), errors="coerce")
+    out["rank"] = pd.to_numeric(col("rank"), errors="coerce").astype("Int64")
+    out["rating"] = None
+    out["numplays"] = map_counts(out["objectid"], plays["objectid"].value_counts())
+    out["status"] = STATUS_NOT_IN_COLLECTION
+    out["own"] = False
+    out["is_expansion"] = col("type", "").eq("boardgameexpansion")
+    for k in DETAIL_LIST_COLS:
+        out[k] = col(k, ())
+    return out[cols].sort_values("name").reset_index(drop=True)
+
+
+# ── Shared bits for the BGG post exports (Part C) ─────────────────────────────
+STAR = ":star:"
+NOSTAR = ":nostar:"
+
+
+def thing_tag(objectid) -> str:
+    """BGG link to a game that shows its name: ``[thing=ID][/thing]``."""
+    return f"[thing={int(objectid)}][/thing]"
+
+
+def stars(done: int, total: int) -> str:
+    """``done`` :star: then :nostar: up to ``total``, separated by spaces."""
+    done = max(0, min(int(done), int(total)))
+    return " ".join([STAR] * done + [NOSTAR] * (int(total) - done))
+
+
+def first_play_dates(plays: pd.DataFrame, start=None, end=None,
+                     include_incomplete: bool = True) -> pd.Series:
+    """Date of each game's first play in the period (``objectid`` → Timestamp)."""
+    sel = plays_in_period(plays, start, end, include_incomplete)
+    if sel is None or sel.empty:
+        return pd.Series(dtype="datetime64[ns]")
+    return pd.to_datetime(sel["date"]).groupby(sel["objectid"]).min()
+
+
+# ── T26: Centuries (Decades, Centuries, Millennia = Archaeologist) ─────────────
+BAND_DECADES = "Decades"
+BAND_CENTURIES = "Centuries"
+BAND_MILLENNIA = "Millennia"
+BAND_KINDS = {
+    # kind: (band width, first rank, default last rank, open band after the last)
+    BAND_DECADES: (10, 0, 100, False),
+    BAND_CENTURIES: (100, 0, 2000, False),
+    BAND_MILLENNIA: (1000, 1000, 10000, True),
+}
+
+
+def rank_bands(kind: str, last_rank: int | None = None, open_end: bool | None = None) -> list[tuple]:
+    """Rank bands as ``(lo, hi)``: a game is in the band when ``lo < rank <= hi``.
+
+    * Decades: 10-rank bands in the top 100 (10 bands).
+    * Centuries: 100-rank bands down to ``last_rank`` (default 2000 → 20 bands).
+    * Millennia (Archaeologist): 1,000-rank bands from 1,001 down to ``last_rank``
+      (default 10,000), then an open band ``(last_rank, None)`` for everything deeper,
+      as in docs/examples/archeology_2026.txt.
+    """
+    width, first, default_last, default_open = BAND_KINDS[kind]
+    last = int(last_rank or default_last)
+    bands = [(lo, lo + width) for lo in range(first, last, width)]
+    if default_open if open_end is None else open_end:
+        bands.append((last, None))
+    return bands
+
+
+def band_label(lo: int, hi: int | None, post: bool = False, kind: str = BAND_CENTURIES) -> str:
+    """Band name: "101–200" in the app; in the post "(100,200]" for Centuries and
+    Decades (the first band reads "(1,100]") and "(1000, 2000]" / "(10000, )" for
+    Millennia, as in the example posts."""
+    if not post:
+        return f"{lo + 1:,}–{hi:,}" if hi is not None else f"{lo + 1:,}+"
+    if kind == BAND_MILLENNIA:
+        return f"({lo}, )" if hi is None else f"({lo}, {hi}]"
+    return f"({max(lo, 1)},{hi}]" if hi is not None else f"({lo},)"
+
+
+def centuries_progress(games: pd.DataFrame, plays: pd.DataFrame, bands: list[tuple],
+                       start=None, end=None, per_band: int = 1,
+                       include_incomplete: bool = True) -> pd.DataFrame:
+    """One row per band (all bands, even with no games), in rank order.
+
+    ``games`` are the games in scope (``objectid``, ``name``, ``rank``); unranked
+    games are ignored. A game counts for its band when it has a play in the period.
+
+    Columns: ``lo``, ``hi``, ``label``, ``played`` (ids in order of their first play
+    in the period, then name), ``played_names``, ``n_played``, ``placed`` (the first
+    ``per_band`` of ``played``), ``covered`` (n_played ≥ per_band), ``candidates``
+    (unplayed ids in scope, best rank first), ``candidate_names``.
+    """
+    cols = ["lo", "hi", "label", "played", "played_names", "n_played", "placed",
+            "covered", "candidates", "candidate_names"]
+    g = games if games is not None else pd.DataFrame(columns=["objectid", "name", "rank"])
+    g = g[pd.to_numeric(g.get("rank"), errors="coerce").notna()] if "rank" in g else g.iloc[0:0]
+    g = g.drop_duplicates("objectid").copy()
+    g["rank"] = pd.to_numeric(g["rank"]).astype("int64") if len(g) else pd.Series(dtype="int64")
+    first = first_play_dates(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="datetime64[ns]")
+    g["first"] = map_dates(g["objectid"], first)
+    rows = []
+    for lo, hi in bands:
+        inb = g[(g["rank"] > lo) & ((g["rank"] <= hi) if hi is not None else True)]
+        played = inb[inb["first"].notna()].sort_values(["first", "name"], kind="stable")
+        cand = inb[inb["first"].isna()].sort_values(["rank", "name"], kind="stable")
+        ids = [int(i) for i in played["objectid"]]
+        rows.append({
+            "lo": lo, "hi": hi, "label": band_label(lo, hi),
+            "played": ids, "played_names": [str(n) for n in played["name"]],
+            "n_played": len(ids), "placed": ids[:per_band],
+            "covered": len(ids) >= per_band,
+            "candidates": [int(i) for i in cand["objectid"]],
+            "candidate_names": [str(n) for n in cand["name"]],
+        })
+    return pd.DataFrame(rows, columns=cols).astype({"hi": object})
+
+
+def centuries_summary(progress: pd.DataFrame, per_band: int = 1) -> dict:
+    """Bands covered, games placed (at most ``per_band`` per band) and the totals."""
+    n = len(progress)
+    placed = int(progress["placed"].map(len).sum()) if n else 0
+    covered = int(progress["covered"].sum()) if n else 0
+    return {"bands": n, "covered": covered, "placed": placed,
+            "needed": n * int(per_band), "done": n > 0 and covered == n}
+
+
+def build_centuries_post(progress: pd.DataFrame, kind: str = BAND_CENTURIES,
+                         per_band: int = 1, intro: str = "") -> str:
+    """BGG post for Centuries / Decades (docs/examples/centuries_2026.txt) or
+    Millennia = Archaeologist (docs/examples/archeology_2026.txt).
+
+    * ``intro`` (optional) comes first, then a blank line.
+    * Centuries / Decades: ``[b][i][c]Challenge completed[/c][/i][/b]`` once every
+      band is covered, ``[b]Progress: placed/needed[/b]``, then one line per band:
+      stars + TAB + "(lo,hi]" + TAB + the games (``[thing=ID][/thing]``, comma-separated).
+      A band with no game yet has :nostar: and nothing after the label.
+    * Millennia: no completed line, and the bands are separated by blank lines:
+      stars + space + "(lo, hi]" + TAB + games.
+    """
+    s = centuries_summary(progress, per_band)
+    lines = []
+    if intro.strip():
+        lines += [intro.strip(), ""]
+    millennia = kind == BAND_MILLENNIA
+    if s["done"] and not millennia:
+        lines += ["[b][i][c]Challenge completed[/c][/i][/b]", ""]
+    lines += [f"[b]Progress: {s['placed']}/{s['needed']}[/b]", ""]
+    for _, r in progress.iterrows():
+        hi = None if pd.isna(r["hi"]) else int(r["hi"])
+        label = band_label(int(r["lo"]), hi, post=True, kind=kind)
+        games = ", ".join(thing_tag(i) for i in r["placed"])
+        st_ = stars(len(r["placed"]), per_band)
+        if millennia:
+            lines += [f"{st_} {label}\t{games}".rstrip(), ""]
+        else:
+            lines.append(f"{st_}\t{label}\t{games}".rstrip("\t"))
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"
+
+
+
+# ── T22: Families / Categories / Mechanics ─────────────────────────────────────
+FCM_KINDS = {"Family": "families", "Category": "categories", "Mechanic": "mechanics"}
+FCM_LEVELS = {"Easy": 25, "Normal": 50, "Hard": 75, "Insane": 100}
+FCM_CAP = 3  # at most 3 games count for each family / category / mechanic
+
+
+# BGG family groups that describe the listing rather than the game itself
+FCM_META_FAMILIES = ("Admin", "Crowdfunding", "Digital Implementations", "Misc",
+                     "Players", "Versions & Editions")
+
+
+def drop_meta_families(links: dict, prefixes=FCM_META_FAMILIES) -> dict:
+    """``links`` without families like "Digital Implementations: Board Game Arena"
+    or "Crowdfunding: Kickstarter" (matched on the part before the first colon)."""
+    pre = set(prefixes)
+    return {g: tuple(f for f in fams if f.split(":", 1)[0].strip() not in pre)
+            for g, fams in links.items()}
+
+
+def game_links(*frames: pd.DataFrame | None, col: str) -> dict:
+    """``objectid`` → tuple of names in ``col`` (e.g. "designers") from
+    ``game_details`` and/or ``played_extra`` frames. The first frame that knows a
+    game wins; games with no data are left out."""
+    out = {}
+    for df in frames:
+        if df is None or df.empty or col not in df:
+            continue
+        for oid, vals in zip(df["objectid"], df[col]):
+            oid = int(oid)
+            if oid not in out and isinstance(vals, (tuple, list)):
+                out[oid] = tuple(v for v in vals if v)
+    return out
+
+
+def place_games(item_games: dict, cap: int = FCM_CAP, game_items: dict | None = None,
+                order: dict | None = None) -> dict:
+    """Place each game in at most one item, up to ``cap`` games per item, so that
+    as many games as possible are placed (a maximum capacity-``cap`` bipartite
+    matching, found with augmenting paths: a game takes a free slot, or moves an
+    already placed game to another item that still has room).
+
+    Games are tried in ``order`` (e.g. first play date, then id), and each game
+    tries its items with the fewest games first, so the result is stable.
+    Returns ``item → [objectid, …]`` for every item, each list in ``order``.
+    """
+    import sys
+
+    order = order or {}
+    if game_items is None:
+        game_items = {}
+        for item, games in item_games.items():
+            for g in games:
+                game_items.setdefault(g, []).append(item)
+    else:
+        game_items = {g: [i for i in its if i in item_games and g in item_games[i]]
+                      for g, its in game_items.items()}
+        for item, games in item_games.items():
+            for g in games:
+                if item not in game_items.setdefault(g, []):
+                    game_items[g].append(item)
+    size = {i: len(gs) for i, gs in item_games.items()}
+    for g in game_items:
+        game_items[g] = sorted(set(game_items[g]), key=lambda i: (size.get(i, 0), str(i).lower()))
+    placed = {i: [] for i in item_games}
+    where = {}
+
+    def augment(g, seen):
+        for item in game_items.get(g, ()):
+            if item in seen:
+                continue
+            seen.add(item)
+            if len(placed[item]) < cap:
+                placed[item].append(g)
+                where[g] = item
+                return True
+        for item in game_items.get(g, ()):
+            for other in list(placed[item]):
+                if ("g", other) in seen:
+                    continue
+                seen.add(("g", other))
+                if augment_from(other, item, seen):
+                    placed[item].append(g)
+                    where[g] = item
+                    return True
+        return False
+
+    def augment_from(g, current, seen):
+        """Move ``g`` out of ``current`` to another item (possibly moving others)."""
+        placed[current].remove(g)
+        del where[g]
+        for item in game_items.get(g, ()):
+            if item == current or item in seen:
+                continue
+            seen.add(item)
+            if len(placed[item]) < cap:
+                placed[item].append(g)
+                where[g] = item
+                return True
+        for item in game_items.get(g, ()):
+            if item == current:
+                continue
+            for other in list(placed[item]):
+                if ("g", other) in seen:
+                    continue
+                seen.add(("g", other))
+                if augment_from(other, item, seen):
+                    placed[item].append(g)
+                    where[g] = item
+                    return True
+        placed[current].append(g)  # couldn't move: put it back
+        where[g] = current
+        return False
+
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(max(limit, 10 * len(game_items) + 1000))
+    try:
+        for g in sorted(game_items, key=lambda g: (order.get(g, 0), g)):
+            augment(g, set())
+    finally:
+        sys.setrecursionlimit(limit)
+    return {i: sorted(gs, key=lambda g: (order.get(g, 0), g)) for i, gs in placed.items()}
+
+
+def fcm_challenge(scope_games: pd.DataFrame, links: dict, plays: pd.DataFrame,
+                  start=None, end=None, cap: int = FCM_CAP,
+                  include_incomplete: bool = True) -> pd.DataFrame:
+    """One row per family / category / mechanic found among the games in scope.
+
+    ``links`` is ``game_links(..., col=…)`` (``objectid`` → item names). A game
+    counts when it's in scope and has a play in the period; it's placed in one item
+    only (``place_games``, a maximum matching). Columns: ``item``, ``placed``, ``placed_names``,
+    ``n_placed``, ``played`` (all games played in the period in that item),
+    ``n_played``, ``options`` (unplayed games in scope), ``option_names``,
+    ``n_options``. Sorted by placed games (most first), then item name.
+    """
+    cols = ["item", "placed", "placed_names", "n_placed", "played", "n_played",
+            "options", "option_names", "n_options"]
+    if scope_games is None or scope_games.empty or not links:
+        return pd.DataFrame(columns=cols)
+    names = scope_games.drop_duplicates("objectid").set_index("objectid")["name"].astype(str).to_dict()
+    first = first_play_dates(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="datetime64[ns]")
+    played = {int(g) for g in first.index} & set(names)
+    order = {int(g): d.value for g, d in first.items()}
+    item_all, item_played = {}, {}
+    for g in names:
+        for item in links.get(g, ()):
+            item_all.setdefault(item, []).append(g)
+            if g in played:
+                item_played.setdefault(item, []).append(g)
+    placement = place_games(item_played, cap, {g: links.get(g, ()) for g in played}, order)
+    rows = []
+    for item, games in item_all.items():
+        pl = placement.get(item, [])
+        pd_ = sorted(item_played.get(item, []), key=lambda g: (order.get(g, 0), names[g]))
+        opts = sorted((g for g in games if g not in played), key=lambda g: names[g].lower())
+        rows.append({
+            "item": item, "placed": pl, "placed_names": [names[g] for g in pl], "n_placed": len(pl),
+            "played": pd_, "n_played": len(pd_), "options": opts,
+            "option_names": [names[g] for g in opts], "n_options": len(opts),
+        })
+    out = pd.DataFrame(rows, columns=cols)
+    return out.sort_values(["n_placed", "item"], ascending=[False, True], kind="stable").reset_index(drop=True)
+
+
+def fcm_summary(items: pd.DataFrame, per_item: int = 1) -> dict:
+    """Games placed, items filled with at least ``per_item`` games, items found."""
+    if items is None or items.empty:
+        return {"placed": 0, "filled": 0, "items": 0, "played": 0}
+    played = set()
+    for g in items["played"]:
+        played.update(g)
+    return {"placed": int(items["n_placed"].sum()),
+            "filled": int((items["n_placed"] >= int(per_item)).sum()),
+            "items": len(items), "played": len(played)}
+
+
+def _game_years(games: pd.DataFrame) -> pd.Series:
+    """``objectid`` → year published (int) for games with a known year."""
+    if games is None or games.empty:
+        return pd.Series(dtype="int64")
+    col = "year_int" if "year_int" in games else "year"
+    yrs = pd.to_numeric(games[col], errors="coerce") if col in games else pd.Series(dtype=float)
+    out = pd.Series(yrs.values, index=games["objectid"].astype(int).values).dropna()
+    out = out[out > 0]
+    return out[~out.index.duplicated()].astype("int64")
+
+
+# ── T24: Through the Years ─────────────────────────────────────────────────────
+def through_the_years(games: pd.DataFrame, plays: pd.DataFrame, first_year: int,
+                      last_year: int, start=None, end=None, owned_ids=(),
+                      include_expansions: bool = True, include_incomplete: bool = True) -> pd.DataFrame:
+    """One row per year from ``first_year`` to ``last_year`` (all years, even empty).
+
+    ``games`` are the games in scope with their year published (``year_int``).
+    A year is covered when a game published that year has a play in the period
+    (expansion plays count with the expansion's own year unless
+    ``include_expansions`` is False). ``candidates`` are owned games
+    (``owned_ids``) from that year without a play in the period, by name.
+
+    Columns: ``year``, ``played`` (ids, by first play in the period then name),
+    ``played_names``, ``covered``, ``candidates``, ``candidate_names``.
+    """
+    cols = ["year", "played", "played_names", "covered", "candidates", "candidate_names"]
+    years = _game_years(games)
+    names = (games.drop_duplicates("objectid").set_index("objectid")["name"].astype(str).to_dict()
+             if games is not None and not games.empty else {})
+    p = plays if include_expansions or plays is None else drop_expansion_plays(plays)
+    first = first_play_dates(p, start, end, include_incomplete) if p is not None else pd.Series(dtype="datetime64[ns]")
+    first = first[first.index.isin(years.index)]
+    owned = {int(i) for i in owned_ids}
+    rows = []
+    for y in range(int(first_year), int(last_year) + 1):
+        in_year = years[years == y].index
+        played = sorted((int(g) for g in in_year if g in first.index),
+                        key=lambda g: (first[g], names.get(g, "")))
+        cand = sorted((int(g) for g in in_year if g in owned and g not in first.index),
+                      key=lambda g: names.get(g, "").lower())
+        rows.append({"year": y, "played": played, "played_names": [names.get(g, str(g)) for g in played],
+                     "covered": bool(played), "candidates": cand,
+                     "candidate_names": [names.get(g, str(g)) for g in cand]})
+    return pd.DataFrame(rows, columns=cols)
+
+
+# ── T25: Old but Good ──────────────────────────────────────────────────────────
+OLD_BUT_GOOD_LEVELS = {"Easy": 9, "Normal": 18, "Hard": 27, "Extreme": 54, "Obsessed": 81}
+
+
+def old_but_good(games: pd.DataFrame, plays: pd.DataFrame, cutoff_year: int,
+                 start=None, end=None, owned_ids=(), include_incomplete: bool = True) -> dict:
+    """Different games published before ``cutoff_year`` played in the period.
+
+    Returns ``{"played": DataFrame(objectid, name, year, first_play, plays),
+    "unplayed_owned": DataFrame(objectid, name, year)}``: the played old games
+    (by first play in the period) and owned old games without a play in the
+    period (oldest first). Games without a known year are left out.
+    """
+    years = _game_years(games)
+    old = years[years < int(cutoff_year)]
+    names = (games.drop_duplicates("objectid").set_index("objectid")["name"].astype(str)
+             if games is not None and not games.empty else pd.Series(dtype=object))
+    first = first_play_dates(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="datetime64[ns]")
+    counts = counts_in_period(plays, start, end, include_incomplete) if plays is not None and not plays.empty else pd.Series(dtype="int64")
+    ids = pd.Series([int(g) for g in old.index if g in first.index], dtype="int64")
+    played = pd.DataFrame({"objectid": ids})
+    played["name"] = map_ids(ids, names, "").astype(str)
+    played["year"] = map_ids(ids, old).astype("int64") if len(ids) else pd.Series(dtype="int64")
+    played["first_play"] = map_dates(ids, first)
+    played["plays"] = map_counts(ids, counts)
+    played = played.sort_values(["first_play", "name"], kind="stable").reset_index(drop=True)
+    uo = pd.Series([int(g) for g in old.index if g in {int(i) for i in owned_ids} and g not in first.index],
+                   dtype="int64")
+    unplayed = pd.DataFrame({"objectid": uo})
+    unplayed["name"] = map_ids(uo, names, "").astype(str)
+    unplayed["year"] = map_ids(uo, old).astype("int64") if len(uo) else pd.Series(dtype="int64")
+    unplayed = unplayed.sort_values(["year", "name"], kind="stable").reset_index(drop=True)
+    return {"played": played, "unplayed_owned": unplayed}
+
+
+# ── T23: Favorite Designer ─────────────────────────────────────────────────────
+DESIGNER_LEVELS = {
+    # level: (designers needed with x games each, or designers needed with all owned games)
+    "Easy": (1, None), "Normal": (3, None), "Hard": (4, 1), "Extreme": (5, 2), "Obsessed": (7, 3),
+}
+DESIGNER_SKIP = {"(Uncredited)"}
+FDZ_EACH = "x games each"
+FDZ_ALL = "All owned games"
+
+
+def _designer_games(links: dict, ids) -> dict:
+    """designer → [objectid, …] for the games in ``ids``."""
+    out = {}
+    for g in ids:
+        for d in links.get(int(g), ()):
+            if d and d not in DESIGNER_SKIP:
+                out.setdefault(d, []).append(int(g))
+    return out
+
+
+def designer_options(scope_games: pd.DataFrame, links: dict, plays: pd.DataFrame,
+                     start=None, end=None, owned_ids=(), include_incomplete: bool = True) -> pd.DataFrame:
+    """Designers of the games in scope: ``designer``, ``played`` (different games
+    played in the period), ``owned``, ``in_scope``. Most played first, then most owned."""
+    cols = ["designer", "played", "owned", "in_scope"]
+    if scope_games is None or scope_games.empty or not links:
+        return pd.DataFrame(columns=cols)
+    ids = [int(g) for g in scope_games["objectid"].drop_duplicates()]
+    first = first_play_dates(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="datetime64[ns]")
+    played, owned = set(int(g) for g in first.index), {int(g) for g in owned_ids}
+    rows = [{"designer": d, "played": len(set(gs) & played), "owned": len(set(gs) & owned),
+             "in_scope": len(set(gs))} for d, gs in _designer_games(links, ids).items()]
+    out = pd.DataFrame(rows, columns=cols)
+    return out.sort_values(["played", "owned", "designer"], ascending=[False, False, True],
+                           kind="stable").reset_index(drop=True)
+
+
+def designer_progress(designers: list, targets: dict, scope_games: pd.DataFrame, links: dict,
+                      plays: pd.DataFrame, start=None, end=None, owned_ids=(),
+                      mode: str = FDZ_EACH, include_incomplete: bool = True) -> pd.DataFrame:
+    """One row per chosen designer, in the order given.
+
+    Different games by the designer, in scope, with a play in the period count
+    (first play order). ``targets`` maps designer → x games; with ``mode`` =
+    "All owned games" the target is the number of owned games by the designer and
+    only owned games count. Columns: ``designer``, ``played``, ``played_names``,
+    ``target``, ``done``, ``candidates`` (owned games not played in the period),
+    ``candidate_names``.
+    """
+    cols = ["designer", "played", "played_names", "target", "done", "candidates", "candidate_names"]
+    sg = scope_games if scope_games is not None else pd.DataFrame(columns=["objectid", "name"])
+    names = sg.drop_duplicates("objectid").set_index("objectid")["name"].astype(str).to_dict() if len(sg) else {}
+    first = first_play_dates(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="datetime64[ns]")
+    owned = {int(g) for g in owned_ids}
+    by_d = _designer_games(links, list(names))
+    rows = []
+    for d in designers:
+        games = sorted(set(by_d.get(d, [])))
+        if mode == FDZ_ALL:
+            games = [g for g in games if g in owned]
+        played = sorted((g for g in games if g in first.index), key=lambda g: (first[g], names.get(g, "")))
+        cand = sorted((g for g in games if g in owned and g not in first.index),
+                      key=lambda g: names.get(g, "").lower())
+        target = len(games) if mode == FDZ_ALL else int(targets.get(d, 0) or 0)
+        rows.append({"designer": d, "played": played, "played_names": [names.get(g, str(g)) for g in played],
+                     "target": target, "done": target > 0 and len(played) >= target,
+                     "candidates": cand, "candidate_names": [names.get(g, str(g)) for g in cand]})
+    return pd.DataFrame(rows, columns=cols)
+
+
+def designer_summary(progress: pd.DataFrame, level: str | None = None, mode: str = FDZ_EACH) -> dict:
+    """Games counted (each designer capped at its target) against the total target,
+    designers done, and whether ``level`` is met."""
+    if progress is None or progress.empty:
+        return {"counted": 0, "needed": 0, "designers_done": 0, "level_done": False, "level_need": None}
+    counted = int(sum(min(len(p), t) for p, t in zip(progress["played"], progress["target"])))
+    needed = int(progress["target"].sum())
+    done = int(progress["done"].sum())
+    need = None
+    if level in DESIGNER_LEVELS:
+        need = DESIGNER_LEVELS[level][1 if mode == FDZ_ALL else 0]
+    return {"counted": counted, "needed": needed, "designers_done": done,
+            "level_done": need is not None and done >= need, "level_need": need}
+
+
+# ── T46: Expansions BGG post ───────────────────────────────────────────────────
+EXPANSION_LEVELS = {"Easy": 12, "Normal": 25, "Hard": 50, "Extreme": 75, "Obsessed": 125, "Insanity": 250}
+
+
+def expansions_played(owned_expansions: pd.DataFrame, links: pd.DataFrame | None, plays: pd.DataFrame,
+                      start=None, end=None, require_expansion_play: bool = False,
+                      include_incomplete: bool = True) -> pd.DataFrame:
+    """One row per owned expansion: does it count as played in the period?
+
+    It counts when it has a logged play of its own in the period or, unless
+    ``require_expansion_play``, when one of its base games (``links``) was played.
+    ``date`` = the first such play. Columns: ``objectid``, ``name``, ``counted``,
+    ``date``; counted ones first by date, then the rest by name.
+    """
+    cols = ["objectid", "name", "counted", "date"]
+    if owned_expansions is None or owned_expansions.empty:
+        return pd.DataFrame(columns=cols)
+    out = owned_expansions.drop_duplicates("objectid")[["objectid", "name"]].copy()
+    out["objectid"] = out["objectid"].astype(int)
+    first = first_play_dates(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="datetime64[ns]")
+    own = map_dates(out["objectid"], first)
+    if not require_expansion_play and links is not None and not links.empty:
+        lk = links[["expansion_id", "base_id"]].astype(int).copy()
+        lk["date"] = map_dates(lk["base_id"], first)
+        base_first = lk.dropna(subset=["date"]).groupby("expansion_id")["date"].min()
+        base = map_dates(out["objectid"], base_first)
+        own = pd.concat([own, base], axis=1).min(axis=1)
+    out["date"] = pd.to_datetime(own)
+    out["counted"] = out["date"].notna()
+    out["_n"] = out["name"].astype(str).str.lower()
+    done = out[out["counted"]].sort_values(["date", "_n"], kind="stable")
+    rest = out[~out["counted"]].sort_values("_n", kind="stable")
+    return pd.concat([done, rest])[cols].reset_index(drop=True)
+
+
+def build_expansions_post(exp: pd.DataFrame, level: str, intro: str = "",
+                          target: int | None = None) -> str:
+    """BGG post like docs/examples/expansions_2025.txt.
+
+    Intro, blank line, ``[b]Progress: n/target[/b]`` (target from
+    ``EXPANSION_LEVELS``, or ``target`` for Custom), ``[b]Complete![/b]`` once
+    reached, blank line, the counted expansions numbered ``1. :star: [thing=ID][/thing]``
+    in the order they were played, then ``[b]Candidates:[/b]``, a blank line and
+    the other owned expansions by name as ``:nostar:  Name``.
+    """
+    goal = int(target if target is not None else EXPANSION_LEVELS.get(level, 0))
+    done = exp[exp["counted"]] if exp is not None and not exp.empty else pd.DataFrame(columns=["objectid", "name"])
+    rest = exp[~exp["counted"]] if exp is not None and not exp.empty else pd.DataFrame(columns=["objectid", "name"])
+    lines = []
+    if intro.strip():
+        lines += [intro.strip(), ""]
+    lines.append(f"[b]Progress: {len(done)}/{goal}[/b]")
+    if goal and len(done) >= goal:
+        lines.append("[b]Complete![/b]")
+    lines.append("")
+    lines += [f"{i}. {STAR} {thing_tag(g)}" for i, g in enumerate(done["objectid"], 1)]
+    if len(rest):
+        lines += ["[b]Candidates:[/b]", ""]
+        lines += [f"{NOSTAR}  {n}" for n in rest["name"]]
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"
+
+
+def build_designer_post(progress: pd.DataFrame, intro: str = "", candidates: bool = True) -> str:
+    """BGG post like docs/examples/designers_2026.txt.
+
+    ``[b]Progress: counted/needed[/b]``, ``[i]Challenge completed![/i]`` once every
+    designer has reached their target, a blank line, the optional intro and a blank
+    line, then one line per designer: one star per game of the target (:star: for
+    played, :nostar: for to go), ``[b]Designer[/b]:`` and the games played
+    (``[thing=ID][/thing]``, comma-separated). With ``candidates``, a
+    ``[b]Candidates[/b]`` block lists the owned games not played yet for the
+    designers still short.
+    """
+    s = designer_summary(progress)
+    lines = [f"[b]Progress: {s['counted']}/{s['needed']}[/b]"]
+    if s["needed"] and s["counted"] >= s["needed"]:
+        lines.append("[i]Challenge completed![/i]")
+    lines.append("")
+    if intro.strip():
+        lines += [intro.strip(), ""]
+    for r in progress.itertuples():
+        games = ", ".join(thing_tag(g) for g in r.played)
+        lines.append(f"{stars(len(r.played), r.target)} [b]{r.designer}[/b]: {games}".rstrip())
+    todo = [r for r in progress.itertuples() if not r.done and r.candidate_names]
+    if candidates and todo:
+        lines += ["", "[b]Candidates[/b]"]
+        lines += [f"{NOSTAR} [b]{r.designer}[/b]: {', '.join(r.candidate_names)}" for r in todo]
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"
+
+
+def build_through_the_years_post(tty: pd.DataFrame, intro: str = "", max_candidates: int = 3) -> str:
+    """BGG post like docs/examples/through_the_years_2026.txt.
+
+    Optional intro, ``[b]Progress: covered/years[/b]`` (``: Complete!`` inside the
+    bold once every year is covered), a blank line, then one line per year:
+    ``:star: 1995 [thing=ID][/thing]`` with the first game played that year, or
+    ``:nostar: 1996`` followed by up to ``max_candidates`` owned candidates in
+    italics (the example's note: list the candidates at the start of the year).
+    """
+    n, cov = len(tty), int(tty["covered"].sum()) if len(tty) else 0
+    lines = []
+    if intro.strip():
+        lines += [intro.strip(), ""]
+    lines += [f"[b]Progress: {cov}/{n}{': Complete!' if n and cov == n else ''}[/b]", ""]
+    for r in tty.itertuples():
+        if r.covered:
+            lines.append(f"{STAR} {r.year} {thing_tag(r.played[0])}")
+        else:
+            cand = ", ".join(r.candidate_names[:max_candidates])
+            lines.append(f"{NOSTAR} {r.year}" + (f" [i]{cand}[/i]" if cand else ""))
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"
+
+
+# ── Play Calendar BGG post ─────────────────────────────────────────────────────
+CAL_BADGES = {"done": 39148, "open": 39149}
+CAL_BADGE_LEGEND = {"done": "Date completed (target reached)", "open": "Date still missing"}
+
+
+def play_calendar_days(plays: pd.DataFrame, start=None, end=None, target: int = 3,
+                       include_incomplete: bool = True) -> pd.DataFrame:
+    """The missing dates of a Play Calendar challenge: every day-month (Feb 29
+    included, even in a non-leap year) with no play logged before ``start``, any year.
+
+    Columns: ``month``, ``day``, ``label`` ("jan-17"), ``in_period`` (plays on that
+    date in the period: the stars), ``done`` (in_period ≥ ``target``) and
+    ``status``: "done" or "open". Calendar order.
+    """
+    cal = pd.DataFrame({"d": pd.date_range("2024-01-01", "2024-12-31", freq="D")})
+    cal["mmdd"] = cal["d"].dt.strftime("%m-%d")
+
+    def per_day(sel):
+        if sel is None or sel.empty:
+            return pd.Series(dtype="int64")
+        return pd.to_datetime(sel["date"]).dt.strftime("%m-%d").value_counts()
+
+    s = _day(start)
+    before = per_day(plays_in_period(plays, None, s - pd.Timedelta(days=1), include_incomplete)
+                     if s is not None and plays is not None else None)
+    during = per_day(plays_in_period(plays, start, end, include_incomplete) if plays is not None else None)
+    cal = cal[map_counts(cal["mmdd"], before) == 0].copy()
+    cal["in_period"] = map_counts(cal["mmdd"], during)
+    cal["month"], cal["day"] = cal["d"].dt.month, cal["d"].dt.day
+    cal["label"] = cal["d"].dt.strftime("%b-%d").str.lower()
+    cal["done"] = cal["in_period"] >= int(target)
+    cal["status"] = cal["done"].map({True: "done", False: "open"})
+    return cal[["month", "day", "label", "in_period", "done", "status"]].reset_index(drop=True)
+
+
+def play_calendar_goal(n_days: int, share: float = 0.5) -> int:
+    """Days to complete: ``share`` of the missing days, rounded up (49 × 50 % → 25)."""
+    import math
+    return int(math.ceil(n_days * float(share) - 1e-9))
+
+
+def build_play_calendar_post(days: pd.DataFrame, target: int = 3, goal: int | None = None,
+                             intro: str = "", badges: dict | None = None) -> str:
+    """BGG post like docs/examples/play_calendar_2026.txt.
+
+    Intro, a blank line, ``Progress: done/goal``, two blank lines, then one row per
+    missing date: badge (39148 completed, 39149 still missing) + TAB + "jan-17" +
+    TAB + ``target`` stars (:star: per play on that date in the period, :nostar:
+    for the rest), months separated by a blank line.
+    """
+    b = dict(CAL_BADGES)
+    b.update(badges or {})
+    goal = play_calendar_goal(len(days)) if goal is None else int(goal)
+    lines = []
+    if intro.strip():
+        lines += [intro.strip(), ""]
+    lines += [f"Progress: {int(days['done'].sum()) if len(days) else 0}/{goal}", "", ""]
+    prev_month = None
+    for r in days.itertuples():
+        if prev_month is not None and r.month != prev_month:
+            lines.append("")
+        prev_month = r.month
+        lines.append(f"{microbadge(b[r.status])}\t{r.label}\t{stars(r.in_period, target)}")
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"
+
+
+# ── Play Purge BGG post ────────────────────────────────────────────────────────
+def purge_cutoff(n_years: int, year: int) -> pd.Timestamp:
+    """Cutoff for "not played in the last ``n_years`` years" before ``year``:
+    Dec 31 of ``year - n_years - 1`` (n = 1 in 2026 → 2024-12-31)."""
+    return pd.Timestamp(int(year) - int(n_years) - 1, 12, 31)
+
+
+def purge_since_text(cutoff, year: int) -> str:
+    """How the post's intro words the cutoff: "didn't play in 2025",
+    "didn't play in 2024–2025", or "haven't played since 2024-06-30"."""
+    c = pd.Timestamp(cutoff)
+    if (c.month, c.day) != (12, 31) or c.year + 1 >= int(year):
+        return f"haven't played since {c.date()}"
+    first, last = c.year + 1, int(year) - 1
+    return f"didn't play in {first}" if first == last else f"didn't play in {first}–{last}"
+
+
+def play_purge_list(games: pd.DataFrame, plays: pd.DataFrame, cutoff, start=None, end=None,
+                    include_incomplete: bool = True) -> pd.DataFrame:
+    """Games in ``games`` (e.g. owned) not played after ``cutoff`` as of ``start``:
+    their last play before ``start`` is on or before ``cutoff``, or they were never
+    played. Columns: ``objectid``, ``name``, ``last_play`` (before the start, NaT if
+    never), ``last_year`` (its year, or None), ``played`` (a play in the period).
+    Sorted by last play (never-played first), then name.
+    """
+    cols = ["objectid", "name", "last_play", "last_year", "played"]
+    if games is None or games.empty:
+        return pd.DataFrame(columns=cols)
+    g = games.drop_duplicates("objectid")[["objectid", "name"]].copy()
+    g["objectid"] = g["objectid"].astype(int)
+    s = _day(start)
+    before = plays_in_period(plays, None, s - pd.Timedelta(days=1) if s is not None else None,
+                             include_incomplete) if plays is not None else None
+    last = (pd.to_datetime(before["date"]).groupby(before["objectid"]).max()
+            if before is not None and not before.empty else pd.Series(dtype="datetime64[ns]"))
+    g["last_play"] = map_dates(g["objectid"], last)
+    cut = _day(cutoff)
+    g = g[g["last_play"].isna() | (g["last_play"] <= cut)].copy()
+    g["last_year"] = g["last_play"].dt.year.astype("Int64")
+    first = first_play_dates(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="datetime64[ns]")
+    g["played"] = g["objectid"].isin(set(int(i) for i in first.index))
+    g["_n"] = g["name"].astype(str).str.lower()
+    g = g.sort_values(["last_play", "_n"], na_position="first", kind="stable")
+    return g[cols].reset_index(drop=True)
+
+
+def build_play_purge_post(lst: pd.DataFrame, goal: int, intro: str = "") -> str:
+    """BGG post like docs/examples/play_purge_2026.txt.
+
+    Intro, a blank line, ``[b][i]Progress: played/goal[/i][/b]``, then the games
+    grouped under their last-play year (``[b]2023[/b]``; never-played games under
+    ``[b]Never played[/b]`` first), each as :star: (played in the period) or
+    :nostar: + TAB + name, with a blank line between groups.
+    """
+    lines = []
+    if intro.strip():
+        lines += [intro.strip(), ""]
+    lines.append(f"[i]Progress: {int(lst['played'].sum()) if len(lst) else 0}/{int(goal)}[/i]")
+    lines[-1] = f"[b]{lines[-1]}[/b]"
+    prev = object()
+    for r in lst.itertuples():
+        year = "Never played" if pd.isna(r.last_year) else str(int(r.last_year))
+        if year != prev:
+            lines += ["", f"[b]{year}[/b]"]
+            prev = year
+        lines.append(f"{STAR if r.played else NOSTAR}\t{r.name}")
+    return "\n".join(lines) + "\n"

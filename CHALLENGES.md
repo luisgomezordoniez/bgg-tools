@@ -18,7 +18,7 @@ needs, how progress is calculated, and which BGG data it depends on.
    - Variety challenges: [Diversity](#diversity) · [Centuries](#centuries) · [Through the Years](#through-the-years) · [Old but Good](#old-but-good) · [Families / Categories / Mechanics](#families--categories--mechanics) · [Favorite Designer](#favorite-designer) · [Expansions](#expansions)
    - Community challenges (need other users' plays): [More/Most Plays](#moremost-plays) · [GHI Support](#ghi-support)
    - Collection-health challenges: [Magic Number](#magic-number) · [K-Index](#k-index) · [K-I Decathlon](#k-i-decathlon) · [Cost Per Play](#cost-per-play) · [Play to Unlock](#play-to-unlock)
-   - Tools already in the app: [Play Calendar](#play-calendar) · [Archaeologist](#archaeologist) · [Play Purge](#play-purge) · [Played Each Year](#played-each-year)
+   - Tools already in the app: [Play Calendar](#play-calendar) · [Archaeologist](#archaeologist) (now in Centuries) · [Play Purge](#play-purge) · [Played Each Year](#played-each-year)
 5. [Suggested build order](#5-suggested-build-order)
 6. [Adding a challenge: checklist](#6-adding-a-challenge-checklist)
 
@@ -80,9 +80,9 @@ are `{prefix}_set_<name>`. The ranking snapshot only offers **Live ranks** until
 |---|---|---|
 | Plays (date, game, quantity) | `/plays`, full history → `all_plays` | ✅ already loaded |
 | Collection (own status, user rating, number of plays, year published, rank) | `/collection?stats=1&excludesubtype=boardgameexpansion` → `collection`; `subtype=boardgameexpansion` → `expansions` (separate) | ✅ already loaded; expansions only shown in the Collection tab when its checkbox is on |
-| Mechanics, weight, playing time | `/thing?stats=1` → `game_details` | ✅ loaded, but only when the Mechanics tab asks for it |
-| **Categories, families, designers** | `/thing` `link[@type=boardgamecategory / boardgamefamily / boardgamedesigner]` | ❌ **to add** in `_fetch_game_details_uncached` (the same request that already returns mechanics) |
-| Details for games you played but don't own | `/thing` for the IDs that appear in `all_plays` | ❌ to add: needed when the scope is "All played games" |
+| Mechanics, weight, playing time | `/thing?stats=1` → `game_details` (cached 24 h; plays and collection 1 h) | ✅ loaded, but only when a tab asks for it, with a "Game details i/n" progress bar |
+| Categories, families, designers | `/thing` `link[@type=boardgamecategory / boardgamefamily / boardgamedesigner]`, read by `parse_thing_details()` in the same request that returns mechanics → `game_details` columns `categories`, `families`, `designers` (tuples), plus `type`, `rank`, `year_int` | ✅ added (T21). `/thing` takes **at most 20 ids** per request (more → 400 "Cannot load more than 20 items"), so details are fetched 20 at a time (`THING_BATCH`) |
+| Details for games you played but don't own | **Load everything** stores the ids in `all_plays` that are neither in the collection nor in `expansions` (`unowned_played_ids()` → `played_extra_ids`). Their `/thing` details are fetched **only when a tab needs them** (`ensure_played_extra()`, called via `games_in_scope(..., need_details=True)` with *All played games*; cached 24 h) → `st.session_state["played_extra"]` (`played_extra_games()`: name, year, rank, status *Not in collection*, the T21 link lists) | ✅ added (T20). `games_in_scope(..., extra=)` uses these rows (and owned expansions) for *All played games*, so those games get their real year and rank. Other scopes are unchanged |
 | Expansion plays | in `all_plays` (`/plays?subtype=boardgame` returns them too), flagged `is_expansion`; the collection excludes expansions | ✅ checked 2026-11-29 (T19); each challenge chooses whether they count |
 | Incomplete plays | `play@incomplete` → `all_plays["incomplete"]` | ✅ stored (T07). Each challenge decides whether these count (`include_incomplete=` in the helpers). Existing tabs still count them. |
 | **Acquisition date, price paid** | `/collection?showprivate=1`: **only visible to the logged-in owner** | ❌ the API token can't read this. Use manual entry or a CSV upload instead. Low priority. |
@@ -108,11 +108,11 @@ the challenge period, **L** means lifetime plays.
 | Five and Dime | **exists**; date filter (T11) and level presets (T12) done | L (P optional) | Owned | — | ⭐⭐⭐ |
 | Deep Dive | **built** (T18) | L | All played | — | ⭐⭐⭐ |
 | Diversity | **built** (T16) | P | All played | — | ⭐⭐⭐ |
-| Centuries | **exists**, needs extending | P | All played | ranking snapshot | ⭐⭐ |
-| Through the Years | planned | P | All played | year published for unowned games | ⭐⭐ |
-| Old but Good | planned | P | All played | year published | ⭐⭐ |
-| Families / Categories / Mechanics | planned | P | Owned / All rated | families, categories (`/thing`) | ⭐⭐ |
-| Favorite Designer | planned | P | Owned / All played | designers (`/thing`) | ⭐⭐ |
+| Centuries (+ Decades, Millennia = Archaeologist) | **built** (T26) | P | All played | ranking snapshot (live ranks for now) | ⭐⭐ |
+| Through the Years | **built** (T24) | P | All played | year published for unowned games | ⭐⭐ |
+| Old but Good | **built** (T25) | P | All played | year published | ⭐⭐ |
+| Families / Categories / Mechanics | **built** (T22) | P | Owned / All rated | families, categories (`/thing`) | ⭐⭐ |
+| Favorite Designer | **built** (T23) | P | Owned / All played | designers (`/thing`) | ⭐⭐ |
 | Expansions | **built** (T19) | P | Owned | owned expansions + their base game (`/thing` inbound link) | ⭐⭐ |
 | More/Most Plays | under study | L | All played | **every user's plays per game** (scheduled tally job) | ⭐⭐ |
 | GHI Support | under study | L | All played | **every user's plays per game** (scheduled tally job) | ⭐⭐ |
@@ -121,7 +121,7 @@ the challenge period, **L** means lifetime plays.
 | K-I Decathlon | planned | L | Owned | **acquisition date** | ⭐ |
 | Cost Per Play | planned | L | Owned | **price paid** | ⭐ |
 | Play to Unlock | planned | L/P | — | goals the user defines | ⭐ |
-| Play Calendar · Archaeologist · Play Purge · Played Each Year | **exist** | — | — | — | — |
+| Play Calendar · Play Purge · Played Each Year | **exist** (Archaeologist is now part of Centuries) | — | — | — | — |
 
 **Shared filters** (not challenges, but used by several):
 
@@ -360,9 +360,23 @@ BGG ranking (1–100, 101–200, …) down to rank 2000, which makes 20 bands.
 **Extras:** *Decades* (10-rank bands within the top 100) and *Millennia*
 (1,000-rank bands below 2000).
 
-**Changes needed:** go up to 2000 by default (20 bands, all shown even if empty);
-add the Decades and Millennia options; use the **ranking snapshot**; include
-played games you don't own (needs `/thing` ranks for them).
+**Built (T26):** sub-tab 🗂️ Centuries with a **Bands** choice:
+- *Centuries:* 100-rank bands down to rank 2000 by default (20 bands; *Down to rank* changes it, e.g. 3000).
+- *Decades:* 10-rank bands in the top 100.
+- *Millennia:* 1,000-rank bands from 1,001 down to 10,000, plus one open band for everything deeper.
+  This **is the Archaeologist challenge**, which no longer has its own sub-tab.
+Every band is listed even when no game in scope falls in it. **Games per band** (default 1; 2 for
+Millennia, the Junior Archaeologist) sets how many different games each band needs. A game counts for
+its band when it has a play in the period; each band lists its played games (in the order of their
+first play) and the unplayed options in scope. Scope defaults to *All played games*, which fetches
+`/thing` ranks for played games you don't own (T20). Ranks are live ranks until the ranking snapshot (T27)
+exists. Code: `rank_bands()`, `centuries_progress()`, `centuries_summary()` in `bgg_logic.py`.
+
+**BGG post (T51):** a 📋 BGG post expander, formatted like `docs/examples/centuries_2026.txt` (Centuries
+and Decades: `:star:` TAB `(1,100]` TAB `[thing=ID][/thing]`, `:nostar:` for a band with no game yet,
+`[b][i][c]Challenge completed[/c][/i][/b]` once every band is covered) and `docs/examples/archeology_2026.txt`
+(Millennia: one star per game needed, `(1000, 2000]`, bands separated by blank lines). Progress counts games
+placed from the data. An optional intro goes first. Code: `build_centuries_post()`.
 
 #### Through the Years
 **Rules.** Play a game published in **every year** from a chosen start year up to now.
@@ -377,6 +391,16 @@ A year is covered when it has at least one game.
 **Output:** a grid of years (covered or not), each with its games, and a list of missing years.
 For each missing year, suggest owned games published that year.
 
+**Built (T24):** sub-tab 📆 Through the Years. First year (default 1995) to last year (default the
+end date's year); every year is listed. Scope defaults to *All played games* (years of unowned games come
+from `/thing`, T20). *Count expansion plays* (on) counts expansions with their own year. A game counts
+with the year BGG lists for it. Code: `through_the_years()` in `bgg_logic.py`.
+
+**BGG post (T49):** like `docs/examples/through_the_years_2026.txt`: `[b]Progress: covered/years[/b]` (with
+`: Complete!` once every year is covered), then `:star: 1995 [thing=ID][/thing]` per covered year (the first game
+played that year) and `:nostar: 1996 [i]candidates[/i]` (up to 3 owned games) per missing year.
+Code: `build_through_the_years_post()`.
+
 #### Old but Good
 **Rules.** Pick a cutoff year. Play **different** games published *before* that year
 during the challenge year. Digital plays count.
@@ -387,6 +411,9 @@ during the challenge year. Digital plays count.
 
 **Calculation.** Count distinct games played in the period with year published < cutoff year.
 **Output:** count against the level, a list of games, and owned old games not played yet.
+
+**Built (T25):** sub-tab 🏛️ Old but Good. Cutoff year (default 2000), levels 9 / 18 / 27 / 54 / 81,
+scope defaults to *All played games* (years of unowned games from `/thing`). Code: `old_but_good()` in `bgg_logic.py`.
 
 #### Families / Categories / Mechanics
 These are three separate BGG geeklists with the same rules, so the app needs **one tool
@@ -412,10 +439,15 @@ with a selector**: Family · Category · Mechanic.
 - *Progress view:* for each item, the games played in the period.
 - *Placing games:* a game usually belongs to several items but can count for only one.
   Placing games so the most count is a capacity-k matching problem, solved with a small
-  max-flow. A simple first version: fill the items with the fewest options first.
+  max-flow (built: augmenting paths in `place_games()`).
 
 **Output:** placed games against the level, items filled (k games each) against the total,
 and a table that can be expanded per item (Item · Games played · Unplayed options in scope).
+
+**Built (T22):** sub-tab 🧬 Families / Categories / Mechanics with a Type selector. Scope defaults to
+*Owned only*; details come from `/thing` (cached 24 h). Placement = a **maximum matching** (augmenting
+paths, no extra library; `place_games()`), cap 3 per item: as many games as possible are placed. It replaced
+the v1 fewest-options-first fill (2026, Owned only: HoneyCake13 Categories 97 → 98 of 103; the rest unchanged). Code: `game_links()`, `place_games()`, `fcm_challenge()`, `fcm_summary()`.
 
 #### Favorite Designer
 **Rules.** Choose favorite designers and play several different games by each.
@@ -432,6 +464,17 @@ Online, offline and solo all count. Expansions can count as separate games.
 **Setup:** designers (pick from those in your collection), x games each, or "all owned", level, period.
 **Calculation.** For each designer: distinct games played in the period, compared with x or with their owned games.
 **Output:** a card for each designer (games played / target) and the games left to play.
+
+**Built (T23):** sub-tab ✏️ Favorite Designer. **Load designers** reads the designers of the games in
+scope from `/thing` (cached 24 h); then pick designers (sorted by different games played in the period, then
+owned), the goal (*x games each*, with an editable number per designer for bonuses like 5x5 + 1, or *All owned
+games*) and the level (Easy 1 · Normal 3 · Hard 4 or 1 all-owned · Extreme 5 or 2 · Obsessed 7 or 3 designers).
+"(Uncredited)" is ignored. Code: `designer_options()`, `designer_progress()`, `designer_summary()` in `bgg_logic.py`.
+
+**BGG post (T48):** like `docs/examples/designers_2026.txt`: `[b]Progress: counted/needed[/b]`,
+`[i]Challenge completed![/i]` once every designer reached their number, the intro, then per designer one star per
+game of their target, `[b]Name[/b]:` and the games played as `[thing=ID][/thing]`. A `[b]Candidates[/b]` block
+lists the owned games not played yet for designers still short. Code: `build_designer_post()`.
 
 #### Expansions
 **Rules.** Get your owned expansions to the table: play base games that have at least one
@@ -466,6 +509,14 @@ The base games come from a cached `fetch_expansion_bases()` (inbound links, then
 call to keep only links that point at base games, not at other expansions; 20 ids per request).
 Exclusions and the play-count filter apply to the base games. Code: `expansion_base_links()`,
 `expansions_challenge()` in `bgg_logic.py`, `parse_thing_links()` in `bgg_api.py`.
+
+**Levels and BGG post (T46):** levels count **owned expansions played** in the period: Easy 12 · Normal 25 ·
+Hard 50 · Extreme 75 · Obsessed 125 · Insanity 250 (or Custom). An expansion counts when it has its own logged
+play, or (unless *Only count a logged play of the expansion itself* is on) when one of its base games was played.
+The 📋 BGG post follows `docs/examples/expansions_2025.txt`: intro, `[b]Progress: n/level[/b]`, `[b]Complete![/b]`
+once reached, the counted expansions numbered in play order (`1. :star: [thing=ID][/thing]`), then
+`[b]Candidates:[/b]` and the other owned expansions by name (`:nostar:  Name`).
+Code: `EXPANSION_LEVELS`, `expansions_played()`, `build_expansions_post()`.
 
 ---
 
@@ -599,13 +650,29 @@ c_h ≥ h. Supported when your plays ≥ GHI. Plays to support = `max(0, GHI −
 Cover all 366 day–month dates in any year. Shows a heatmap and the missing dates.
 Settings: a date range.
 
+**BGG post** (like `docs/examples/play_calendar_2026.txt`, set up in *📋 BGG post settings*): the challenge
+lists your **missing dates**, every day-month (Feb 29 included, even in a non-leap year) with no play logged before
+the challenge start, any year. ⭐ = a play on that date in the challenge, up to *Plays per date* (default 3); a date is
+completed when it reaches that number. Goal = *% of missing dates* (default 50 %, rounded up). Post: intro,
+`Progress: completed/goal`, two blank lines, then per missing date a badge + TAB + `jan-17` + TAB + the stars
+(:nostar: for the rest), months separated by a blank line. Badges: 39148 completed, 39149 still missing (editable).
+Code: `play_calendar_days()`, `play_calendar_goal()`, `build_play_calendar_post()`.
+
 #### Archaeologist
-Same as Centuries, but with 1,000-rank bands. It overlaps with the "Millennia"
-extension of Centuries, so consider merging the two.
+1,000-rank bands below the top 1,000. **Merged into Centuries (T26)** as its *Millennia* option.
 
 #### Play Purge
 Owned games not played since a cutoff date, for playing again or selling.
 Supports the play-count filter (e.g. "not played since 2024 **and** under 5 lifetime plays").
+Cutoff: **Not played in the last N years** (default N = 1 → Dec 31 two years back, e.g. 2024-12-31 in 2026:
+games not played last year; `purge_cutoff()`) or a **custom date**.
+
+**BGG post** (like `docs/examples/play_purge_2026.txt`, set up in *📋 BGG post settings*): the games in scope that,
+at the challenge start, haven't been played since the cutoff, grouped under the **year of their last play**
+(`[b]2023[/b]`; never-played games under `[b]Never played[/b]` first), each `:star:` (played in the challenge) or
+`:nostar:` + TAB + name. Header: intro (default "I own [b]N[/b] games that I didn't play in 2025. I will try to play at
+least G of them…") and `[b][i]Progress: played/goal[/i][/b]` (goal typed, or half the list). Keep / Purge notes stay
+manual. Code: `play_purge_list()`, `build_play_purge_post()`.
 
 #### Played Each Year
 A ✅/⬜ grid of years played for each owned game, and distinct games per year.

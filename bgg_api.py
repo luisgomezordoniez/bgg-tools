@@ -121,3 +121,62 @@ def parse_thing_links(root: ET.Element | None, link_type: str = "boardgameexpans
         })
     return out
 
+
+
+# /thing accepts at most 20 ids per request (checked 2026-11-29: 30 ids → 400
+# "Cannot load more than 20 items").
+THING_BATCH = 20
+
+# link types read by parse_thing_details → output key
+THING_LINK_KEYS = {
+    "boardgamemechanic": "mechanics",
+    "boardgamecategory": "categories",
+    "boardgamefamily": "families",
+    "boardgamedesigner": "designers",
+}
+
+
+def _num(el, cast, default):
+    if el is None:
+        return default
+    try:
+        return cast(el.attrib.get("value", ""))
+    except (ValueError, TypeError):
+        return default
+
+
+def parse_thing_details(root: ET.Element | None) -> list[dict]:
+    """Read ``/thing?stats=1`` items into plain dicts (T20, T21).
+
+    Each item → ``{"objectid", "type", "name", "year" (int or None), "rank"
+    (overall boardgame rank, None when not ranked), "thumbnail", "avgweight",
+    "baverage", "playingtime", "mechanics", "categories", "families",
+    "designers"}``; the last four are lists of names (empty when the game has none).
+    """
+    out = []
+    if root is None:
+        return out
+    for item in root.findall("item"):
+        name_el = item.find("name[@type='primary']")
+        thumb_el = item.find("thumbnail")
+        year = _num(item.find("yearpublished"), int, None)
+        rank_el = item.find("statistics/ratings/ranks/rank[@name='boardgame']")
+        row = {
+            "objectid": int(item.attrib.get("id", 0)),
+            "type": item.attrib.get("type", ""),
+            "name": name_el.attrib.get("value", "") if name_el is not None else "",
+            "year": year if year else None,  # BGG uses 0 for "unknown"
+            "rank": _num(rank_el, int, None),
+            "thumbnail": thumb_el.text.strip() if thumb_el is not None and thumb_el.text else "",
+            "avgweight": _num(item.find("statistics/ratings/averageweight"), float, 0.0),
+            "baverage": _num(item.find("statistics/ratings/bayesaverage"), float, 0.0),
+            "playingtime": _num(item.find("playingtime"), int, 0),
+        }
+        for key in THING_LINK_KEYS.values():
+            row[key] = []
+        for lnk in item.findall("link"):
+            key = THING_LINK_KEYS.get(lnk.attrib.get("type", ""))
+            if key:
+                row[key].append(lnk.attrib.get("value", ""))
+        out.append(row)
+    return out

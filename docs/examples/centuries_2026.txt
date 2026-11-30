@@ -1,0 +1,38 @@
+Comment for claude code: Here also list the buckets at the beginning of the year, i use :nostar: for years with out game played
+
+I'll use the rankings as Jan 1st.
+
+[b][i][c]Challenge competed[/c][/i][/b]
+
+[b]Progress: 31/31[/b]
+
+:star:	(1,100]	[thing=126163][/thing]
+:star:	(100,200]	[thing=198928][/thing]
+:star:	(200,300]	[thing=293014][/thing]
+:star:	(300,400]	[thing=154597][/thing]
+:star:	(400,500]	[thing=34219][/thing]
+:star:	(500,600]	[thing=220][/thing]
+:star:	(600,700]	[thing=177639][/thing]
+:star:	(700,800]	[thing=159508][/thing]
+:star:	(800,900]	[thing=2453][/thing]
+:star:	(900,1000]	[thing=131260][/thing]
+:star:	(1000,1100]	[thing=252526][/thing]
+:star:	(1100,1200]	[thing=1382][/thing]
+:star:	(1200,1300]	[thing=823][/thing]
+:star:	(1300,1400]	[thing=377061][/thing]
+:star:	(1400,1500]	[thing=10][/thing]
+:star:	(1500,1600]	[thing=449185][/thing]
+:star:	(1600,1700]	[thing=232361][/thing]
+:star:	(1700,1800]	[thing=167513][/thing]
+:star:	(1800,1900]	[thing=280453][/thing]
+:star:	(1900,2000]	[thing=266083][/thing]
+:star:	(2000,2100]	[thing=265256][/thing]
+:star:	(2100,2200]	[thing=337][/thing]
+:star:	(2200,2300]	[thing=403265][/thing]
+:star:	(2300,2400]	[thing=125][/thing]
+:star:	(2400,2500]	[thing=378476][/thing]
+:star:	(2500,2600]	[thing=351810][/thing]
+:star:	(2600,2700]	[thing=307963][/thing]
+:star:	(2700,2800]	[thing=40381][/thing]
+:star:	(2800,2900]	[thing=394127][/thing]
+:star:	(2900,3000]	[thing=422019][/thing]
