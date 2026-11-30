@@ -372,6 +372,12 @@ first play) and the unplayed options in scope. Scope defaults to *All played gam
 `/thing` ranks for played games you don't own (T20). Ranks are live ranks until the ranking snapshot (T27)
 exists. Code: `rank_bands()`, `centuries_progress()`, `centuries_summary()` in `bgg_logic.py`.
 
+**BGG post (T51):** a 📋 BGG post expander, formatted like `docs/examples/centuries_2026.txt` (Centuries
+and Decades: `:star:` TAB `(1,100]` TAB `[thing=ID][/thing]`, `:nostar:` for a band with no game yet,
+`[b][i][c]Challenge completed[/c][/i][/b]` once every band is covered) and `docs/examples/archeology_2026.txt`
+(Millennia: one star per game needed, `(1000, 2000]`, bands separated by blank lines). Progress counts games
+placed from the data. An optional intro goes first. Code: `build_centuries_post()`.
+
 #### Through the Years
 **Rules.** Play a game published in **every year** from a chosen start year up to now.
 Expansions count with their own year. Digital plays count with the original game's year.

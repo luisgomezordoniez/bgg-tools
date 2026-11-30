@@ -31,6 +31,7 @@ from bgg_logic import (
     expansion_base_links, expansions_challenge,
     details_frame, unowned_played_ids, played_extra_games,
     BAND_KINDS, BAND_MILLENNIA, rank_bands, centuries_progress, centuries_summary,
+    build_centuries_post,
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
     game_links, fcm_challenge, fcm_summary,
     through_the_years, OLD_BUT_GOOD_LEVELS, old_but_good,
@@ -391,6 +392,27 @@ def challenge_settings(
 
 
 # ── Shared challenge output helpers (CHALLENGES.md §6) ──────────────────────────
+def post_box(text: str, file_name: str, key: str) -> None:
+    """The 📋 BGG post expander: BBCode with a copy button and a .txt download."""
+    with st.expander("📋 BGG post"):
+        st.caption(
+            "Geeklist / forum text (BBCode). Copy it with the button in the box's "
+            "corner, paste it on BGG, then keep it up to date by hand."
+        )
+        st.code(text, language=None)
+        st.download_button(
+            "⬇️ Download .txt", text, file_name=file_name, mime="text/plain",
+            key=f"{key}_download", on_click="ignore",
+        )
+
+
+def post_intro(key: str, default: str = "") -> str:
+    """A text box for the lines the BGG post starts with (your own words)."""
+    return st.text_area(
+        "BGG post intro (optional)", value=default, key=f"{key}_post_intro", height=68,
+        help="Written at the top of the 📋 BGG post, e.g. which level you're aiming for.",
+    )
+
 LINK_COL = st.column_config.LinkColumn("BGG", display_text="🔗", width="small")
 
 
@@ -1812,6 +1834,10 @@ with tab_challenges:
                     value=2 if cen_kind == BAND_MILLENNIA else 1, key=f"cen_per_{cen_kind}",
                     help="e.g. 2 for the Junior Archaeologist (2 games from each millennium).",
                 )
+            # Live ranks for now (no ranking snapshot yet, T27), so the intro names today's date
+            cen_intro = post_intro(
+                f"cen_{cen_kind}", f"I'll use the rankings as of {dt.date.today():%b} {dt.date.today().day}."
+            )
             if st.button("Load Centuries", key="btn_centuries"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -1860,6 +1886,11 @@ with tab_challenges:
                     _chart_axes(fig_cent)
                     st.plotly_chart(fig_cent, width="stretch")
                     st.dataframe(cen_tbl, width="stretch", hide_index=True)
+                    post_box(
+                        build_centuries_post(cen_prog, cen_kind, int(cen_per), cen_intro),
+                        f"{'archaeologist' if cen_kind == BAND_MILLENNIA else cen_kind.lower()}"
+                        f"_{cen_set['start'].year}.txt", "cen_post",
+                    )
         # ── PLAY PURGE ────────────────────────────────────────────────────────
         with sub_purge:
             st.markdown("#### 🔥 Play Purge")

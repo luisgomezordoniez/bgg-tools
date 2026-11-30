@@ -1,4 +1,4 @@
-"""T26 Centuries / Decades / Millennia (Archaeologist)."""
+"""T26 Centuries / Decades / Millennia and the T51 posts."""
 import os
 import sys
 
@@ -7,9 +7,23 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from bgg_logic import (  # noqa: E402
-    BAND_CENTURIES, BAND_DECADES, BAND_MILLENNIA, band_label,
+    BAND_CENTURIES, BAND_DECADES, BAND_MILLENNIA, band_label, build_centuries_post,
     centuries_progress, centuries_summary, rank_bands,
 )
+
+EXAMPLES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "examples")
+
+
+def example(name):
+    """An example post without its "Comment for claude" paragraph and the
+    hand-added champion geeklist link at the end."""
+    text = open(os.path.join(EXAMPLES, name), encoding="utf-8").read()
+    text = text.split("\n\n", 1)[1]
+    lines = [ln for ln in text.rstrip("\n").split("\n") if not ln.startswith("[listitem=")]
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"
+
 
 def plays(rows):
     df = pd.DataFrame(rows, columns=["date", "objectid"])
@@ -31,6 +45,10 @@ def test_rank_bands():
 
 def test_band_labels():
     assert band_label(0, 100) == "1–100" and band_label(10000, None) == "10,001+"
+    assert band_label(0, 100, post=True) == "(1,100]"
+    assert band_label(100, 200, post=True) == "(100,200]"
+    assert band_label(1000, 2000, post=True, kind=BAND_MILLENNIA) == "(1000, 2000]"
+    assert band_label(10000, None, post=True, kind=BAND_MILLENNIA) == "(10000, )"
 
 
 GAMES = pd.DataFrame({
@@ -59,3 +77,56 @@ def test_progress_empty_inputs():
     prog = centuries_progress(GAMES, None, rank_bands(BAND_DECADES))
     assert prog.iloc[0]["candidates"] == [1]
     assert centuries_summary(prog.iloc[0:0])["done"] is False
+
+
+def test_post_lists_empty_bands_with_nostar():
+    prog = centuries_progress(GAMES, plays([("2026-01-05", 1)]), rank_bands(BAND_CENTURIES, 300))
+    assert build_centuries_post(prog) == (
+        "[b]Progress: 1/3[/b]\n\n"
+        ":star:\t(1,100]\t[thing=1][/thing]\n"
+        ":nostar:\t(100,200]\n"
+        ":nostar:\t(200,300]\n"
+    )
+
+
+def _example_games(rows):
+    """Games and plays that reproduce an example: one rank per listed thing."""
+    games, ps = [], []
+    for k, (lo, ids) in enumerate(rows):
+        for j, gid in enumerate(ids):
+            games.append((gid, f"G{gid}", lo + 1 + j))
+            ps.append((f"2026-01-{1 + j:02d}", gid))
+    return pd.DataFrame(games, columns=["objectid", "name", "rank"]), plays(ps)
+
+
+def test_centuries_post_matches_example():
+    ex = example("centuries_2026.txt")
+    rows = []
+    for ln in ex.split("\n"):
+        if ln.startswith(":star:"):
+            _, label, thing = ln.split("\t")
+            hi = int(label.strip("(]").split(",")[1])
+            rows.append((hi - 100, [int(thing[7:-9])]))
+    games, p = _example_games(rows)
+    prog = centuries_progress(games, p, rank_bands(BAND_CENTURIES, 3000), "2026-01-01", "2026-12-31")
+    ours = build_centuries_post(prog, intro="I'll use the rankings as Jan 1st.")
+    # Known differences from the hand-written example: it says "competed" and
+    # "31/31" with 30 bands listed (see the open questions).
+    ex = ex.replace("Challenge competed", "Challenge completed").replace("31/31", "30/30")
+    assert ours == ex
+
+
+def test_archaeologist_post_matches_example():
+    ex = example("archeology_2026.txt")
+    rows = []
+    for ln in ex.split("\n"):
+        if ln.startswith(":star:"):
+            lo = int(ln.split("(")[1].split(",")[0])
+            ids = [int(t.split("]")[0]) for t in ln.split("[thing=")[1:]]
+            rows.append((lo, ids))
+    games, p = _example_games(rows)
+    prog = centuries_progress(games, p, rank_bands(BAND_MILLENNIA), "2026-01-01", "2026-12-31", per_band=2)
+    intro = ex.split("\n\n")[0]
+    ours = build_centuries_post(prog, BAND_MILLENNIA, per_band=2, intro=intro)
+    # The example's last band has a space instead of a TAB before the games.
+    assert ours == ex.replace("(10000, ) [thing", "(10000, )\t[thing")

@@ -1153,7 +1153,22 @@ def played_extra_games(ids, details: pd.DataFrame | None, plays: pd.DataFrame) -
     return out[cols].sort_values("name").reset_index(drop=True)
 
 
-# ── Shared helpers ─────────────────────────────────────────────────────────────
+# ── Shared bits for the BGG post exports (Part C) ─────────────────────────────
+STAR = ":star:"
+NOSTAR = ":nostar:"
+
+
+def thing_tag(objectid) -> str:
+    """BGG link to a game that shows its name: ``[thing=ID][/thing]``."""
+    return f"[thing={int(objectid)}][/thing]"
+
+
+def stars(done: int, total: int) -> str:
+    """``done`` :star: then :nostar: up to ``total``, separated by spaces."""
+    done = max(0, min(int(done), int(total)))
+    return " ".join([STAR] * done + [NOSTAR] * (int(total) - done))
+
+
 def first_play_dates(plays: pd.DataFrame, start=None, end=None,
                      include_incomplete: bool = True) -> pd.Series:
     """Date of each game's first play in the period (``objectid`` → Timestamp)."""
@@ -1192,9 +1207,15 @@ def rank_bands(kind: str, last_rank: int | None = None, open_end: bool | None = 
     return bands
 
 
-def band_label(lo: int, hi: int | None) -> str:
-    """Band name, e.g. "101–200", or "10,001+" for the open band."""
-    return f"{lo + 1:,}–{hi:,}" if hi is not None else f"{lo + 1:,}+"
+def band_label(lo: int, hi: int | None, post: bool = False, kind: str = BAND_CENTURIES) -> str:
+    """Band name: "101–200" in the app; in the post "(100,200]" for Centuries and
+    Decades (the first band reads "(1,100]") and "(1000, 2000]" / "(10000, )" for
+    Millennia, as in the example posts."""
+    if not post:
+        return f"{lo + 1:,}–{hi:,}" if hi is not None else f"{lo + 1:,}+"
+    if kind == BAND_MILLENNIA:
+        return f"({lo}, )" if hi is None else f"({lo}, {hi}]"
+    return f"({max(lo, 1)},{hi}]" if hi is not None else f"({lo},)"
 
 
 def centuries_progress(games: pd.DataFrame, plays: pd.DataFrame, bands: list[tuple],
@@ -1242,6 +1263,41 @@ def centuries_summary(progress: pd.DataFrame, per_band: int = 1) -> dict:
     covered = int(progress["covered"].sum()) if n else 0
     return {"bands": n, "covered": covered, "placed": placed,
             "needed": n * int(per_band), "done": n > 0 and covered == n}
+
+
+def build_centuries_post(progress: pd.DataFrame, kind: str = BAND_CENTURIES,
+                         per_band: int = 1, intro: str = "") -> str:
+    """BGG post for Centuries / Decades (docs/examples/centuries_2026.txt) or
+    Millennia = Archaeologist (docs/examples/archeology_2026.txt).
+
+    * ``intro`` (optional) comes first, then a blank line.
+    * Centuries / Decades: ``[b][i][c]Challenge completed[/c][/i][/b]`` once every
+      band is covered, ``[b]Progress: placed/needed[/b]``, then one line per band:
+      stars + TAB + "(lo,hi]" + TAB + the games (``[thing=ID][/thing]``, comma-separated).
+      A band with no game yet has :nostar: and nothing after the label.
+    * Millennia: no completed line, and the bands are separated by blank lines:
+      stars + space + "(lo, hi]" + TAB + games.
+    """
+    s = centuries_summary(progress, per_band)
+    lines = []
+    if intro.strip():
+        lines += [intro.strip(), ""]
+    millennia = kind == BAND_MILLENNIA
+    if s["done"] and not millennia:
+        lines += ["[b][i][c]Challenge completed[/c][/i][/b]", ""]
+    lines += [f"[b]Progress: {s['placed']}/{s['needed']}[/b]", ""]
+    for _, r in progress.iterrows():
+        hi = None if pd.isna(r["hi"]) else int(r["hi"])
+        label = band_label(int(r["lo"]), hi, post=True, kind=kind)
+        games = ", ".join(thing_tag(i) for i in r["placed"])
+        st_ = stars(len(r["placed"]), per_band)
+        if millennia:
+            lines += [f"{st_} {label}\t{games}".rstrip(), ""]
+        else:
+            lines.append(f"{st_}\t{label}\t{games}".rstrip("\t"))
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"
 
 
 
