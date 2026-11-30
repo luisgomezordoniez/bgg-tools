@@ -1,3 +1,5 @@
+import contextlib
+
 import streamlit as st
 import requests
 import xml.etree.ElementTree as ET
@@ -394,6 +396,28 @@ def challenge_settings(
     return out
 
 
+# ── One challenge's error stays in its own tab ─────────────────────────────────
+try:  # Streamlit's own control flow (st.rerun / st.stop) must pass through
+    from streamlit.runtime.scriptrunner_utils.exceptions import RerunException, StopException
+except ImportError:  # older Streamlit
+    from streamlit.runtime.scriptrunner import RerunException, StopException
+
+
+@contextlib.contextmanager
+def tab_guard(name: str):
+    """Run one Challenges sub-tab. st.tabs runs every tab on each rerun, so an
+    exception in one would stop the whole page; this shows it in that tab instead."""
+    try:
+        yield
+    except (RerunException, StopException):
+        raise
+    except Exception as e:  # noqa: BLE001 — shown to the user, the rest of the page goes on
+        st.error(f"⚠️ {name} hit an error and stopped: {type(e).__name__}: {e}. "
+                 "The other tabs still work.")
+        with st.expander("Details"):
+            st.exception(e)
+
+
 # ── Shared challenge output helpers (CHALLENGES.md §6) ──────────────────────────
 def post_box(text: str, file_name: str, key: str) -> None:
     """The 📋 BGG post expander: BBCode with a copy button and a .txt download."""
@@ -483,14 +507,14 @@ def square_rows(rows: list, size: int = 18) -> None:
 # ── Game scope with played games outside the collection (T20) ──────────────────
 def details_with_progress(ids, what: str = "games") -> pd.DataFrame:
     """``fetch_game_details(ids)`` with a "Game details i/n" progress bar
-    (nothing is shown when the answer is already cached)."""
+    drawn here, outside the cached per-batch fetches."""
     ids = tuple(sorted({int(i) for i in ids}))
     bar = st.empty()
 
     def show(i, n):
         bar.progress(i / n, text=f"Game details {i}/{n} ({what})…")
     try:
-        return fetch_game_details(ids, _progress=show)
+        return fetch_game_details(ids, progress=show)
     finally:
         bar.empty()
 
@@ -701,52 +725,57 @@ def fetch_collection(username: str, expansions: bool = False) -> pd.DataFrame:
     return df.sort_values("name").reset_index(drop=True)
 
 
-def _fetch_game_details_uncached(game_ids: tuple, progress=None) -> pd.DataFrame:
-    """Fetch /thing details for a list of game IDs (see ``details_frame``).
-
-    One row per (game, mechanic), as the Mechanics and Compatibility tabs expect,
-    plus per-game columns: type, year_int, rank, and categories / families /
-    designers / mechanics as tuples (T21: all from the same /thing request).
-    BGG allows 20 ids per request (THING_BATCH). ``progress(done, total)`` is
-    called after each request. Raises if all chunks fail."""
-    chunk_size = THING_BATCH
-    things = []
-    failed_chunks = 0
-    ids_list = sorted({int(gid) for gid in game_ids if int(gid) > 0})
-    total_chunks = max(1, (len(ids_list) + chunk_size - 1) // chunk_size)
-
-    for i in range(0, len(ids_list), chunk_size):
-        if i > 0:
-            time.sleep(1.5)
-        chunk = ids_list[i: i + chunk_size]
-        try:
-            root = _get_xml(f"{BGG_API}/thing", {"id": ",".join(map(str, chunk)), "stats": 1})
-        except BGGAuthError:
-            raise
-        except BGGError:
-            root = None
-        if root is None:
-            failed_chunks += 1
-            if progress:
-                progress(i // chunk_size + 1, total_chunks)
-            continue
-        things += parse_thing_details(root)
-        if progress:
-            progress(i // chunk_size + 1, total_chunks)
-
-    if ids_list and failed_chunks == total_chunks:
-        st.warning(
-            f"⚠️ BGG returned no data for all {total_chunks} request(s). "
-            "This usually means rate limiting — wait 30 seconds and try again."
-        )
-        return details_frame([])
-    return details_frame(things)
+# Cached functions must not call Streamlit elements (st.progress, st.warning, …):
+# on a cache hit Streamlit replays those calls into containers that may no longer
+# exist (CacheReplayClosureError). They return data only; the uncached wrappers
+# below loop over the batches / pages, draw the progress bars and show warnings.
+_NETWORK_CALLS = {"thing": 0, "plays": 0}  # bumped only when a cached fetch really runs
 
 
 @st.cache_data(ttl=THING_CACHE_TTL, show_spinner=False)
-def fetch_game_details(game_ids: tuple, _progress=None) -> pd.DataFrame:
-    """Cached for 24 h. ``_progress`` (not part of the cache key) reports batches."""
-    return _fetch_game_details_uncached(game_ids, _progress)
+def _fetch_thing_batch(batch: tuple) -> tuple[list, bool]:
+    """One /thing?stats=1 request for up to THING_BATCH ids (sorted tuple), cached
+    for 24 h. Returns ``(parsed items, ok)``; ok is False when BGG sent nothing."""
+    _NETWORK_CALLS["thing"] += 1
+    try:
+        root = _get_xml(f"{BGG_API}/thing", {"id": ",".join(map(str, batch)), "stats": 1})
+    except BGGAuthError:
+        raise
+    except BGGError:
+        root = None
+    return parse_thing_details(root), root is not None
+
+
+def fetch_game_details(game_ids, progress=None) -> pd.DataFrame:
+    """/thing details for ``game_ids`` (see ``details_frame``), 20 ids per request.
+
+    One row per (game, mechanic), as the Mechanics and Compatibility tabs expect,
+    plus per-game columns: type, year_int, rank, and categories / families /
+    designers / mechanics as tuples (T21). Each batch is cached on its own
+    (``_fetch_thing_batch``), so overlapping id lists reuse earlier answers.
+    ``progress(done, total)`` is called after each batch (outside the cache).
+    """
+    ids = sorted({int(g) for g in game_ids if int(g) > 0})
+    batches = [tuple(ids[i:i + THING_BATCH]) for i in range(0, len(ids), THING_BATCH)]
+    things, failed, slept_after = [], 0, None
+    for k, batch in enumerate(batches, 1):
+        before = _NETWORK_CALLS["thing"]
+        if slept_after is not None:
+            time.sleep(1.5)  # the previous batch went to BGG: be kind to the API
+            slept_after = None
+        items, ok = _fetch_thing_batch(batch)
+        if _NETWORK_CALLS["thing"] != before:
+            slept_after = k
+        things += items
+        failed += not ok
+        if progress:
+            progress(k, len(batches))
+    if batches and failed == len(batches):
+        st.warning(
+            f"⚠️ BGG returned no data for all {len(batches)} request(s). "
+            "This usually means rate limiting — wait 30 seconds and try again."
+        )
+    return details_frame(things)
 
 
 @st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
@@ -778,57 +807,63 @@ def fetch_expansion_bases(expansion_ids: tuple) -> pd.DataFrame:
 
 
 @st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
-def fetch_plays(username: str, start_date: str = "", end_date: str = "", _progress=None) -> pd.DataFrame:
-    """Fetch all logged plays for a user between start_date and end_date (YYYY-MM-DD).
-    Returns one row per play (quantity is expanded) with columns:
+def _fetch_plays_page(username: str, page: int, start_date: str = "", end_date: str = "") -> tuple[list, int]:
+    """One /plays page (100 plays), cached for an hour. Returns ``(rows, total)``:
+    one row per play (quantity expanded) and BGG's total play count."""
+    _NETWORK_CALLS["plays"] += 1
+    params = {"username": username, "subtype": "boardgame", "page": page}
+    if start_date:
+        params["mindate"] = start_date
+    if end_date:
+        params["maxdate"] = end_date
+    root = _get_xml(f"{BGG_API}/plays", params)
+    if root is None:
+        return [], 0
+    rows = []
+    for play in root.findall("play"):
+        date_str = play.attrib.get("date", "")
+        try:
+            quantity = int(play.attrib.get("quantity", 1))
+        except (ValueError, TypeError):
+            quantity = 1
+        item_el = play.find("item")
+        if item_el is None:
+            continue
+        objectid = int(item_el.attrib.get("objectid", 0))
+        game_name = item_el.attrib.get("name", "")
+        incomplete = play.attrib.get("incomplete", "0") == "1"
+        # An expansion play is tagged with both boardgame and boardgameexpansion
+        subtypes = {s.attrib.get("value", "") for s in item_el.findall("subtypes/subtype")}
+        is_expansion = "boardgameexpansion" in subtypes
+        rows += [{"date": date_str, "objectid": objectid, "game_name": game_name,
+                  "incomplete": incomplete, "is_expansion": is_expansion}] * max(1, quantity)
+    return rows, int(root.attrib.get("total", 0))
+
+
+def fetch_plays(username: str, start_date: str = "", end_date: str = "", progress=None) -> pd.DataFrame:
+    """All logged plays for a user between start_date and end_date (YYYY-MM-DD).
+
+    Pages are fetched (and cached) one by one; ``progress(page, pages)`` is called
+    after each. Returns one row per play (quantity is expanded) with columns:
     date, objectid, game_name, incomplete (True when BGG's play@incomplete is set),
     is_expansion (True when the played item is an expansion; /plays?subtype=boardgame
     returns those too)."""
-    all_rows = []
-    page = 1
+    all_rows, page = [], 1
     while True:
-        params = {"username": username, "subtype": "boardgame", "page": page}
-        if start_date:
-            params["mindate"] = start_date
-        if end_date:
-            params["maxdate"] = end_date
-        root = _get_xml(f"{BGG_API}/plays", params)
-        if root is None:
+        before = _NETWORK_CALLS["plays"]
+        rows, total = _fetch_plays_page(username, page, start_date, end_date)
+        went_to_bgg = _NETWORK_CALLS["plays"] != before
+        if not rows:
             break
-        plays = root.findall("play")
-        if not plays:
-            break
-        for play in plays:
-            date_str = play.attrib.get("date", "")
-            try:
-                quantity = int(play.attrib.get("quantity", 1))
-            except (ValueError, TypeError):
-                quantity = 1
-            item_el = play.find("item")
-            if item_el is None:
-                continue
-            objectid = int(item_el.attrib.get("objectid", 0))
-            game_name = item_el.attrib.get("name", "")
-            incomplete = play.attrib.get("incomplete", "0") == "1"
-            # An expansion play is tagged with both boardgame and boardgameexpansion
-            subtypes = {s.attrib.get("value", "") for s in item_el.findall("subtypes/subtype")}
-            is_expansion = "boardgameexpansion" in subtypes
-            for _ in range(quantity):
-                all_rows.append({
-                    "date":         date_str,
-                    "objectid":     objectid,
-                    "game_name":    game_name,
-                    "incomplete":   incomplete,
-                    "is_expansion": is_expansion,
-                })
-        # BGG paginates at 100 plays/page
-        total = int(root.attrib.get("total", 0))
-        if _progress:
-            _progress(page, max(1, (total + 99) // 100))
-        if page * 100 >= total:
+        all_rows += rows
+        pages = max(1, (total + 99) // 100)
+        if progress:
+            progress(page, pages)
+        if page >= pages:
             break
         page += 1
-        time.sleep(1.0)  # be kind to the API between pages
+        if went_to_bgg:
+            time.sleep(1.0)  # be kind to the API between pages
 
     if not all_rows:
         return pd.DataFrame(columns=["date", "objectid", "game_name", "incomplete", "is_expansion"])
@@ -867,8 +902,8 @@ with st.sidebar:
         # Cached for an hour (BGG_CACHE_TTL); only fetch again when asked to
         if refresh_bgg:
             fetch_collection.clear()
-            fetch_game_details.clear()
-            fetch_plays.clear()
+            _fetch_thing_batch.clear()
+            _fetch_plays_page.clear()
             fetch_expansion_bases.clear()
 
         # Step 1 — collection (base games only; every tab uses this)
@@ -894,7 +929,7 @@ with st.sidebar:
             def _plays_progress(page, pages):
                 progress.progress(20 + int(75 * page / pages), text=f"Plays page {page}/{pages}…")
             try:
-                st.session_state["all_plays"] = fetch_plays(username, _progress=_plays_progress)
+                st.session_state["all_plays"] = fetch_plays(username, progress=_plays_progress)
             except Exception as e:
                 # Leave all_plays unset so the Challenges tab says it failed, not "no plays"
                 st.warning(f"⚠️ Play history failed: {e} Challenges won't work until it loads.")
@@ -1700,7 +1735,7 @@ with tab_challenges:
         ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
-        with sub_calendar:
+        with sub_calendar, tab_guard("Play Calendar"):
             st.markdown("#### 📅 Play Calendar")
             st.markdown(
                 "Track which **day-month combinations** you've ever logged a play on, "
@@ -1852,7 +1887,7 @@ with tab_challenges:
                     )
 
         # ── CENTURIES (Decades / Centuries / Millennia = Archaeologist), T26 ─────
-        with sub_centuries:
+        with sub_centuries, tab_guard("Centuries"):
             st.markdown("#### 🗂️ Centuries")
             st.markdown(
                 "Play a game from every band of the BGG ranking in the period: **Centuries** "
@@ -1941,7 +1976,7 @@ with tab_challenges:
                         f"_{cen_set['start'].year}.txt", "cen_post",
                     )
         # ── PLAY PURGE ────────────────────────────────────────────────────────
-        with sub_purge:
+        with sub_purge, tab_guard("Play Purge"):
             st.markdown("#### 🔥 Play Purge")
             st.markdown(
                 "Find owned games not played since a cutoff date — "
@@ -2044,7 +2079,7 @@ with tab_challenges:
                              f"play_purge_{pp_start.year}.txt", "pp_post")
 
         # ── FIVE AND DIME (T11, T12) ─────────────────────────────────────────
-        with sub_fivedimes:
+        with sub_fivedimes, tab_guard("Five and Dime"):
             st.markdown("#### 🎯 Five and Dime")
             st.markdown(
                 "Bring your games up to **5** or **10** plays. "
@@ -2262,7 +2297,7 @@ with tab_challenges:
                         )
 
         # ── PLAYED EACH YEAR ─────────────────────────────────────────────────
-        with sub_byyear:
+        with sub_byyear, tab_guard("Played Each Year"):
             st.markdown("#### 📊 Played Each Year")
             st.markdown("How many times did you play each game, year by year?")
 
@@ -2359,7 +2394,7 @@ with tab_challenges:
                         st.plotly_chart(fig_py, width="stretch")
 
         # ── NxN (T13) ─────────────────────────────────────────────────────────
-        with sub_nxn:
+        with sub_nxn, tab_guard("NxN"):
             st.markdown("#### 🔟 NxN")
             st.markdown(
                 "Play **N different games N times each** during the period "
@@ -2446,7 +2481,7 @@ with tab_challenges:
                     )
 
         # ── STAIRCASE (T14) ───────────────────────────────────────────────────
-        with sub_stair:
+        with sub_stair, tab_guard("Staircase"):
             st.markdown("#### 🪜 Staircase")
             st.markdown(
                 "Play game A once, game B twice, game C three times… up to N "
@@ -2575,7 +2610,7 @@ with tab_challenges:
                                  column_config={"BGG": LINK_COL})
 
         # ── H-INDEX (T15) ─────────────────────────────────────────────────────
-        with sub_hindex:
+        with sub_hindex, tab_guard("H-Index"):
             st.markdown("#### 📐 H-Index")
             st.markdown(
                 "Your h-index is the largest **h** where your h-th most-played game has at least "
@@ -2685,7 +2720,7 @@ with tab_challenges:
                     st.plotly_chart(fig_hi, width="stretch")
 
         # ── DIVERSITY (T16) ───────────────────────────────────────────────────
-        with sub_diversity:
+        with sub_diversity, tab_guard("Diversity"):
             st.markdown("#### 🌈 Diversity")
             st.markdown(
                 "Play as many **different** games as you can in the period. Base games count once "
@@ -2799,7 +2834,7 @@ with tab_challenges:
                                  column_config={"BGG": LINK_COL})
 
         # ── MAGIC NUMBER (T17) ────────────────────────────────────────────────
-        with sub_magic:
+        with sub_magic, tab_guard("Magic Number"):
             st.markdown("#### 🪄 Magic Number")
             st.markdown(
                 "Your Magic Number is how many games you **own but have never played**. "
@@ -2891,7 +2926,7 @@ with tab_challenges:
                                      column_config={"BGG": LINK_COL})
 
         # ── DEEP DIVE (T18) ───────────────────────────────────────────────────
-        with sub_deepdive:
+        with sub_deepdive, tab_guard("Deep Dive"):
             st.markdown("#### 🤿 Deep Dive")
             st.markdown(
                 "Get games to high **lifetime** play counts: **Quarter** = 25, **Century** = 100, "
@@ -2997,7 +3032,7 @@ with tab_challenges:
                                      column_config={"BGG": LINK_COL})
 
         # ── EXPANSIONS (T19) ──────────────────────────────────────────────────
-        with sub_expansions:
+        with sub_expansions, tab_guard("Expansions"):
             st.markdown("#### 🧩 Expansions")
             st.markdown(
                 "Get your owned expansions to the table: play the **base games that have at least "
@@ -3114,7 +3149,7 @@ with tab_challenges:
                         )
 
         # ── FAMILIES / CATEGORIES / MECHANICS (T22) ───────────────────────────
-        with sub_fcm:
+        with sub_fcm, tab_guard("Families / Categories / Mechanics"):
             st.markdown("#### 🧬 Families / Categories / Mechanics")
             st.markdown(
                 "Three BGG geeklists with the same rules: play games from as many **families**, "
@@ -3205,7 +3240,7 @@ with tab_challenges:
                         )
 
         # ── THROUGH THE YEARS (T24) ────────────────────────────────────────────
-        with sub_tty:
+        with sub_tty, tab_guard("Through the Years"):
             st.markdown("#### 📆 Through the Years")
             st.markdown(
                 "Play a game published in **every year** from a start year up to now. Expansions "
@@ -3280,7 +3315,7 @@ with tab_challenges:
                              f"through_the_years_{tty_set['start'].year}.txt", "tty_post")
 
         # ── OLD BUT GOOD (T25) ─────────────────────────────────────────────────
-        with sub_obg:
+        with sub_obg, tab_guard("Old but Good"):
             st.markdown("#### 🏛️ Old but Good")
             st.markdown(
                 "Pick a cutoff year and play **different games published before it** during the "
@@ -3334,7 +3369,7 @@ with tab_challenges:
                         st.dataframe(_un, width="stretch", hide_index=True, column_config={"BGG": LINK_COL})
 
         # ── FAVORITE DESIGNER (T23) ───────────────────────────────────────────
-        with sub_fdz:
+        with sub_fdz, tab_guard("Favorite Designer"):
             st.markdown("#### ✏️ Favorite Designer")
             st.markdown(
                 "Choose favorite designers and play several **different games** by each in the "
