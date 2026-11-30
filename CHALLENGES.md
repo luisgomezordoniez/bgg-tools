@@ -110,7 +110,7 @@ the challenge period, **L** means lifetime plays.
 | Diversity | **built** (T16) | P | All played | — | ⭐⭐⭐ |
 | Centuries (+ Decades, Millennia = Archaeologist) | **built** (T26) | P | All played | ranking snapshot (live ranks for now) | ⭐⭐ |
 | Through the Years | **built** (T24) | P | All played | year published for unowned games | ⭐⭐ |
-| Old but Good | planned | P | All played | year published | ⭐⭐ |
+| Old but Good | **built** (T25) | P | All played | year published | ⭐⭐ |
 | Families / Categories / Mechanics | **built** (T22) | P | Owned / All rated | families, categories (`/thing`) | ⭐⭐ |
 | Favorite Designer | planned | P | Owned / All played | designers (`/thing`) | ⭐⭐ |
 | Expansions | **built** (T19) | P | Owned | owned expansions + their base game (`/thing` inbound link) | ⭐⭐ |
@@ -400,6 +400,9 @@ during the challenge year. Digital plays count.
 
 **Calculation.** Count distinct games played in the period with year published < cutoff year.
 **Output:** count against the level, a list of games, and owned old games not played yet.
+
+**Built (T25):** sub-tab 🏛️ Old but Good. Cutoff year (default 2000), levels 9 / 18 / 27 / 54 / 81,
+scope defaults to *All played games* (years of unowned games from `/thing`). Code: `old_but_good()` in `bgg_logic.py`.
 
 #### Families / Categories / Mechanics
 These are three separate BGG geeklists with the same rules, so the app needs **one tool

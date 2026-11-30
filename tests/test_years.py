@@ -1,4 +1,4 @@
-"""T24 Through the Years."""
+"""T24 Through the Years and T25 Old but Good."""
 import os
 import sys
 
@@ -6,7 +6,7 @@ import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from bgg_logic import through_the_years  # noqa: E402
+from bgg_logic import old_but_good, through_the_years  # noqa: E402
 
 GAMES = pd.DataFrame({
     "objectid": [1, 2, 3, 4, 5, 6],
@@ -43,3 +43,18 @@ def test_through_the_years_without_expansions_and_empty():
     assert len(empty) == 2 and not empty["covered"].any()
     assert through_the_years(GAMES, None, 1999, 1999).iloc[0]["played"] == []
 
+
+def test_old_but_good():
+    out = old_but_good(GAMES, P, 2000, "2026-01-01", "2026-12-31", owned_ids=[1, 2])
+    assert list(out["played"]["name"]) == ["Ra"] and out["played"]["plays"].tolist() == [1]
+    assert out["played"]["year"].tolist() == [1999]
+    assert list(out["unplayed_owned"]["name"]) == ["Tigris"]
+    later = old_but_good(GAMES, P, 2019, "2026-01-01", "2026-12-31")
+    assert list(later["played"]["name"]) == ["Azul", "Ra", "Promo"]
+
+
+def test_old_but_good_empty():
+    out = old_but_good(GAMES, plays([]), 2000, "2026-01-01", "2026-12-31", owned_ids=[2])
+    assert out["played"].empty and list(out["unplayed_owned"]["objectid"]) == [2]
+    out = old_but_good(GAMES.iloc[0:0], None, 2000)
+    assert out["played"].empty and out["unplayed_owned"].empty

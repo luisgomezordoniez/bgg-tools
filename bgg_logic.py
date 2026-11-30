@@ -1398,3 +1398,37 @@ def through_the_years(games: pd.DataFrame, plays: pd.DataFrame, first_year: int,
                      "candidate_names": [names.get(g, str(g)) for g in cand]})
     return pd.DataFrame(rows, columns=cols)
 
+
+# ── T25: Old but Good ──────────────────────────────────────────────────────────
+OLD_BUT_GOOD_LEVELS = {"Easy": 9, "Normal": 18, "Hard": 27, "Extreme": 54, "Obsessed": 81}
+
+
+def old_but_good(games: pd.DataFrame, plays: pd.DataFrame, cutoff_year: int,
+                 start=None, end=None, owned_ids=(), include_incomplete: bool = True) -> dict:
+    """Different games published before ``cutoff_year`` played in the period.
+
+    Returns ``{"played": DataFrame(objectid, name, year, first_play, plays),
+    "unplayed_owned": DataFrame(objectid, name, year)}``: the played old games
+    (by first play in the period) and owned old games without a play in the
+    period (oldest first). Games without a known year are left out.
+    """
+    years = _game_years(games)
+    old = years[years < int(cutoff_year)]
+    names = (games.drop_duplicates("objectid").set_index("objectid")["name"].astype(str)
+             if games is not None and not games.empty else pd.Series(dtype=object))
+    first = first_play_dates(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="datetime64[ns]")
+    counts = counts_in_period(plays, start, end, include_incomplete) if plays is not None and not plays.empty else pd.Series(dtype="int64")
+    ids = pd.Series([int(g) for g in old.index if g in first.index], dtype="int64")
+    played = pd.DataFrame({"objectid": ids})
+    played["name"] = map_ids(ids, names, "").astype(str)
+    played["year"] = map_ids(ids, old).astype("int64") if len(ids) else pd.Series(dtype="int64")
+    played["first_play"] = map_dates(ids, first)
+    played["plays"] = map_counts(ids, counts)
+    played = played.sort_values(["first_play", "name"], kind="stable").reset_index(drop=True)
+    uo = pd.Series([int(g) for g in old.index if g in {int(i) for i in owned_ids} and g not in first.index],
+                   dtype="int64")
+    unplayed = pd.DataFrame({"objectid": uo})
+    unplayed["name"] = map_ids(uo, names, "").astype(str)
+    unplayed["year"] = map_ids(uo, old).astype("int64") if len(uo) else pd.Series(dtype="int64")
+    unplayed = unplayed.sort_values(["year", "name"], kind="stable").reset_index(drop=True)
+    return {"played": played, "unplayed_owned": unplayed}

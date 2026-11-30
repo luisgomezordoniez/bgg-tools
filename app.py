@@ -33,7 +33,7 @@ from bgg_logic import (
     BAND_KINDS, BAND_MILLENNIA, rank_bands, centuries_progress, centuries_summary,
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
     game_links, fcm_challenge, fcm_summary,
-    through_the_years,
+    through_the_years, OLD_BUT_GOOD_LEVELS, old_but_good,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -1653,7 +1653,7 @@ with tab_challenges:
             sub_calendar, sub_centuries,
             sub_purge, sub_fivedimes, sub_byyear,
             sub_nxn, sub_stair, sub_hindex, sub_diversity, sub_magic, sub_deepdive,
-            sub_expansions, sub_fcm, sub_tty,
+            sub_expansions, sub_fcm, sub_tty, sub_obg,
         ) = st.tabs([
             "📅 Play Calendar",
             "🗂️ Centuries",
@@ -1669,6 +1669,7 @@ with tab_challenges:
             "🧩 Expansions",
             "🧬 Families / Categories / Mechanics",
             "📆 Through the Years",
+            "🏛️ Old but Good",
         ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
@@ -3120,3 +3121,58 @@ with tab_challenges:
                         st.caption("None. 🎉")
                     else:
                         st.dataframe(missing[["Year", "Owned candidates"]], width="stretch", hide_index=True)
+
+        # ── OLD BUT GOOD (T25) ─────────────────────────────────────────────────
+        with sub_obg:
+            st.markdown("#### 🏛️ Old but Good")
+            st.markdown(
+                "Pick a cutoff year and play **different games published before it** during the "
+                "period. Digital plays count. Played games you don't own count too."
+            )
+            obg_set = challenge_settings(
+                "obg", show=["start", "end", "scope", "difficulty", "exclusions"],
+                defaults={"scope": SCOPE_PLAYED, "difficulty": "Normal"},
+                levels=OLD_BUT_GOOD_LEVELS, games=coll,
+            )
+            obg_cut = st.number_input(
+                "Cutoff year (games published before it count)", min_value=1800,
+                max_value=dt.date.today().year + 1, value=2000, step=1, key="obg_cut",
+            )
+            if st.button("Load Old but Good", key="btn_obg"):
+                _problem = plays_problem(
+                    st.session_state.get("all_plays"), st.session_state.get("plays_error")
+                )
+                if _problem:
+                    getattr(st, _problem[0])(_problem[1])
+                else:
+                    _ap = st.session_state["all_plays"]
+                    obg_scope = apply_exclusions(
+                        games_in_scope(coll, _ap, obg_set["scope"], need_details=True), obg_set["exclusions"]
+                    )
+                    _owned_ids = coll.loc[coll["own"].fillna(False).astype(bool), "objectid"]
+                    obg = old_but_good(obg_scope, _ap, int(obg_cut), obg_set["start"], obg_set["end"],
+                                       owned_ids=_owned_ids)
+                    obg_target = int(obg_set["target"] or 0)
+                    n_obg = len(obg["played"])
+                    metric_cards([
+                        (f"Games before {int(obg_cut)} played", f"{n_obg} / {obg_target}"),
+                        ("Still to play", max(0, obg_target - n_obg)),
+                        ("Owned old games not played", len(obg["unplayed_owned"])),
+                    ])
+                    if obg_target and n_obg >= obg_target:
+                        st.success(f"🎉 {obg_set['difficulty']} level reached: {n_obg} games.")
+                    st.markdown("##### Played in the period")
+                    if obg["played"].empty:
+                        st.caption("No games published before the cutoff played yet.")
+                    else:
+                        _pl = obg["played"].assign(bgg_url=lambda d: bgg_url(d["objectid"]))
+                        _pl = _pl[["bgg_url", "name", "year", "first_play", "plays"]]
+                        _pl.columns = ["BGG", "Game", "Year", "First play", "Plays in period"]
+                        st.dataframe(_pl, width="stretch", hide_index=True, column_config={"BGG": LINK_COL})
+                    st.markdown(f"##### Owned old games not played yet ({len(obg['unplayed_owned'])})")
+                    if not obg["unplayed_owned"].empty:
+                        _un = obg["unplayed_owned"].assign(bgg_url=lambda d: bgg_url(d["objectid"]))
+                        _un = _un[["bgg_url", "name", "year"]]
+                        _un.columns = ["BGG", "Game", "Year"]
+                        st.dataframe(_un, width="stretch", hide_index=True, column_config={"BGG": LINK_COL})
+
