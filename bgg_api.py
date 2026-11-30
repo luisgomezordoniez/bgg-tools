@@ -180,3 +180,4 @@ def parse_thing_details(root: ET.Element | None) -> list[dict]:
                 row[key].append(lnk.attrib.get("value", ""))
         out.append(row)
     return out
+

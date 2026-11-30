@@ -1898,3 +1898,4 @@ def build_play_purge_post(lst: pd.DataFrame, goal: int, intro: str = "") -> str:
             prev = year
         lines.append(f"{STAR if r.played else NOSTAR}\t{r.name}")
     return "\n".join(lines) + "\n"
+
