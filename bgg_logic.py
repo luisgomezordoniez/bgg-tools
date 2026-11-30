@@ -1667,3 +1667,28 @@ def build_designer_post(progress: pd.DataFrame, intro: str = "", candidates: boo
     while lines and lines[-1] == "":
         lines.pop()
     return "\n".join(lines) + "\n"
+
+
+def build_through_the_years_post(tty: pd.DataFrame, intro: str = "", max_candidates: int = 3) -> str:
+    """BGG post like docs/examples/through_the_years_2026.txt.
+
+    Optional intro, ``[b]Progress: covered/years[/b]`` (``: Complete!`` inside the
+    bold once every year is covered), a blank line, then one line per year:
+    ``:star: 1995 [thing=ID][/thing]`` with the first game played that year, or
+    ``:nostar: 1996`` followed by up to ``max_candidates`` owned candidates in
+    italics (the example's note: list the candidates at the start of the year).
+    """
+    n, cov = len(tty), int(tty["covered"].sum()) if len(tty) else 0
+    lines = []
+    if intro.strip():
+        lines += [intro.strip(), ""]
+    lines += [f"[b]Progress: {cov}/{n}{': Complete!' if n and cov == n else ''}[/b]", ""]
+    for r in tty.itertuples():
+        if r.covered:
+            lines.append(f"{STAR} {r.year} {thing_tag(r.played[0])}")
+        else:
+            cand = ", ".join(r.candidate_names[:max_candidates])
+            lines.append(f"{NOSTAR} {r.year}" + (f" [i]{cand}[/i]" if cand else ""))
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"

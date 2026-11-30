@@ -396,6 +396,11 @@ end date's year); every year is listed. Scope defaults to *All played games* (ye
 from `/thing`, T20). *Count expansion plays* (on) counts expansions with their own year. A game counts
 with the year BGG lists for it. Code: `through_the_years()` in `bgg_logic.py`.
 
+**BGG post (T49):** like `docs/examples/through_the_years_2026.txt`: `[b]Progress: covered/years[/b]` (with
+`: Complete!` once every year is covered), then `:star: 1995 [thing=ID][/thing]` per covered year (the first game
+played that year) and `:nostar: 1996 [i]candidates[/i]` (up to 3 owned games) per missing year.
+Code: `build_through_the_years_post()`.
+
 #### Old but Good
 **Rules.** Pick a cutoff year. Play **different** games published *before* that year
 during the challenge year. Digital plays count.

@@ -58,3 +58,41 @@ def test_old_but_good_empty():
     assert out["played"].empty and list(out["unplayed_owned"]["objectid"]) == [2]
     out = old_but_good(GAMES.iloc[0:0], None, 2000)
     assert out["played"].empty and out["unplayed_owned"].empty
+
+
+EXAMPLE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "docs", "examples", "through_the_years_2026.txt")
+
+
+def test_through_the_years_post_matches_example():
+    from bgg_logic import build_through_the_years_post
+    raw = open(EXAMPLE, encoding="utf-8").read().strip("\n").split("\n")
+    lines = [ln for ln in raw[1:] if not ln.startswith("[listitem=")]  # drop the Claude note
+    while lines[0] == "":
+        lines.pop(0)
+    while lines[-1] == "":
+        lines.pop()
+    ex = "\n".join(lines) + "\n"
+    rows = [ln for ln in lines if ln.startswith(":star:")]
+    games, ps = [], []
+    for i, ln in enumerate(rows):
+        year = int(ln.split()[1].rstrip(":"))
+        gid = int(ln.split("[thing=")[1].split("]")[0])
+        games.append((gid, f"G{gid}", year))
+        ps.append((pd.Timestamp("2026-01-01") + pd.Timedelta(days=i), gid))
+    g = pd.DataFrame(games, columns=["objectid", "name", "year_int"])
+    tty = through_the_years(g, plays(ps), 1995, 2026, "2026-01-01", "2026-12-31")
+    ours = build_through_the_years_post(tty)
+    # Hand-made differences: "31/31" for the 32 years listed (1995–2026), a blank
+    # line after 1995 and "1998:" with a colon.
+    fixed = ex.replace("31/31", "32/32").replace("[/thing]\n\n:star: 1996", "[/thing]\n:star: 1996").replace("1998: [thing", "1998 [thing")
+    assert ours == fixed
+
+
+def test_through_the_years_post_missing_years():
+    from bgg_logic import build_through_the_years_post
+    tty = through_the_years(GAMES, P, 1997, 1999, "2026-01-01", "2026-12-31", owned_ids=[2])
+    assert build_through_the_years_post(tty, intro="Hi") == (
+        "Hi\n\n[b]Progress: 1/3[/b]\n\n"
+        ":nostar: 1997 [i]Tigris[/i]\n:nostar: 1998\n:star: 1999 [thing=1][/thing]\n"
+    )

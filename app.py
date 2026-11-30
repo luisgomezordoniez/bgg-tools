@@ -34,7 +34,7 @@ from bgg_logic import (
     build_centuries_post, EXPANSION_LEVELS, expansions_played, build_expansions_post,
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
     game_links, fcm_challenge, fcm_summary,
-    through_the_years, OLD_BUT_GOOD_LEVELS, old_but_good,
+    through_the_years, build_through_the_years_post, OLD_BUT_GOOD_LEVELS, old_but_good,
     DESIGNER_LEVELS, FDZ_EACH, FDZ_ALL, designer_options, designer_progress, designer_summary,
     build_designer_post,
 )
@@ -3136,6 +3136,7 @@ with tab_challenges:
             with c3:
                 st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
                 tty_exp = st.checkbox("Count expansion plays", value=True, key="tty_exp")
+            tty_intro = post_intro("tty")
             if st.button("Load Through the Years", key="btn_tty"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -3185,6 +3186,8 @@ with tab_challenges:
                         st.caption("None. 🎉")
                     else:
                         st.dataframe(missing[["Year", "Owned candidates"]], width="stretch", hide_index=True)
+                    post_box(build_through_the_years_post(tty, tty_intro),
+                             f"through_the_years_{tty_set['start'].year}.txt", "tty_post")
 
         # ── OLD BUT GOOD (T25) ─────────────────────────────────────────────────
         with sub_obg:
