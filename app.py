@@ -490,7 +490,7 @@ def details_with_progress(ids, what: str = "games") -> pd.DataFrame:
     def show(i, n):
         bar.progress(i / n, text=f"Game details {i}/{n} ({what})…")
     try:
-        return fetch_game_details(ids, _progress=show)
+        return fetch_game_details(ids, progress=show)
     finally:
         bar.empty()
 
@@ -701,14 +701,14 @@ def fetch_collection(username: str, expansions: bool = False) -> pd.DataFrame:
     return df.sort_values("name").reset_index(drop=True)
 
 
-def _fetch_game_details_uncached(game_ids: tuple, progress=None) -> pd.DataFrame:
+def _fetch_game_details_uncached(game_ids: tuple) -> tuple[pd.DataFrame, bool]:
     """Fetch /thing details for a list of game IDs (see ``details_frame``).
 
     One row per (game, mechanic), as the Mechanics and Compatibility tabs expect,
     plus per-game columns: type, year_int, rank, and categories / families /
     designers / mechanics as tuples (T21: all from the same /thing request).
-    BGG allows 20 ids per request (THING_BATCH). ``progress(done, total)`` is
-    called after each request. Raises if all chunks fail."""
+    BGG allows 20 ids per request (THING_BATCH). Returns ``(details, all_failed)``.
+    No Streamlit calls in here: it runs inside a cached function."""
     chunk_size = THING_BATCH
     things = []
     failed_chunks = 0
@@ -727,26 +727,33 @@ def _fetch_game_details_uncached(game_ids: tuple, progress=None) -> pd.DataFrame
             root = None
         if root is None:
             failed_chunks += 1
-            if progress:
-                progress(i // chunk_size + 1, total_chunks)
             continue
         things += parse_thing_details(root)
-        if progress:
-            progress(i // chunk_size + 1, total_chunks)
 
     if ids_list and failed_chunks == total_chunks:
+        return details_frame([]), True
+    return details_frame(things), False
+
+
+# Cached functions must not call Streamlit elements (st.progress, st.warning, …):
+# on a cache hit Streamlit replays those calls into containers that may no longer
+# exist (CacheReplayClosureError). Messages are shown by the uncached callers.
+@st.cache_data(ttl=THING_CACHE_TTL, show_spinner=False)
+def _fetch_game_details_cached(game_ids: tuple) -> tuple[pd.DataFrame, bool]:
+    """Cached for 24 h."""
+    return _fetch_game_details_uncached(game_ids)
+
+
+def fetch_game_details(game_ids: tuple, progress=None) -> pd.DataFrame:
+    """Game details for ``game_ids`` (cached), warning in the page when BGG
+    returned nothing at all."""
+    details, all_failed = _fetch_game_details_cached(tuple(game_ids))
+    if all_failed:
         st.warning(
-            f"⚠️ BGG returned no data for all {total_chunks} request(s). "
+            "⚠️ BGG returned no game details. "
             "This usually means rate limiting — wait 30 seconds and try again."
         )
-        return details_frame([])
-    return details_frame(things)
-
-
-@st.cache_data(ttl=THING_CACHE_TTL, show_spinner=False)
-def fetch_game_details(game_ids: tuple, _progress=None) -> pd.DataFrame:
-    """Cached for 24 h. ``_progress`` (not part of the cache key) reports batches."""
-    return _fetch_game_details_uncached(game_ids, _progress)
+    return details
 
 
 @st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
@@ -778,7 +785,7 @@ def fetch_expansion_bases(expansion_ids: tuple) -> pd.DataFrame:
 
 
 @st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
-def fetch_plays(username: str, start_date: str = "", end_date: str = "", _progress=None) -> pd.DataFrame:
+def fetch_plays(username: str, start_date: str = "", end_date: str = "") -> pd.DataFrame:
     """Fetch all logged plays for a user between start_date and end_date (YYYY-MM-DD).
     Returns one row per play (quantity is expanded) with columns:
     date, objectid, game_name, incomplete (True when BGG's play@incomplete is set),
@@ -823,8 +830,6 @@ def fetch_plays(username: str, start_date: str = "", end_date: str = "", _progre
                 })
         # BGG paginates at 100 plays/page
         total = int(root.attrib.get("total", 0))
-        if _progress:
-            _progress(page, max(1, (total + 99) // 100))
         if page * 100 >= total:
             break
         page += 1
@@ -867,7 +872,7 @@ with st.sidebar:
         # Cached for an hour (BGG_CACHE_TTL); only fetch again when asked to
         if refresh_bgg:
             fetch_collection.clear()
-            fetch_game_details.clear()
+            _fetch_game_details_cached.clear()
             fetch_plays.clear()
             fetch_expansion_bases.clear()
 
@@ -891,10 +896,9 @@ with st.sidebar:
 
         if not df_raw.empty:
             # Step 2 — play history (game details are fetched on demand, see below)
-            def _plays_progress(page, pages):
-                progress.progress(20 + int(75 * page / pages), text=f"Plays page {page}/{pages}…")
+            progress.progress(30, text="Fetching play history…")
             try:
-                st.session_state["all_plays"] = fetch_plays(username, _progress=_plays_progress)
+                st.session_state["all_plays"] = fetch_plays(username)
             except Exception as e:
                 # Leave all_plays unset so the Challenges tab says it failed, not "no plays"
                 st.warning(f"⚠️ Play history failed: {e} Challenges won't work until it loads.")
