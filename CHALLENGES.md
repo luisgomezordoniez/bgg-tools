@@ -662,6 +662,14 @@ to do (editable). Code: `play_calendar_days()`, `play_calendar_goal()`, `build_p
 #### Play Purge
 Owned games not played since a cutoff date, for playing again or selling.
 Supports the play-count filter (e.g. "not played since 2024 **and** under 5 lifetime plays").
+The cutoff now defaults to Dec 31 two years back (e.g. 2024-12-31 in 2026: games not played last year).
+
+**BGG post** (like `docs/examples/play_purge_2026.txt`, set up in *📋 BGG post settings*): the games in scope that,
+at the challenge start, haven't been played since the cutoff, grouped under the **year of their last play**
+(`[b]2023[/b]`; never-played games under `[b]Never played[/b]` first), each `:star:` (played in the challenge) or
+`:nostar:` + TAB + name. Header: intro (default "I own [b]N[/b] games that I didn't play in 2025. I will try to play at
+least G of them…") and `[b][i]Progress: played/goal[/i][/b]` (goal typed, or half the list). Keep / Purge notes stay
+manual. Code: `play_purge_list()`, `build_play_purge_post()`.
 
 #### Played Each Year
 A ✅/⬜ grid of years played for each owned game, and distinct games per year.

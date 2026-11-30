@@ -1766,3 +1766,56 @@ def build_play_calendar_post(days: pd.DataFrame, target: int = 3, goal: int | No
     while lines and lines[-1] == "":
         lines.pop()
     return "\n".join(lines) + "\n"
+
+
+# ── Play Purge BGG post ────────────────────────────────────────────────────────
+def play_purge_list(games: pd.DataFrame, plays: pd.DataFrame, cutoff, start=None, end=None,
+                    include_incomplete: bool = True) -> pd.DataFrame:
+    """Games in ``games`` (e.g. owned) not played after ``cutoff`` as of ``start``:
+    their last play before ``start`` is on or before ``cutoff``, or they were never
+    played. Columns: ``objectid``, ``name``, ``last_play`` (before the start, NaT if
+    never), ``last_year`` (its year, or None), ``played`` (a play in the period).
+    Sorted by last play (never-played first), then name.
+    """
+    cols = ["objectid", "name", "last_play", "last_year", "played"]
+    if games is None or games.empty:
+        return pd.DataFrame(columns=cols)
+    g = games.drop_duplicates("objectid")[["objectid", "name"]].copy()
+    g["objectid"] = g["objectid"].astype(int)
+    s = _day(start)
+    before = plays_in_period(plays, None, s - pd.Timedelta(days=1) if s is not None else None,
+                             include_incomplete) if plays is not None else None
+    last = (pd.to_datetime(before["date"]).groupby(before["objectid"]).max()
+            if before is not None and not before.empty else pd.Series(dtype="datetime64[ns]"))
+    g["last_play"] = map_dates(g["objectid"], last)
+    cut = _day(cutoff)
+    g = g[g["last_play"].isna() | (g["last_play"] <= cut)].copy()
+    g["last_year"] = g["last_play"].dt.year.astype("Int64")
+    first = first_play_dates(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="datetime64[ns]")
+    g["played"] = g["objectid"].isin(set(int(i) for i in first.index))
+    g["_n"] = g["name"].astype(str).str.lower()
+    g = g.sort_values(["last_play", "_n"], na_position="first", kind="stable")
+    return g[cols].reset_index(drop=True)
+
+
+def build_play_purge_post(lst: pd.DataFrame, goal: int, intro: str = "") -> str:
+    """BGG post like docs/examples/play_purge_2026.txt.
+
+    Intro, a blank line, ``[b][i]Progress: played/goal[/i][/b]``, then the games
+    grouped under their last-play year (``[b]2023[/b]``; never-played games under
+    ``[b]Never played[/b]`` first), each as :star: (played in the period) or
+    :nostar: + TAB + name, with a blank line between groups.
+    """
+    lines = []
+    if intro.strip():
+        lines += [intro.strip(), ""]
+    lines.append(f"[i]Progress: {int(lst['played'].sum()) if len(lst) else 0}/{int(goal)}[/i]")
+    lines[-1] = f"[b]{lines[-1]}[/b]"
+    prev = object()
+    for r in lst.itertuples():
+        year = "Never played" if pd.isna(r.last_year) else str(int(r.last_year))
+        if year != prev:
+            lines += ["", f"[b]{year}[/b]"]
+            prev = year
+        lines.append(f"{STAR if r.played else NOSTAR}\t{r.name}")
+    return "\n".join(lines) + "\n"

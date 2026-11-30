@@ -33,6 +33,7 @@ from bgg_logic import (
     BAND_KINDS, BAND_MILLENNIA, rank_bands, centuries_progress, centuries_summary,
     build_centuries_post, EXPANSION_LEVELS, expansions_played, build_expansions_post,
     CAL_BADGES, CAL_BADGE_LEGEND, play_calendar_days, play_calendar_goal, build_play_calendar_post,
+    play_purge_list, build_play_purge_post,
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
     game_links, fcm_challenge, fcm_summary,
     through_the_years, build_through_the_years_post, OLD_BUT_GOOD_LEVELS, old_but_good,
@@ -1946,11 +1947,29 @@ with tab_challenges:
             )
             purge_set = challenge_settings(
                 "purge", show=["end", "scope", "exclusions", "play_count"],
-                defaults={"end": dt.date(2025, 12, 31)},
+                # Default: games last played before last year (the "Play or Purge" list for this year)
+                defaults={"end": dt.date(dt.date.today().year - 2, 12, 31)},
                 labels={"end": "Not played since (cutoff)"},
                 games=coll,
             )
             purge_cutoff = purge_set["end"]
+            with st.expander("📋 BGG post settings (Play or Purge challenge)"):
+                st.caption(
+                    "The post lists the games in scope that, when the challenge starts, haven't been "
+                    "played since the cutoff, grouped by the year of their last play. ⭐ = played in the challenge."
+                )
+                _y = dt.date.today().year
+                c1, c2, c3 = st.columns(3)
+                with c1:
+                    pp_start = st.date_input("Challenge start", dt.date(_y, 1, 1), key="pp_start",
+                                             min_value=CHALLENGE_MIN_DATE)
+                with c2:
+                    pp_end = st.date_input("Challenge end", dt.date(_y, 12, 31), key="pp_end",
+                                           min_value=CHALLENGE_MIN_DATE, max_value=dt.date(_y + 5, 12, 31))
+                with c3:
+                    pp_goal = st.number_input("Goal (games to play, 0 = half the list)", min_value=0,
+                                              value=0, step=1, key="pp_goal")
+                pp_intro = post_intro("pp")
 
             if st.button("Run Play Purge", key="btn_purge"):
                 _problem = plays_problem(
@@ -1997,6 +2016,21 @@ with tab_challenges:
                             "BGG": st.column_config.LinkColumn("BGG", display_text="🔗", width="small"),
                         },
                     )
+
+                    # BGG post: the list as it was when the challenge started
+                    pp_list = play_purge_list(owned_purge, plays_purge, purge_cutoff, pp_start, pp_end)
+                    _goal = int(pp_goal) or -(-len(pp_list) // 2)
+                    _since = (f"didn't play in {purge_cutoff.year + 1}"
+                              if (purge_cutoff.month, purge_cutoff.day) == (12, 31)
+                              else f"haven't played since {purge_cutoff}")
+                    _intro = pp_intro.strip() or (
+                        f"I own [b]{len(pp_list)}[/b] games that I {_since}. I will try to play at least "
+                        f"{_goal} of them and decide if they should be kept or purged!"
+                    )
+                    st.markdown(f"**Play or Purge {pp_start.year}:** {int(pp_list['played'].sum())} / {_goal} "
+                                f"of the {len(pp_list)} games on the list played.")
+                    post_box(build_play_purge_post(pp_list, _goal, _intro),
+                             f"play_purge_{pp_start.year}.txt", "pp_post")
 
         # ── FIVE AND DIME (T11, T12) ─────────────────────────────────────────
         with sub_fivedimes:
