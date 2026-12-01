@@ -521,24 +521,34 @@ def square_rows(rows: list, size: int = 18) -> None:
 # ── Game scope with played games outside the collection (T20) ──────────────────
 def details_with_progress(ids, what: str = "games") -> pd.DataFrame:
     """``fetch_game_details(ids)`` with a "Game details i/n" progress bar
-    drawn here, outside the cached per-batch fetches."""
+    drawn here, outside the cached per-batch fetches. Games Load everything
+    already read (``thing_details``) are taken from there, without a request."""
     ids = tuple(sorted({int(i) for i in ids}))
+    # Load everything already read /thing for every owned and played game
+    known = st.session_state.get("thing_details")
+    have = known[known["objectid"].isin(ids)] if known is not None and not known.empty else None
+    if have is not None:
+        missing = tuple(i for i in ids if i not in set(have["objectid"]))
+        if not missing:
+            return have.reset_index(drop=True)
+        ids = missing
     bar = st.empty()
 
     def show(i, n):
         bar.progress(i / n, text=f"Game details {i}/{n} ({what})…")
     try:
-        return fetch_game_details(ids, progress=show)
+        fetched = fetch_game_details(ids, progress=show)
     finally:
         bar.empty()
+    return fetched if have is None else pd.concat([have, fetched], ignore_index=True)
 
 
 def ensure_played_extra() -> pd.DataFrame:
     """Details (/thing: year, rank, categories, designers…) for played games that
-    aren't in the collection, fetched the first time a tab needs them (T20).
+    aren't in the collection (T20), kept in ``played_extra``.
 
-    Load everything only stores their ids (``played_extra_ids``); this fetches
-    them with a progress bar and keeps the result in ``played_extra``."""
+    Load everything fills it; this only fetches (with a progress bar) when that
+    failed or the session predates it."""
     if "played_extra" in st.session_state:
         return st.session_state["played_extra"]
     ids = st.session_state.get("played_extra_ids", ())
@@ -951,27 +961,35 @@ with st.sidebar:
                 st.warning(f"⚠️ Play history failed: {e} Challenges won't work until it loads.")
                 st.session_state["plays_error"] = str(e)
 
-            # Step 3 — only the ids of played games that aren't in the collection (T20).
-            # Their /thing details are fetched by ensure_played_extra() when a tab needs them.
-            st.session_state["played_extra_ids"] = unowned_played_ids(
-                st.session_state.get("all_plays"), df_raw, df_exp
-            )
+            # Step 3 — ids of played games that aren't in the collection (T20)
+            _extra_ids = unowned_played_ids(st.session_state.get("all_plays"), df_raw, df_exp)
+            st.session_state["played_extra_ids"] = _extra_ids
 
-            # Step 4 — /thing details of the collection (and owned expansions): the
-            # collection's <yearpublished> is the year of the version the user picked,
-            # /thing has the game's own first year (Ra: 1999, not a 2015 edition).
-            _owned_ids = [int(i) for df in (df_raw, df_exp) if not df.empty for i in df["objectid"]]
+            # Step 4 — /thing details (year, rank, designers, families…) of every owned and
+            # played game, 20 ids per request, each batch cached for a day. The tabs that
+            # need them (Designers, Families / Categories / Mechanics, Centuries, Through
+            # the Years, Old but Good, Mechanics Explorer) then open without fetching.
+            # The year comes from here: the collection's <yearpublished> is the year of the
+            # version the user picked (Ra: 1999, not a 2015 edition).
+            _all_ids = [int(i) for df in (df_raw, df_exp) if not df.empty for i in df["objectid"]]
+            _all_ids += list(_extra_ids)
 
             def _details_progress(i, n):
                 progress.progress(65 + int(35 * i / n), text=f"Game details {i}/{n}…")
             try:
-                _things = fetch_game_details(_owned_ids, progress=_details_progress)
+                _things = fetch_game_details(_all_ids, progress=_details_progress)
             except BGGError as e:
                 st.warning(f"⚠️ Game details didn't load ({e}); years are the collection's.")
                 _things = pd.DataFrame()
             st.session_state["thing_details"] = _things
             df_raw = apply_thing_years(df_raw, _things)
             df_exp = apply_thing_years(df_exp, _things)
+            if not _things.empty:
+                st.session_state["game_details"] = _things[_things["objectid"].isin(set(df_raw["objectid"]))]
+                if st.session_state.get("all_plays") is not None:
+                    st.session_state["played_extra"] = played_extra_games(
+                        _extra_ids, _things, st.session_state["all_plays"]
+                    )
             st.session_state["expansions"] = df_exp
 
         st.session_state["collection"] = df_raw
