@@ -138,3 +138,50 @@ def test_error_in_one_tab_stays_in_that_tab(monkeypatch, app):
     monkeypatch.undo()
     monkeypatch.setattr(bgg_api, "get_xml", fake_get_xml)
     click(at, "btn_tty")  # another tab works on the next run
+
+
+# ── Load buttons only gate the first run (settings recompute afterwards) ──────
+CHALLENGE_BUTTONS = ["btn_calendar", "btn_centuries", "btn_purge", "btn_fd", "btn_peryear", "btn_nxn",
+                     "btn_sc", "btn_hi", "btn_dv", "btn_mn", "btn_dd", "btn_ex", "btn_fcm", "btn_tty",
+                     "btn_obg", "btn_fdz"]
+
+
+def page_elements(at):
+    main = at.main  # the sidebar's "details loaded" caption may change on the first rerun
+    return ([m.value for m in main.markdown] + [len(d.value) for d in main.dataframe] + [c.value for c in main.caption]
+            + [i.value for i in main.info] + [x.value for x in main.success])
+
+
+@pytest.mark.parametrize("btn", CHALLENGE_BUTTONS)
+def test_challenge_stays_after_a_rerun(app, btn):
+    at = app
+    before = page_elements(at)
+    click(at, btn)
+    loaded = page_elements(at)
+    assert loaded != before, f"{btn} showed nothing"
+    at.run()  # e.g. a widget changed somewhere else on the page
+    assert not at.exception, [e.value for e in at.exception]
+    assert page_elements(at) == loaded
+
+
+def test_play_calendar_target_changes_after_load(app):
+    at = app
+    click(at, "btn_calendar")
+    assert any("with 3+ plays" in m.value for m in at.markdown)
+    at.number_input(key="calp_target").set_value(1).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("with 1+ plays" in m.value for m in at.markdown)
+    assert not any("with 3+ plays" in m.value for m in at.markdown)
+
+
+def test_favorite_designer_scope_changes_after_load(app):
+    at = app
+    at.selectbox(key="fdz_set_scope").set_value("Owned only").run()
+    click(at, "btn_fdz")
+    owned = at.multiselect(key="fdz_pick").options
+    at.selectbox(key="fdz_set_scope").set_value("All played games").run()
+    assert not at.exception, [e.value for e in at.exception]
+    played = at.multiselect(key="fdz_pick").options
+    assert owned != played  # Lost Cities (played, not owned) adds a Knizia game
+    assert any("Reiner Knizia (2 played" in o for o in played), played
+

@@ -418,6 +418,20 @@ def tab_guard(name: str):
             st.exception(e)
 
 
+LOADED_PREFIX = "loaded_"
+
+
+def load_button(label: str, key: str) -> bool:
+    """A challenge's Load button that only gates the first run.
+
+    Once clicked, a ``loaded_<key>`` flag stays in session_state (not the result),
+    so every later rerun recomputes the challenge from its current settings.
+    Load everything clears the flags."""
+    if st.button(label, key=key):
+        st.session_state[LOADED_PREFIX + key] = True
+    return bool(st.session_state.get(LOADED_PREFIX + key))
+
+
 # ── Shared challenge output helpers (CHALLENGES.md §6) ──────────────────────────
 def post_box(text: str, file_name: str, key: str) -> None:
     """The 📋 BGG post expander: BBCode with a copy button and a .txt download."""
@@ -895,6 +909,8 @@ with st.sidebar:
         _load_t0 = time.monotonic()
         for key in ["collection", "expansions", "all_plays", "plays_error", "game_details",
                     "played_extra", "played_extra_ids", "thing_details", "load_seconds"]:
+            st.session_state.pop(key, None)
+        for key in [k for k in st.session_state if str(k).startswith(LOADED_PREFIX)]:
             st.session_state.pop(key, None)
 
         progress = st.sidebar.progress(0, text="Fetching collection…")
@@ -1794,7 +1810,7 @@ with tab_challenges:
                     with col:
                         calp_badges[k] = st.number_input(CAL_BADGE_LEGEND[k], min_value=1, value=CAL_BADGES[k],
                                                          step=1, key=f"calp_badge_{k}")
-            if st.button("Load play calendar", key="btn_calendar"):
+            if load_button("Load play calendar", "btn_calendar"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -1939,7 +1955,7 @@ with tab_challenges:
             cen_intro = post_intro(
                 f"cen_{cen_kind}", f"I'll use the rankings as of {dt.date.today():%b} {dt.date.today().day}."
             )
-            if st.button("Load Centuries", key="btn_centuries"):
+            if load_button("Load Centuries", "btn_centuries"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2036,7 +2052,7 @@ with tab_challenges:
                                               value=0, step=1, key="pp_goal")
                 pp_intro = post_intro("pp")
 
-            if st.button("Run Play Purge", key="btn_purge"):
+            if load_button("Run Play Purge", "btn_purge"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2161,7 +2177,7 @@ with tab_challenges:
                             _bl, min_value=1, step=1, value=FD_BADGES[_bk], key=f"fd_badge_{_bk}"
                         ))
 
-            if st.button("Load Five and Dime", key="btn_fd"):
+            if load_button("Load Five and Dime", "btn_fd"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2325,7 +2341,7 @@ with tab_challenges:
                 games=coll,
             )
 
-            if st.button("Load year breakdown", key="btn_peryear"):
+            if load_button("Load year breakdown", "btn_peryear"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2443,7 +2459,7 @@ with tab_challenges:
                     key="nxn_declared",
                 )
 
-            if st.button("Load NxN", key="btn_nxn"):
+            if load_button("Load NxN", "btn_nxn"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2565,7 +2581,7 @@ with tab_challenges:
                         sc_valid = False
                         st.warning("Two games are on the same step: give each game its own step.")
 
-            if st.button("Load Staircase", key="btn_sc"):
+            if load_button("Load Staircase", "btn_sc"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2644,7 +2660,7 @@ with tab_challenges:
                 "Target h (0 = next level)", min_value=0, value=0, step=1, key="hi_target"
             ))
 
-            if st.button("Load H-Index", key="btn_hi"):
+            if load_button("Load H-Index", "btn_hi"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2780,7 +2796,7 @@ with tab_challenges:
                          "(standalone expansions can't be told apart yet).",
                 )
 
-            if st.button("Load Diversity", key="btn_dv"):
+            if load_button("Load Diversity", "btn_dv"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2880,7 +2896,7 @@ with tab_challenges:
                 format_func=lambda i: _mn_names.get(i, str(i)), key="mn_priority",
             )
 
-            if st.button("Load Magic Number", key="btn_mn"):
+            if load_button("Load Magic Number", "btn_mn"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2978,7 +2994,7 @@ with tab_challenges:
                                                      ("m", "Millennia", 0), ("z", "Zero to Heroes", 0)])
                 )
 
-            if st.button("Load Deep Dive", key="btn_dd"):
+            if load_button("Load Deep Dive", "btn_dd"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -3079,7 +3095,7 @@ with tab_challenges:
                 f"I will try to get the [b]{ex_level}[/b] level. Below are some of my owned expansions:",
             )
 
-            if st.button("Load Expansions", key="btn_ex"):
+            if load_button("Load Expansions", "btn_ex"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -3193,7 +3209,7 @@ with tab_challenges:
                     help="Families about how the game is listed rather than the game: "
                          + ", ".join(FCM_META_FAMILIES) + " (e.g. \"Digital Implementations: Board Game Arena\").",
                 )
-            if st.button("Load Families / Categories / Mechanics", key="btn_fcm"):
+            if load_button("Load Families / Categories / Mechanics", "btn_fcm"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -3279,7 +3295,7 @@ with tab_challenges:
                 st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
                 tty_exp = st.checkbox("Count expansion plays", value=True, key="tty_exp")
             tty_intro = post_intro("tty")
-            if st.button("Load Through the Years", key="btn_tty"):
+            if load_button("Load Through the Years", "btn_tty"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -3347,7 +3363,7 @@ with tab_challenges:
                 "Cutoff year (games published before it count)", min_value=1800,
                 max_value=dt.date.today().year + 1, value=2000, step=1, key="obg_cut",
             )
-            if st.button("Load Old but Good", key="btn_obg"):
+            if load_button("Load Old but Good", "btn_obg"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -3413,7 +3429,7 @@ with tab_challenges:
                            + (" with all their owned games played." if fdz_mode == FDZ_ALL else " with x games each."))
 
             fdz_intro = post_intro("fdz")
-            if st.button("Load designers", key="btn_fdz"):
+            if load_button("Load designers", "btn_fdz"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -3425,70 +3441,61 @@ with tab_challenges:
                         games_in_scope(coll, _ap, fdz_set["scope"], need_details=True), fdz_set["exclusions"]
                     )
                     try:
-                        st.session_state["fdz_data"] = {
-                            "scope": _scope, "links": scope_links(_scope, "designers"),
-                            "settings": (fdz_set["start"], fdz_set["end"], fdz_set["scope"],
-                                         tuple(fdz_set["exclusions"])),
-                        }
+                        fdz_links = scope_links(_scope, "designers")
                     except BGGError as e:
                         st.error(f"Couldn't load game details from BGG: {e}")
-
-            fdz_data = st.session_state.get("fdz_data")
-            if fdz_data and "all_plays" in st.session_state:
-                _ap = st.session_state["all_plays"]
-                if fdz_data["settings"] != (fdz_set["start"], fdz_set["end"], fdz_set["scope"],
-                                            tuple(fdz_set["exclusions"])):
-                    st.caption("⚠️ Settings changed since the last load: click **Load designers** again.")
-                _owned_ids = coll.loc[coll["own"].fillna(False).astype(bool), "objectid"]
-                fdz_opts = designer_options(fdz_data["scope"], fdz_data["links"], _ap,
-                                            fdz_set["start"], fdz_set["end"], owned_ids=_owned_ids)
-                if fdz_opts.empty:
-                    st.info("No designers found for the games in this scope.")
-                else:
-                    _label = {r.designer: f"{r.designer} ({r.played} played, {r.owned} owned)"
-                              for r in fdz_opts.itertuples()}
-                    _default_n = (_need_all if fdz_mode == FDZ_ALL and _need_all else _need_each) or 1
-                    fdz_pick = st.multiselect(
-                        "Your designers", list(fdz_opts["designer"]),
-                        default=list(fdz_opts["designer"][:_default_n]), format_func=lambda d: _label[d],
-                        key="fdz_pick", help="Sorted by different games played in the period, then owned.",
-                    )
-                    fdz_targets = {}
-                    if fdz_mode == FDZ_EACH and fdz_pick:
-                        fdz_x = st.number_input("x games each", min_value=1, value=5, step=1, key="fdz_x")
-                        _ed = st.data_editor(
-                            pd.DataFrame({"Designer": fdz_pick, "Games": [int(fdz_x)] * len(fdz_pick)}),
-                            disabled=["Designer"], hide_index=True, key=f"fdz_targets_{int(fdz_x)}",
-                            column_config={"Games": st.column_config.NumberColumn(min_value=1, step=1)},
-                        )
-                        fdz_targets = dict(zip(_ed["Designer"], _ed["Games"].fillna(int(fdz_x)).astype(int)))
-                        st.caption("Change a designer's number for a bonus game, e.g. 5x5 + 1.")
-                    fdz_prog = designer_progress(
-                        fdz_pick, fdz_targets, fdz_data["scope"], fdz_data["links"], _ap,
-                        fdz_set["start"], fdz_set["end"], owned_ids=_owned_ids, mode=fdz_mode,
-                    )
-                    fdz_sum = designer_summary(fdz_prog, fdz_level, fdz_mode)
-                    if not fdz_prog.empty:
-                        metric_cards([
-                            ("Games counted", f"{fdz_sum['counted']} / {fdz_sum['needed']}"),
-                            ("Designers done", f"{fdz_sum['designers_done']} / {len(fdz_prog)}"),
-                            (f"Designers {fdz_level} needs", fdz_sum["level_need"] or "—"),
-                        ])
-                        if fdz_sum["level_done"]:
-                            st.success(f"🎉 {fdz_level} level reached.")
-                        square_rows([
-                            (f"{'✅ ' if r.done else ''}{r.designer}: {len(r.played)}/{r.target}",
-                             min(len(r.played), r.target), r.target)
-                            for r in fdz_prog.itertuples()
-                        ])
-                        st.markdown("")
-                        fdz_tbl = pd.DataFrame({
-                            "Designer": fdz_prog["designer"],
-                            "Played": [f"{len(p)}/{t}" for p, t in zip(fdz_prog["played"], fdz_prog["target"])],
-                            "Games played": fdz_prog["played_names"].map(lambda x: ", ".join(x) or "—"),
-                            "Owned, not played yet": fdz_prog["candidate_names"].map(lambda x: ", ".join(x) or "—"),
-                        })
-                        st.dataframe(fdz_tbl, width="stretch", hide_index=True)
-                        post_box(build_designer_post(fdz_prog, fdz_intro),
-                                 f"favorite_designer_{fdz_set['start'].year}.txt", "fdz_post")
+                        fdz_links = None
+                    if fdz_links is not None:
+                        _owned_ids = coll.loc[coll["own"].fillna(False).astype(bool), "objectid"]
+                        fdz_opts = designer_options(_scope, fdz_links, _ap,
+                                                    fdz_set["start"], fdz_set["end"], owned_ids=_owned_ids)
+                        if fdz_opts.empty:
+                            st.info("No designers found for the games in this scope.")
+                        else:
+                            _label = {r.designer: f"{r.designer} ({r.played} played, {r.owned} owned)"
+                                      for r in fdz_opts.itertuples()}
+                            _default_n = (_need_all if fdz_mode == FDZ_ALL and _need_all else _need_each) or 1
+                            fdz_pick = st.multiselect(
+                                "Your designers", list(fdz_opts["designer"]),
+                                default=list(fdz_opts["designer"][:_default_n]), format_func=lambda d: _label[d],
+                                key="fdz_pick", help="Sorted by different games played in the period, then owned.",
+                            )
+                            fdz_targets = {}
+                            if fdz_mode == FDZ_EACH and fdz_pick:
+                                fdz_x = st.number_input("x games each", min_value=1, value=5, step=1, key="fdz_x")
+                                _ed = st.data_editor(
+                                    pd.DataFrame({"Designer": fdz_pick, "Games": [int(fdz_x)] * len(fdz_pick)}),
+                                    disabled=["Designer"], hide_index=True, key=f"fdz_targets_{int(fdz_x)}",
+                                    column_config={"Games": st.column_config.NumberColumn(min_value=1, step=1)},
+                                )
+                                fdz_targets = dict(zip(_ed["Designer"], _ed["Games"].fillna(int(fdz_x)).astype(int)))
+                                st.caption("Change a designer's number for a bonus game, e.g. 5x5 + 1.")
+                            fdz_prog = designer_progress(
+                                fdz_pick, fdz_targets, _scope, fdz_links, _ap,
+                                fdz_set["start"], fdz_set["end"], owned_ids=_owned_ids, mode=fdz_mode,
+                            )
+                            fdz_sum = designer_summary(fdz_prog, fdz_level, fdz_mode)
+                            if not fdz_prog.empty:
+                                metric_cards([
+                                    ("Games counted", f"{fdz_sum['counted']} / {fdz_sum['needed']}"),
+                                    ("Designers done", f"{fdz_sum['designers_done']} / {len(fdz_prog)}"),
+                                    (f"Designers {fdz_level} needs", fdz_sum["level_need"] or "—"),
+                                ])
+                                if fdz_sum["level_done"]:
+                                    st.success(f"🎉 {fdz_level} level reached.")
+                                square_rows([
+                                    (f"{'✅ ' if r.done else ''}{r.designer}: {len(r.played)}/{r.target}",
+                                     min(len(r.played), r.target), r.target)
+                                    for r in fdz_prog.itertuples()
+                                ])
+                                st.markdown("")
+                                fdz_tbl = pd.DataFrame({
+                                    "Designer": fdz_prog["designer"],
+                                    "Played": [f"{len(p)}/{t}" for p, t in zip(fdz_prog["played"], fdz_prog["target"])],
+                                    "Games played": fdz_prog["played_names"].map(lambda x: ", ".join(x) or "—"),
+                                    "Owned, not played yet": fdz_prog["candidate_names"].map(lambda x: ", ".join(x) or "—"),
+                                })
+                                st.dataframe(fdz_tbl, width="stretch", hide_index=True)
+                                post_box(build_designer_post(fdz_prog, fdz_intro),
+                                         f"favorite_designer_{fdz_set['start'].year}.txt", "fdz_post")
 

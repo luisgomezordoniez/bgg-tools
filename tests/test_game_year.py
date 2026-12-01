@@ -155,8 +155,10 @@ def test_load_everything_uses_thing_year(monkeypatch):
     at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=60)
     at.run()
     at.text_input(key="sb_username").set_value("fixture_game_year").run()
+    at.session_state["loaded_btn_tty"] = True  # a challenge loaded for the previous user
     [b for b in at.button if "Load everything" in b.label][0].click().run()
     assert not at.exception, [e.value for e in at.exception]
     coll = at.session_state["collection"].set_index("objectid")
     assert coll.loc[12, "year"] == "1999" and coll.loc[12, "year_int"] == 1999
     assert coll.loc[42, "year_int"] == 1997
+    assert "loaded_btn_tty" not in at.session_state  # Load everything resets the Load buttons
