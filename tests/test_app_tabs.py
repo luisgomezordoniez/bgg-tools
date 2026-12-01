@@ -185,3 +185,16 @@ def test_favorite_designer_scope_changes_after_load(app):
     assert owned != played  # Lost Cities (played, not owned) adds a Knizia game
     assert any("Reiner Knizia (2 played" in o for o in played), played
 
+
+
+def test_no_date_without_play_tab(app):
+    """The Play Calendar sub-tab is called No Date Without Play; the export keeps its file name."""
+    at = app
+    assert any(t.label == "📅 No Date Without Play" for t in at.tabs)
+    assert not any(t.label == "📅 Play Calendar" for t in at.tabs)
+    click(at, "btn_calendar")
+    assert any(m.value == "#### 📅 No Date Without Play" for m in at.markdown)
+    assert at.get("download_button")  # the BGG post is there
+    # AppTest doesn't expose download file names: check the source keeps the old one
+    src = open(os.path.join(ROOT, "app.py"), encoding="utf-8").read()
+    assert 'f"play_calendar_{calp_start.year}.txt", "calp_post"' in src

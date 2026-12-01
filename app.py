@@ -1749,7 +1749,7 @@ with tab_challenges:
             sub_nxn, sub_stair, sub_hindex, sub_diversity, sub_magic, sub_deepdive,
             sub_expansions, sub_fcm, sub_tty, sub_obg, sub_fdz,
         ) = st.tabs([
-            "📅 Play Calendar",
+            "📅 No Date Without Play",
             "🗂️ Centuries",
             "🔥 Play Purge",
             "🎯 Five and Dime",
@@ -1768,8 +1768,8 @@ with tab_challenges:
         ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
-        with sub_calendar, tab_guard("Play Calendar"):
-            st.markdown("#### 📅 Play Calendar")
+        with sub_calendar, tab_guard("No Date Without Play"):
+            st.markdown("#### 📅 No Date Without Play")
             st.markdown(
                 "Track which **day-month combinations** you've ever logged a play on, "
                 "across all years. The goal: cover every day of the calendar (366 combinations)."
@@ -1779,7 +1779,7 @@ with tab_challenges:
                 defaults={"start": dt.date(2020, 1, 1), "end": dt.date.today()},
                 labels={"start": "Fetch plays from", "end": "Fetch plays until"},
             )
-            with st.expander("📋 BGG post settings (Play Calendar challenge)"):
+            with st.expander("📋 BGG post settings (No Date Without Play challenge)"):
                 st.caption(
                     "The post lists your **missing dates**: day-months with no play logged before the "
                     "challenge start, any year (Feb 29 included). ⭐ = a play on that date in the challenge; "
@@ -1810,7 +1810,7 @@ with tab_challenges:
                     with col:
                         calp_badges[k] = st.number_input(CAL_BADGE_LEGEND[k], min_value=1, value=CAL_BADGES[k],
                                                          step=1, key=f"calp_badge_{k}")
-            if load_button("Load play calendar", "btn_calendar"):
+            if load_button("Load No Date Without Play", "btn_calendar"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -1904,7 +1904,7 @@ with tab_challenges:
                             with st.expander(f"Missing day-month combos ({len(missing)})"):
                                 st.dataframe(missing, width="stretch", hide_index=True)
 
-                    # BGG post for the Play Calendar challenge (its own period, all plays)
+                    # BGG post for the No Date Without Play challenge (its own period, all plays)
                     calp_days = play_calendar_days(
                         st.session_state["all_plays"], calp_start, calp_end, int(calp_target)
                     )
