@@ -13,7 +13,7 @@ import datetime as dt
 
 from bgg_api import (
     BGGError, BGGAuthError, get_xml as bgg_get_xml, parse_thing_links,
-    parse_thing_details, THING_BATCH,
+    parse_thing_details, THING_BATCH, ThingStore,
 )
 from bgg_logic import (
     SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_PLAYED, SCOPE_RATED,
@@ -521,7 +521,7 @@ def square_rows(rows: list, size: int = 18) -> None:
 # ── Game scope with played games outside the collection (T20) ──────────────────
 def details_with_progress(ids, what: str = "games") -> pd.DataFrame:
     """``fetch_game_details(ids)`` with a "Game details i/n" progress bar
-    drawn here, outside the cached per-batch fetches. Games Load everything
+    drawn here, outside the cache (thing_store). Games Load everything
     already read (``thing_details``) are taken from there, without a request."""
     ids = tuple(sorted({int(i) for i in ids}))
     # Load everything already read /thing for every owned and played game
@@ -603,8 +603,7 @@ BGG_API = "https://boardgamegeek.com/xmlapi2"
 # BGG answers are cached for an hour, so loading the same user again is fast.
 # The sidebar's "Refresh from BGG" checkbox clears the caches first.
 BGG_CACHE_TTL = 3600
-# Game details (/thing) change rarely, so they're kept for a day.
-THING_CACHE_TTL = 24 * 3600
+# Game details (/thing) change rarely: kept for a day per game (bgg_api.THING_TTL).
 
 
 def thing_batches(ids) -> int:
@@ -753,13 +752,19 @@ def fetch_collection(username: str, expansions: bool = False) -> pd.DataFrame:
 # on a cache hit Streamlit replays those calls into containers that may no longer
 # exist (CacheReplayClosureError). They return data only; the uncached wrappers
 # below loop over the batches / pages, draw the progress bars and show warnings.
-_NETWORK_CALLS = {"thing": 0, "plays": 0}  # bumped only when a cached fetch really runs
+_NETWORK_CALLS = {"thing": 0, "plays": 0}  # bumped on every real BGG request
 
 
-@st.cache_data(ttl=THING_CACHE_TTL, show_spinner=False)
+@st.cache_resource(show_spinner=False)
+def thing_store() -> ThingStore:
+    """/thing details per game id, shared by every user and session of this
+    server process; each game expires 24 h after it was fetched (THING_TTL)."""
+    return ThingStore()
+
+
 def _fetch_thing_batch(batch: tuple) -> tuple[list, bool]:
-    """One /thing?stats=1 request for up to THING_BATCH ids (sorted tuple), cached
-    for 24 h. Returns ``(parsed items, ok)``; ok is False when BGG sent nothing."""
+    """One /thing?stats=1 request for up to THING_BATCH ids. Returns
+    ``(parsed items, ok)``; ok is False when BGG sent nothing."""
     _NETWORK_CALLS["thing"] += 1
     try:
         root = _get_xml(f"{BGG_API}/thing", {"id": ",".join(map(str, batch)), "stats": 1})
@@ -771,29 +776,31 @@ def _fetch_thing_batch(batch: tuple) -> tuple[list, bool]:
 
 
 def fetch_game_details(game_ids, progress=None) -> pd.DataFrame:
-    """/thing details for ``game_ids`` (see ``details_frame``), 20 ids per request.
+    """/thing details for ``game_ids`` (see ``details_frame``).
 
     One row per (game, mechanic), as the Mechanics and Compatibility tabs expect,
     plus per-game columns: type, year_int, rank, and categories / families /
-    designers / mechanics as tuples (T21). Each batch is cached on its own
-    (``_fetch_thing_batch``), so overlapping id lists reuse earlier answers.
-    ``progress(done, total)`` is called after each batch (outside the cache).
+    designers / mechanics as tuples (T21). Games are kept per id in
+    ``thing_store()`` (shared across users, 24 h); only ids that are missing or
+    expired are requested, 20 per request, 1.5 s apart.
+    ``progress(done, total)`` is called after each request.
     """
     ids = sorted({int(g) for g in game_ids if int(g) > 0})
-    batches = [tuple(ids[i:i + THING_BATCH]) for i in range(0, len(ids), THING_BATCH)]
-    things, failed, slept_after = [], 0, None
+    store = thing_store()
+    fresh, missing = store.lookup(ids)
+    batches = [tuple(missing[i:i + THING_BATCH]) for i in range(0, len(missing), THING_BATCH)]
+    failed = 0
     for k, batch in enumerate(batches, 1):
-        before = _NETWORK_CALLS["thing"]
-        if slept_after is not None:
-            time.sleep(1.5)  # the previous batch went to BGG: be kind to the API
-            slept_after = None
+        if k > 1:
+            time.sleep(1.5)  # be kind to the API
         items, ok = _fetch_thing_batch(batch)
-        if _NETWORK_CALLS["thing"] != before:
-            slept_after = k
-        things += items
+        if ok:
+            store.put(batch, items)
         failed += not ok
+        fresh.update({int(it["objectid"]): it for it in items})
         if progress:
             progress(k, len(batches))
+    things = [fresh[i] for i in ids if fresh.get(i) is not None]
     if batches and failed == len(batches):
         st.warning(
             f"⚠️ BGG returned no data for all {len(batches)} request(s). "
@@ -928,7 +935,7 @@ with st.sidebar:
         # Cached for an hour (BGG_CACHE_TTL); only fetch again when asked to
         if refresh_bgg:
             fetch_collection.clear()
-            _fetch_thing_batch.clear()
+            thing_store().clear()
             _fetch_plays_page.clear()
             fetch_expansion_bases.clear()
 
