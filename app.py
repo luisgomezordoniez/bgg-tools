@@ -951,7 +951,8 @@ with st.sidebar:
         username = username.strip()
         _load_t0 = time.monotonic()
         for key in ["collection", "expansions", "all_plays", "plays_error", "game_details",
-                    "played_extra", "played_extra_ids", "thing_details", "load_seconds"]:
+                    "played_extra", "played_extra_ids", "thing_details", "load_seconds",
+                    "ex_unused_bases"]:
             st.session_state.pop(key, None)
         for key in [k for k in st.session_state if str(k).startswith(LOADED_PREFIX)]:
             st.session_state.pop(key, None)
@@ -3210,15 +3211,49 @@ with tab_challenges:
                         st.error(f"Couldn't load the expansions' base games: {e}")
                         links = None
                     if links is not None:
-                        ex = expansions_challenge(
-                            owned_exp, links, _ap, ex_set["start"], ex_set["end"], require_expansion_play=ex_require
-                        )
-                        ex = apply_exclusions(ex.rename(columns={"base_id": "objectid"}), ex_set["exclusions"])
-                        ex = filter_by_play_count(
-                            ex, counts_at(_ap), ex_set["min_plays"], ex_set["max_plays"], ex_set["include_unplayed"],
-                        )
                         names_ex = coll.drop_duplicates("objectid").set_index("objectid")["name"]
-                        ex["name"] = ex["objectid"].map(names_ex).fillna(ex["base_name"])
+
+                        def _ex_rows(unused):
+                            out = expansions_challenge(
+                                owned_exp, links, _ap, ex_set["start"], ex_set["end"],
+                                require_expansion_play=ex_require, unused_bases=unused,
+                            )
+                            out = apply_exclusions(out.rename(columns={"base_id": "objectid"}), ex_set["exclusions"])
+                            out = filter_by_play_count(
+                                out, counts_at(_ap), ex_set["min_plays"], ex_set["max_plays"],
+                                ex_set["include_unplayed"],
+                            )
+                            out["name"] = out["objectid"].map(names_ex).fillna(out["base_name"])
+                            return out
+
+                        # "Expansion used" per played base game (default ticked); kept across reruns
+                        ex_unused = set(st.session_state.get("ex_unused_bases", set()))
+                        ex = _ex_rows(ex_unused)
+                        ex_top = st.container()
+                        if not ex_require:
+                            _pl = ex[ex["base_plays"] > 0].sort_values("name", key=lambda c: c.str.lower())
+                            st.markdown(f"##### Base games played in the period ({len(_pl)})")
+                            st.caption("Untick **Expansion used** when you played the base game without its "
+                                       "expansions: then only the expansions' own logged plays count for it.")
+                            if not _pl.empty:
+                                _ed = st.data_editor(
+                                    pd.DataFrame({
+                                        "objectid": _pl["objectid"].astype(int).values,
+                                        "Base game": _pl["name"].values,
+                                        "Base plays in period": _pl["base_plays"].astype(int).values,
+                                        "Owned expansions": _pl["expansions"].values,
+                                        "Expansion used": ~_pl["objectid"].astype(int).isin(ex_unused).values,
+                                    }),
+                                    disabled=["objectid", "Base game", "Base plays in period", "Owned expansions"],
+                                    column_config={"objectid": None}, hide_index=True, width="stretch",
+                                    key=f"ex_used_{ex_set['start']}_{ex_set['end']}_{hash(tuple(_pl['objectid']))}",
+                                )
+                                _new = (ex_unused - set(_ed["objectid"].astype(int))) | set(
+                                    _ed.loc[~_ed["Expansion used"].astype(bool), "objectid"].astype(int))
+                                if _new != ex_unused:
+                                    ex_unused = _new
+                                    st.session_state["ex_unused_bases"] = ex_unused
+                                    ex = _ex_rows(ex_unused)
                         # distinct owned expansions (one can belong to several base games)
                         _exp_in_p = counts_in_period(_ap, ex_set["start"], ex_set["end"])
                         _linked = set(links["expansion_id"])
@@ -3226,31 +3261,33 @@ with tab_challenges:
                         n_exp_played = sum(1 for i in _linked if int(_exp_in_p.get(i, 0)) > 0)
                         no_base = sorted(set(owned_exp["objectid"]) - set(links["expansion_id"]))
 
-                        metric_cards([
-                            ("🧩 Base games with owned expansions", len(ex)),
-                            ("✅ Covered", f"{int(ex['covered'].sum())}/{len(ex)}"),
-                            ("🎲 Expansions played", f"{n_exp_played}/{n_exp_total}"),
-                        ])
-                        st.caption(
-                            f"Period: {ex_set['start']} → {ex_set['end']}. "
-                            + ("Covered = one of its owned expansions has its own logged play."
-                               if ex_require else "Covered = the base game was played.")
-                            + " BGG's play history does include expansion plays, logged under the expansion."
-                        )
-                        if no_base:
-                            st.caption(f"{len(no_base)} owned expansion(s) have no base game on BGG and are left out.")
-
                         # T46: expansions that count for the level, and the BGG post
                         ex_counted = expansions_played(
                             owned_exp, links, _ap, ex_set["start"], ex_set["end"], require_expansion_play=ex_require,
+                            unused_bases=() if ex_require else ex_unused,
                         )
                         ex_n = int(ex_counted["counted"].sum())
-                        st.markdown(
-                            f"**Level {ex_level}:** {ex_n} / {int(ex_target)} owned expansions played"
-                            + (" 🎉" if ex_n >= int(ex_target) else "")
-                            + (" (an expansion counts when it or its base game was played)." if not ex_require
-                               else " (an expansion counts when it has its own logged play).")
-                        )
+                        with ex_top:  # drawn above the "Expansion used" table
+                            metric_cards([
+                                ("🧩 Base games with owned expansions", len(ex)),
+                                ("✅ Covered", f"{int(ex['covered'].sum())}/{len(ex)}"),
+                                ("🎲 Expansions played", f"{n_exp_played}/{n_exp_total}"),
+                            ])
+                            st.caption(
+                                f"Period: {ex_set['start']} → {ex_set['end']}. "
+                                + ("Covered = one of its owned expansions has its own logged play."
+                                   if ex_require else "Covered = the base game was played with its expansions "
+                                                      "(Expansion used ticked), or an expansion has its own play.")
+                                + " BGG's play history does include expansion plays, logged under the expansion."
+                            )
+                            if no_base:
+                                st.caption(f"{len(no_base)} owned expansion(s) have no base game on BGG and are left out.")
+                            st.markdown(
+                                f"**Level {ex_level}:** {ex_n} / {int(ex_target)} owned expansions played"
+                                + (" 🎉" if ex_n >= int(ex_target) else "")
+                                + (" (an expansion counts when it or its base game was played with it)."
+                                   if not ex_require else " (an expansion counts when it has its own logged play).")
+                            )
 
                         def _table(df):
                             show = df.assign(bgg_url=bgg_url(df["objectid"]),

@@ -273,3 +273,44 @@ def test_fcm_played_games_table(app):
     assert set(rows) == {"Ra", "Azul", "Lost Cities", "Brass: Birmingham"}
     items = pd.concat([d.value for d in at.main.dataframe if "Owned games" in d.value.columns])
     assert dict(zip(items["Mechanic"], items["Owned games"]))["Tile Placement"] == 2
+
+
+EXP_ID = 9001  # an owned expansion of Ra
+
+
+def fake_with_expansion(url, params, token="", **kw):
+    if url.endswith("/thing"):
+        ids = [int(i) for i in str(params["id"]).split(",")]
+        root = thing_xml([i for i in ids if i != EXP_ID])
+        if EXP_ID in ids:
+            root.append(ET.fromstring(
+                f'<item type="boardgameexpansion" id="{EXP_ID}"><name type="primary" value="Ra: Exp"/>'
+                '<link type="boardgameexpansion" id="12" value="Ra" inbound="true"/></item>'))
+        return root
+    return None
+
+
+def test_expansions_expansion_used_checkbox(monkeypatch):
+    monkeypatch.setattr(bgg_api, "get_xml", fake_with_expansion)
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=60)
+    s = session()
+    s["expansions"] = pd.DataFrame({"objectid": [EXP_ID], "name": ["Ra: Exp"], "year": ["2001"],
+                                    "own": [True], "status": ["Owned"], "is_expansion": [True],
+                                    "rating": [None], "numplays": [0]})
+    for k, v in s.items():
+        at.session_state[k] = v
+    at.run()
+    at.date_input(key="ex_set_start").set_value(dt.date(2026, 1, 1)).run()
+    at.date_input(key="ex_set_end").set_value(dt.date(2026, 12, 31)).run()
+    click(at, "btn_ex")
+    level = [m.value for m in at.main.markdown if m.value.startswith("**Level")]
+    assert level and "1 / 50" in level[0]
+    assert any(m.value == "##### Base games played in the period (1)" for m in at.main.markdown)
+    # untick Ra's box (row 0) the way the editor reports it
+    key = [k for k in at.session_state if str(k).startswith("ex_used_")][0]
+    at.session_state[key] = {"edited_rows": {0: {"Expansion used": False}}, "added_rows": [], "deleted_rows": []}
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    level = [m.value for m in at.main.markdown if m.value.startswith("**Level")]
+    assert "0 / 50" in level[0]
+    assert at.session_state["ex_unused_bases"] == {12}

@@ -1030,6 +1030,7 @@ def expansions_challenge(
     end=None,
     require_expansion_play: bool = False,
     include_incomplete: bool = True,
+    unused_bases=(),
 ) -> pd.DataFrame:
     """One row per base game that has at least one owned expansion.
 
@@ -1039,6 +1040,8 @@ def expansions_challenge(
       how many of its owned expansions have a play of their own in the period.
     * ``covered``: the base game was played in the period, or, with
       ``require_expansion_play``, at least one of its owned expansions was.
+      A base game in ``unused_bases`` (played without its expansions, the
+      "Expansion used" box unticked) is covered only by its expansions' own plays.
 
     Columns: ``base_id``, ``base_name``, ``expansions`` (names, "; "-joined),
     ``n_expansions``, ``base_plays``, ``expansions_played``, ``covered``.
@@ -1064,7 +1067,10 @@ def expansions_challenge(
     out["base_plays"] = map_counts(out["base_id"], counts)
     out["expansions_played"] = out["expansions_played"].astype("int64")
     out["n_expansions"] = out["n_expansions"].astype("int64")
-    out["covered"] = (out["expansions_played"] > 0) if require_expansion_play else (out["base_plays"] > 0)
+    unused = {int(b) for b in unused_bases}
+    base_counts = (out["base_plays"] > 0) & ~out["base_id"].astype(int).isin(unused)
+    out["covered"] = (out["expansions_played"] > 0) if require_expansion_play else (
+        base_counts | (out["expansions_played"] > 0) & out["base_id"].astype(int).isin(unused))
     return out[cols].sort_values(["covered", "base_name"], ascending=[False, True]).reset_index(drop=True)
 
 
@@ -1713,11 +1719,12 @@ EXPANSION_LEVELS = {"Easy": 12, "Normal": 25, "Hard": 50, "Extreme": 75, "Obsess
 
 def expansions_played(owned_expansions: pd.DataFrame, links: pd.DataFrame | None, plays: pd.DataFrame,
                       start=None, end=None, require_expansion_play: bool = False,
-                      include_incomplete: bool = True) -> pd.DataFrame:
+                      include_incomplete: bool = True, unused_bases=()) -> pd.DataFrame:
     """One row per owned expansion: does it count as played in the period?
 
     It counts when it has a logged play of its own in the period or, unless
-    ``require_expansion_play``, when one of its base games (``links``) was played.
+    ``require_expansion_play``, when one of its base games (``links``) was played
+    with the expansion (base games in ``unused_bases`` don't count).
     ``date`` = the first such play. Columns: ``objectid``, ``name``, ``counted``,
     ``date``; counted ones first by date, then the rest by name.
     """
@@ -1730,6 +1737,7 @@ def expansions_played(owned_expansions: pd.DataFrame, links: pd.DataFrame | None
     own = map_dates(out["objectid"], first)
     if not require_expansion_play and links is not None and not links.empty:
         lk = links[["expansion_id", "base_id"]].astype(int).copy()
+        lk = lk[~lk["base_id"].isin({int(b) for b in unused_bases})]
         lk["date"] = map_dates(lk["base_id"], first)
         base_first = lk.dropna(subset=["date"]).groupby("expansion_id")["date"].min()
         base = map_dates(out["objectid"], base_first)
