@@ -37,6 +37,7 @@ from bgg_logic import (
     build_centuries_post, EXPANSION_LEVELS, expansions_played, build_expansions_post,
     CAL_BADGES, CAL_BADGE_LEGEND, play_calendar_days, play_calendar_goal, build_play_calendar_post,
     play_purge_list, build_play_purge_post, purge_cutoff as purge_cutoff_date, purge_since_text,
+    default_challenge_year,
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
     game_links, fcm_challenge, fcm_summary,
     through_the_years, build_through_the_years_post, OLD_BUT_GOOD_LEVELS, old_but_good,
@@ -2069,34 +2070,41 @@ with tab_challenges:
             purge_set = challenge_settings(
                 "purge", show=["scope", "exclusions", "play_count"], games=coll,
             )
-            c1, c2 = st.columns(2)
+            c0, c1, c2 = st.columns(3)
+            with c0:
+                purge_year = int(st.number_input(
+                    "Challenge year", min_value=2001, max_value=dt.date.today().year + 5,
+                    value=default_challenge_year(dt.date.today()), step=1, key="purge_year",
+                    help="Next year in December (to prepare the list), otherwise this year.",
+                ))
             with c1:
                 purge_mode = st.radio("Cutoff", ["Not played in the last N years", "Custom date"],
                                       horizontal=True, key="purge_mode")
             with c2:
                 if purge_mode == "Custom date":
                     purge_cutoff = st.date_input(
-                        "Not played since (cutoff)", dt.date(dt.date.today().year - 2, 12, 31),
-                        key="purge_cutoff_date", min_value=CHALLENGE_MIN_DATE,
+                        "Not played since (cutoff)", dt.date(purge_year - 2, 12, 31),
+                        key=f"purge_cutoff_date_{purge_year}", min_value=CHALLENGE_MIN_DATE,
                     )
                 else:
                     purge_n = st.number_input("N years", min_value=1, max_value=30, value=1, step=1,
                                               key="purge_n",
-                                              help="1 = not played last year (cutoff Dec 31 two years back).")
-                    purge_cutoff = purge_cutoff_date(int(purge_n), dt.date.today().year).date()
+                                              help=f"Last play on or before Dec 31 of (challenge year − N − 1): "
+                                                   f"1 = not played in {purge_year - 1}.")
+                    purge_cutoff = purge_cutoff_date(int(purge_n), purge_year).date()
                     st.caption(f"Cutoff: {purge_cutoff} (no plays since then).")
             with st.expander("📋 BGG post settings (Play or Purge challenge)"):
                 st.caption(
                     "The post lists the games in scope that, when the challenge starts, haven't been "
                     "played since the cutoff, grouped by the year of their last play. ⭐ = played in the challenge."
                 )
-                _y = dt.date.today().year
+                _y = purge_year
                 c1, c2, c3 = st.columns(3)
                 with c1:
-                    pp_start = st.date_input("Challenge start", dt.date(_y, 1, 1), key="pp_start",
+                    pp_start = st.date_input("Challenge start", dt.date(_y, 1, 1), key=f"pp_start_{_y}",
                                              min_value=CHALLENGE_MIN_DATE)
                 with c2:
-                    pp_end = st.date_input("Challenge end", dt.date(_y, 12, 31), key="pp_end",
+                    pp_end = st.date_input("Challenge end", dt.date(_y, 12, 31), key=f"pp_end_{_y}",
                                            min_value=CHALLENGE_MIN_DATE, max_value=dt.date(_y + 5, 12, 31))
                 with c3:
                     pp_goal = st.number_input("Goal (games to play, 0 = half the list)", min_value=0,
@@ -2136,9 +2144,13 @@ with tab_challenges:
                     purge_candidates = purge_df[
                         purge_df["last_played"].isna() | (purge_df["last_played"] <= cutoff_dt)
                     ].copy()
+                    # Never-played games first, then oldest last play
+                    purge_candidates["_n"] = purge_candidates["name"].astype(str).str.lower()
+                    purge_candidates = purge_candidates.sort_values(
+                        ["last_played", "_n"], na_position="first", kind="stable")
                     purge_candidates["last_played"] = purge_candidates["last_played"].dt.strftime("%Y-%m-%d").fillna("Never")
                     purge_candidates["bgg_url"] = "https://boardgamegeek.com/boardgame/" + purge_candidates["objectid"].astype(str)
-                    purge_candidates = purge_candidates.sort_values("last_played")[["bgg_url","name","last_played"]]
+                    purge_candidates = purge_candidates[["bgg_url","name","last_played"]]
                     purge_candidates.columns = ["BGG","Game","Last played"]
 
                     st.markdown(f"**{len(purge_candidates)} games** not played since {purge_cutoff}:")

@@ -224,3 +224,19 @@ def test_centuries_jan1_snapshot_and_live(app):
     at.date_input(key="cen_set_start").set_value(dt.date(2030, 1, 1)).run()
     assert not at.exception
     assert any("No ranking snapshot for 2030-01-01" in i.value for i in at.main.info)
+
+
+def test_play_purge_challenge_year(app):
+    """Cutoff = Dec 31 of (challenge year − N − 1); the year defaults to next year in December."""
+    from bgg_logic import default_challenge_year
+    at = app
+    assert at.number_input(key="purge_year").value == default_challenge_year(dt.date.today())
+    at.number_input(key="purge_year").set_value(2027).run()
+    click(at, "btn_purge")
+    assert any("Cutoff: 2025-12-31" in c.value for c in at.main.caption)
+    games = [d.value for d in at.main.dataframe if "Last played" in d.value.columns][0]
+    assert games["Game"].tolist() == ["Tigris & Euphrates"]  # last play 2025-06-01
+    at.number_input(key="purge_n").set_value(2).run()
+    assert any("Cutoff: 2024-12-31" in c.value for c in at.main.caption)
+    games = [d.value for d in at.main.dataframe if "Last played" in d.value.columns][0]
+    assert games.empty

@@ -1856,6 +1856,13 @@ def build_play_calendar_post(days: pd.DataFrame, target: int = 3, goal: int | No
 
 
 # ── Play Purge BGG post ────────────────────────────────────────────────────────
+def default_challenge_year(today=None) -> int:
+    """The challenge year a setting starts on: next year in December (people
+    prepare their lists then), otherwise this year."""
+    d = pd.Timestamp(today) if today is not None else pd.Timestamp.today()
+    return d.year + 1 if d.month == 12 else d.year
+
+
 def purge_cutoff(n_years: int, year: int) -> pd.Timestamp:
     """Cutoff for "not played in the last ``n_years`` years" before ``year``:
     Dec 31 of ``year - n_years - 1`` (n = 1 in 2026 → 2024-12-31)."""

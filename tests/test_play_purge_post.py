@@ -6,7 +6,21 @@ import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from bgg_logic import build_play_purge_post, play_purge_list  # noqa: E402
+from bgg_logic import build_play_purge_post, default_challenge_year, play_purge_list, purge_cutoff  # noqa: E402
+
+
+def test_default_challenge_year():
+    assert default_challenge_year("2026-12-01") == 2027
+    assert default_challenge_year("2026-12-31") == 2027
+    assert default_challenge_year("2026-11-30") == 2026
+    assert default_challenge_year("2027-01-01") == 2027
+    assert default_challenge_year() in (pd.Timestamp.today().year, pd.Timestamp.today().year + 1)
+
+
+def test_purge_cutoff_relative_to_challenge_year():
+    # last play <= Dec 31 of (challenge year - N - 1)
+    assert purge_cutoff(1, 2027) == pd.Timestamp("2025-12-31")
+    assert purge_cutoff(3, 2027) == pd.Timestamp("2023-12-31")
 
 EXAMPLE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                        "docs", "examples", "play_purge_2026.txt")
