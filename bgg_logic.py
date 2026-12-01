@@ -1101,6 +1101,30 @@ def details_frame(things: list[dict]) -> pd.DataFrame:
     return df
 
 
+def apply_thing_years(games: pd.DataFrame | None, details: pd.DataFrame | None) -> pd.DataFrame | None:
+    """``games`` with ``year`` / ``year_int`` taken from ``/thing`` (``details``).
+
+    BGG's collection ``<yearpublished>`` is the year of the *version* the user
+    picked for that copy (Ra with a 2015 edition says 2015; the game is from
+    1999). ``/thing`` gives the game's own first-published year, so it wins;
+    a game ``/thing`` didn't return keeps the collection's year.
+    """
+    if games is None or games.empty or details is None or details.empty or "year_int" not in details:
+        return games
+    per_game = details.dropna(subset=["year_int"]).drop_duplicates("objectid")
+    thing = pd.Series(per_game["year_int"].astype(int).values, index=per_game["objectid"].astype(int).values)
+    thing = thing[thing > 0]
+    out = games.copy()
+    new = map_ids(out["objectid"].astype(int), thing)
+    has = new.notna()
+    src = "year_int" if "year_int" in out else "year" if "year" in out else None
+    old = (pd.to_numeric(out[src], errors="coerce") if src
+           else pd.Series(float("nan"), index=out.index))
+    out["year_int"] = pd.to_numeric(new.where(has, old), errors="coerce")
+    out["year"] = out["year_int"].map(lambda y: str(int(y)) if pd.notna(y) else "")
+    return out
+
+
 def unowned_played_ids(plays: pd.DataFrame | None, *known: pd.DataFrame | None) -> tuple:
     """Sorted ids of played games that aren't in any of the ``known`` frames
     (the collection, the expansions list…). A tuple, so it can be a cache key."""

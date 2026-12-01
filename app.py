@@ -31,7 +31,7 @@ from bgg_logic import (
     MN_ZERO, MN_FIXED, MN_CHECKPOINTS, magic_number, magic_checkpoint,
     DEEP_DIVE_LEVELS, DD_CUSTOM, deep_dive, deep_dive_totals, deep_dive_goal,
     expansion_base_links, expansions_challenge,
-    details_frame, unowned_played_ids, played_extra_games,
+    details_frame, unowned_played_ids, played_extra_games, apply_thing_years,
     BAND_KINDS, BAND_MILLENNIA, rank_bands, centuries_progress, centuries_summary,
     build_centuries_post, EXPANSION_LEVELS, expansions_played, build_expansions_post,
     CAL_BADGES, CAL_BADGE_LEGEND, play_calendar_days, play_calendar_goal, build_play_calendar_post,
@@ -894,7 +894,7 @@ with st.sidebar:
         username = username.strip()
         _load_t0 = time.monotonic()
         for key in ["collection", "expansions", "all_plays", "plays_error", "game_details",
-                    "played_extra", "played_extra_ids", "load_seconds"]:
+                    "played_extra", "played_extra_ids", "thing_details", "load_seconds"]:
             st.session_state.pop(key, None)
 
         progress = st.sidebar.progress(0, text="Fetching collection…")
@@ -912,7 +912,7 @@ with st.sidebar:
         except BGGError as e:
             st.error(f"Couldn't load the collection: {e}")
             df_raw = pd.DataFrame()
-        progress.progress(15, text="Fetching expansions…")
+        progress.progress(10, text="Fetching expansions…")
 
         # Step 1b — expansions, kept apart; only the Collection tab can show them (T10)
         df_exp = pd.DataFrame()
@@ -922,12 +922,12 @@ with st.sidebar:
             except BGGError as e:
                 st.warning(f"⚠️ Expansions didn't load: {e}")
         st.session_state["expansions"] = df_exp
-        progress.progress(20, text="Fetching play history…")
+        progress.progress(15, text="Fetching play history…")
 
         if not df_raw.empty:
             # Step 2 — play history (game details are fetched on demand, see below)
             def _plays_progress(page, pages):
-                progress.progress(20 + int(75 * page / pages), text=f"Plays page {page}/{pages}…")
+                progress.progress(15 + int(50 * page / pages), text=f"Plays page {page}/{pages}…")
             try:
                 st.session_state["all_plays"] = fetch_plays(username, progress=_plays_progress)
             except Exception as e:
@@ -940,6 +940,23 @@ with st.sidebar:
             st.session_state["played_extra_ids"] = unowned_played_ids(
                 st.session_state.get("all_plays"), df_raw, df_exp
             )
+
+            # Step 4 — /thing details of the collection (and owned expansions): the
+            # collection's <yearpublished> is the year of the version the user picked,
+            # /thing has the game's own first year (Ra: 1999, not a 2015 edition).
+            _owned_ids = [int(i) for df in (df_raw, df_exp) if not df.empty for i in df["objectid"]]
+
+            def _details_progress(i, n):
+                progress.progress(65 + int(35 * i / n), text=f"Game details {i}/{n}…")
+            try:
+                _things = fetch_game_details(_owned_ids, progress=_details_progress)
+            except BGGError as e:
+                st.warning(f"⚠️ Game details didn't load ({e}); years are the collection's.")
+                _things = pd.DataFrame()
+            st.session_state["thing_details"] = _things
+            df_raw = apply_thing_years(df_raw, _things)
+            df_exp = apply_thing_years(df_exp, _things)
+            st.session_state["expansions"] = df_exp
 
         st.session_state["collection"] = df_raw
         st.session_state["username"]   = username
