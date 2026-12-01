@@ -39,7 +39,7 @@ from bgg_logic import (
     play_purge_list, build_play_purge_post, purge_cutoff as purge_cutoff_date, purge_since_text,
     default_challenge_year, play_streaks,
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
-    game_links, fcm_challenge, fcm_summary,
+    game_links, fcm_challenge, fcm_summary, fcm_games,
     through_the_years, build_through_the_years_post, OLD_BUT_GOOD_LEVELS, old_but_good,
     DESIGNER_LEVELS, FDZ_EACH, FDZ_ALL, designer_options, designer_progress, designer_summary,
     build_designer_post,
@@ -3284,7 +3284,8 @@ with tab_challenges:
                 "Three BGG geeklists with the same rules: play games from as many **families**, "
                 "**categories** or **mechanics** as you can this year. Each game counts for one "
                 "item only, and up to 3 games count per item. The level is the number of games "
-                "placed. Games are placed so that as many as possible count (a maximum matching)."
+                "placed. Games are placed so that as many as possible count (a maximum matching); "
+                "among those placements, a game goes to the item with the fewest owned games."
             )
             fcm_kind = st.radio("Type", list(FCM_KINDS), index=2, horizontal=True, key="fcm_kind")
             fcm_set = challenge_settings(
@@ -3356,6 +3357,7 @@ with tab_challenges:
                                 for pl, pc in zip(fcm_items["played"], fcm_items["placed"])
                             ],
                             "Unplayed options": fcm_items["n_options"].astype(int),
+                            "Owned games": fcm_items["n_owned"].astype(int),
                             "Options in scope": fcm_items["option_names"].map(_names),
                         })
                         st.markdown(f"##### {_word.capitalize()} with games placed")
@@ -3367,6 +3369,16 @@ with tab_challenges:
                             fcm_tbl[fcm_tbl["Placed"] == 0].sort_values("Unplayed options", ascending=False),
                             width="stretch", hide_index=True,
                         )
+                        fcm_g = fcm_games(fcm_items, fcm_links, _ids_names.to_dict())
+                        st.markdown(f"##### Played games ({len(fcm_g)})")
+                        st.caption(f"Where each game was placed and its other {_word} (fewest owned games "
+                                   f"first). When a game fits several, it goes to the one with the fewest "
+                                   f"owned games (hardest to fill), as long as no other game loses its place.")
+                        st.dataframe(pd.DataFrame({
+                            "Game": fcm_g["name"],
+                            "Placed in": fcm_g["placed_in"].replace("", "— (not placed)"),
+                            f"Other possible {_word}": fcm_g["other_items"].map(lambda x: ", ".join(x) or "—"),
+                        }), width="stretch", hide_index=True)
 
         # ── THROUGH THE YEARS (T24) ────────────────────────────────────────────
         with sub_tty, tab_guard("Through the Years"):

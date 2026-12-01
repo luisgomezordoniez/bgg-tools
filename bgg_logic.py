@@ -1360,17 +1360,25 @@ def game_links(*frames: pd.DataFrame | None, col: str) -> dict:
 
 
 def place_games(item_games: dict, cap: int = FCM_CAP, game_items: dict | None = None,
-                order: dict | None = None) -> dict:
-    """Place each game in at most one item, up to ``cap`` games per item, so that
-    as many games as possible are placed (a maximum capacity-``cap`` bipartite
-    matching, found with augmenting paths: a game takes a free slot, or moves an
-    already placed game to another item that still has room).
+                order: dict | None = None, item_cost: dict | None = None) -> dict:
+    """Place each game in at most one item, up to ``cap`` games per item.
 
-    Games are tried in ``order`` (e.g. first play date, then id), and each game
-    tries its items with the fewest games first, so the result is stable.
-    Returns ``item → [objectid, …]`` for every item, each list in ``order``.
+    1. As many games as possible are placed (a maximum capacity-``cap``
+       bipartite matching).
+    2. Among those placements, games go to the items with the lowest
+       ``item_cost`` (default: the item's number of games here). fcm_challenge
+       passes each item's owned games, so a game prefers the item that is
+       hardest to fill.
+    3. When not every game fits, earlier games in ``order`` (e.g. first play
+       date) are placed first.
+
+    A min-cost maximum flow (successive shortest paths, Dijkstra with
+    potentials): source → game (cost = the game's position in ``order``) →
+    item (cost = ``item_cost`` × a weight bigger than any order sum) → sink
+    (capacity ``cap``). Returns ``item → [objectid, …]`` for every item, each
+    list in ``order``.
     """
-    import sys
+    import heapq
 
     order = order or {}
     if game_items is None:
@@ -1385,66 +1393,66 @@ def place_games(item_games: dict, cap: int = FCM_CAP, game_items: dict | None = 
             for g in games:
                 if item not in game_items.setdefault(g, []):
                     game_items[g].append(item)
-    size = {i: len(gs) for i, gs in item_games.items()}
-    for g in game_items:
-        game_items[g] = sorted(set(game_items[g]), key=lambda i: (size.get(i, 0), str(i).lower()))
     placed = {i: [] for i in item_games}
-    where = {}
+    games = sorted((g for g in game_items if game_items[g]), key=lambda g: (order.get(g, 0), g))
+    if not games:
+        return placed
+    cost = item_cost if item_cost is not None else {i: len(gs) for i, gs in item_games.items()}
+    items = sorted(item_games, key=lambda i: (cost.get(i, 0), str(i).lower()))
+    rank = {g: k for k, g in enumerate(games)}
+    weight = len(games) * len(games) + 1  # item cost always beats any change in order
 
-    def augment(g, seen):
-        for item in game_items.get(g, ()):
-            if item in seen:
-                continue
-            seen.add(item)
-            if len(placed[item]) < cap:
-                placed[item].append(g)
-                where[g] = item
-                return True
-        for item in game_items.get(g, ()):
-            for other in list(placed[item]):
-                if ("g", other) in seen:
-                    continue
-                seen.add(("g", other))
-                if augment_from(other, item, seen):
-                    placed[item].append(g)
-                    where[g] = item
-                    return True
-        return False
+    # nodes: 0 = source, 1 = sink, games, items; edge = [to, cap, cost, reverse index]
+    S, T = 0, 1
+    gnode = {g: 2 + k for k, g in enumerate(games)}
+    inode = {i: 2 + len(games) + k for k, i in enumerate(items)}
+    adj = [[] for _ in range(2 + len(games) + len(items))]
 
-    def augment_from(g, current, seen):
-        """Move ``g`` out of ``current`` to another item (possibly moving others)."""
-        placed[current].remove(g)
-        del where[g]
-        for item in game_items.get(g, ()):
-            if item == current or item in seen:
-                continue
-            seen.add(item)
-            if len(placed[item]) < cap:
-                placed[item].append(g)
-                where[g] = item
-                return True
-        for item in game_items.get(g, ()):
-            if item == current:
-                continue
-            for other in list(placed[item]):
-                if ("g", other) in seen:
-                    continue
-                seen.add(("g", other))
-                if augment_from(other, item, seen):
-                    placed[item].append(g)
-                    where[g] = item
-                    return True
-        placed[current].append(g)  # couldn't move: put it back
-        where[g] = current
-        return False
+    def add(u, v, c, w):
+        adj[u].append([v, c, w, len(adj[v])])
+        adj[v].append([u, 0, -w, len(adj[u]) - 1])
+    for g in games:
+        add(S, gnode[g], 1, rank[g])
+        for i in sorted(set(game_items[g]), key=lambda i: (cost.get(i, 0), str(i).lower())):
+            add(gnode[g], inode[i], 1, int(cost.get(i, 0)) * weight)
+    for i in items:
+        add(inode[i], T, int(cap), 0)
 
-    limit = sys.getrecursionlimit()
-    sys.setrecursionlimit(max(limit, 10 * len(game_items) + 1000))
-    try:
-        for g in sorted(game_items, key=lambda g: (order.get(g, 0), g)):
-            augment(g, set())
-    finally:
-        sys.setrecursionlimit(limit)
+    pot = [0] * len(adj)
+    inf = float("inf")
+    while True:
+        dist = [inf] * len(adj)
+        prev = [None] * len(adj)
+        dist[S] = 0
+        heap = [(0, S)]
+        while heap:
+            d, u = heapq.heappop(heap)
+            if d > dist[u]:
+                continue
+            for k, (v, c, w, _) in enumerate(adj[u]):
+                if c > 0:
+                    nd = d + w + pot[u] - pot[v]
+                    if nd < dist[v]:
+                        dist[v] = nd
+                        prev[v] = (u, k)
+                        heapq.heappush(heap, (nd, v))
+        if dist[T] == inf:
+            break
+        for v in range(len(adj)):
+            if dist[v] < inf:
+                pot[v] += dist[v]
+        v = T
+        while v != S:
+            u, k = prev[v]
+            adj[u][k][1] -= 1
+            adj[v][adj[u][k][3]][1] += 1
+            v = u
+
+    inv = {n: i for i, n in inode.items()}
+    for g in games:
+        for v, c, w, _ in adj[gnode[g]]:
+            if v in inv and c == 0 and w >= 0:  # the forward edge was used
+                placed[inv[v]].append(g)
     return {i: sorted(gs, key=lambda g: (order.get(g, 0), g)) for i, gs in placed.items()}
 
 
@@ -1455,26 +1463,34 @@ def fcm_challenge(scope_games: pd.DataFrame, links: dict, plays: pd.DataFrame,
 
     ``links`` is ``game_links(..., col=…)`` (``objectid`` → item names). A game
     counts when it's in scope and has a play in the period; it's placed in one item
-    only (``place_games``, a maximum matching). Columns: ``item``, ``placed``, ``placed_names``,
+    only (``place_games``: a maximum matching; ties go to the item with the fewest
+    owned games, the hardest to fill). Columns: ``item``, ``placed``, ``placed_names``,
     ``n_placed``, ``played`` (all games played in the period in that item),
     ``n_played``, ``options`` (unplayed games in scope), ``option_names``,
-    ``n_options``. Sorted by placed games (most first), then item name.
+    ``n_options``, ``n_owned`` (owned games in scope with that item; every game
+    in scope when there's no ``own`` column). Sorted by placed games (most
+    first), then item name.
     """
     cols = ["item", "placed", "placed_names", "n_placed", "played", "n_played",
-            "options", "option_names", "n_options"]
+            "options", "option_names", "n_options", "n_owned"]
     if scope_games is None or scope_games.empty or not links:
         return pd.DataFrame(columns=cols)
     names = scope_games.drop_duplicates("objectid").set_index("objectid")["name"].astype(str).to_dict()
     first = first_play_dates(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="datetime64[ns]")
     played = {int(g) for g in first.index} & set(names)
     order = {int(g): d.value for g, d in first.items()}
-    item_all, item_played = {}, {}
+    uniq = scope_games.drop_duplicates("objectid")
+    owned = (set(uniq.loc[uniq["own"].fillna(False).astype(bool), "objectid"].astype(int))
+             if "own" in uniq else set(names))
+    item_all, item_played, item_owned = {}, {}, {}
     for g in names:
         for item in links.get(g, ()):
             item_all.setdefault(item, []).append(g)
+            item_owned[item] = item_owned.get(item, 0) + (g in owned)
             if g in played:
                 item_played.setdefault(item, []).append(g)
-    placement = place_games(item_played, cap, {g: links.get(g, ()) for g in played}, order)
+    placement = place_games(item_played, cap, {g: links.get(g, ()) for g in played}, order,
+                            item_cost=item_owned)
     rows = []
     for item, games in item_all.items():
         pl = placement.get(item, [])
@@ -1484,9 +1500,32 @@ def fcm_challenge(scope_games: pd.DataFrame, links: dict, plays: pd.DataFrame,
             "item": item, "placed": pl, "placed_names": [names[g] for g in pl], "n_placed": len(pl),
             "played": pd_, "n_played": len(pd_), "options": opts,
             "option_names": [names[g] for g in opts], "n_options": len(opts),
+            "n_owned": item_owned.get(item, 0),
         })
     out = pd.DataFrame(rows, columns=cols)
     return out.sort_values(["n_placed", "item"], ascending=[False, True], kind="stable").reset_index(drop=True)
+
+
+def fcm_games(items: pd.DataFrame, links: dict, names: dict | None = None) -> pd.DataFrame:
+    """One row per game played in the period (from ``fcm_challenge`` output):
+    ``objectid``, ``name``, ``placed_in`` (its item, "" when it couldn't be placed)
+    and ``other_items`` (its other items, fewest owned games first). Sorted by
+    name."""
+    cols = ["objectid", "name", "placed_in", "other_items"]
+    if items is None or items.empty:
+        return pd.DataFrame(columns=cols)
+    names = names or {}
+    owned = dict(zip(items["item"], items["n_owned"])) if "n_owned" in items else {}
+    where = {g: it for it, pl in zip(items["item"], items["placed"]) for g in pl}
+    played = sorted({g for pl in items["played"] for g in pl})
+    rows = []
+    for g in played:
+        here = where.get(g, "")
+        others = sorted((i for i in set(links.get(g, ())) if i != here and i in owned),
+                        key=lambda i: (owned.get(i, 0), str(i).lower()))
+        rows.append({"objectid": g, "name": str(names.get(g, g)), "placed_in": here, "other_items": others})
+    out = pd.DataFrame(rows, columns=cols)
+    return out.sort_values("name", key=lambda c: c.str.lower(), kind="stable").reset_index(drop=True)
 
 
 def fcm_summary(items: pd.DataFrame, per_item: int = 1) -> dict:

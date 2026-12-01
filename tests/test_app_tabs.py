@@ -259,3 +259,17 @@ def test_played_each_year_streak_filters(app):
     assert _py_table(at)["Game"].tolist() == ["Tigris & Euphrates"]  # not played in 2026
     at.number_input(key="py_year").set_value(2027).run()  # streaks up to 2026
     assert sorted(_py_table(at)["Game"]) == ["Azul", "Brass: Birmingham", "Ra"]
+
+
+def test_fcm_played_games_table(app):
+    at = app
+    at.radio(key="fcm_kind").set_value("Mechanic").run()
+    at.selectbox(key="fcm_set_scope").set_value("All played games").run()
+    click(at, "btn_fcm")
+    tbl = [d.value for d in at.main.dataframe if "Placed in" in d.value.columns][0]
+    rows = dict(zip(tbl["Game"], zip(tbl["Placed in"], tbl["Other possible mechanics"])))
+    # Azul has Tile Placement (2 owned games) and Set Collection (1): it goes to Set Collection
+    assert rows["Azul"] == ("Set Collection", "Tile Placement")
+    assert set(rows) == {"Ra", "Azul", "Lost Cities", "Brass: Birmingham"}
+    items = pd.concat([d.value for d in at.main.dataframe if "Owned games" in d.value.columns])
+    assert dict(zip(items["Mechanic"], items["Owned games"]))["Tile Placement"] == 2
