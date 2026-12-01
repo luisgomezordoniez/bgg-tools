@@ -4,6 +4,7 @@ challenges that read /thing details, twice, so the second run hits the cache.
 Regression test for the live crash "CacheReplayClosureError" (a cached function
 drew a progress bar; replaying it on a cache hit failed).
 """
+import datetime as dt
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -198,3 +199,28 @@ def test_no_date_without_play_tab(app):
     # AppTest doesn't expose download file names: check the source keeps the old one
     src = open(os.path.join(ROOT, "app.py"), encoding="utf-8").read()
     assert 'f"play_calendar_{calp_start.year}.txt", "calp_post"' in src
+
+
+def _cen_bands(at):
+    tbl = [d.value for d in at.main.dataframe if "Rank band" in d.value.columns][0]
+    return {r["Rank band"]: r["Games played"] for _, r in tbl.iterrows() if r["Games played"] != "—"}
+
+
+def test_centuries_jan1_snapshot_and_live(app):
+    """T27: Ranks = Jan 1 snapshot reads data/ranks/2026-01-01.csv (Ra 118 there);
+    Live uses the fixture's rank (Ra 250); a year without a file falls back to live."""
+    at = app
+    at.date_input(key="cen_set_start").set_value(dt.date(2026, 1, 1)).run()
+    at.date_input(key="cen_set_end").set_value(dt.date(2026, 12, 31)).run()
+    assert at.radio(key="cen_set_ranking").value == "Jan 1 snapshot"
+    click(at, "btn_centuries")
+    jan1 = _cen_bands(at)
+    assert any("Ra" in v for k, v in jan1.items() if k.startswith("101"))
+    assert any("Ranks as of 2026-01-01" in c.value for c in at.main.caption)
+    at.radio(key="cen_set_ranking").set_value("Live").run()
+    live = _cen_bands(at)
+    assert any("Ra" in v for k, v in live.items() if k.startswith("201"))
+    at.radio(key="cen_set_ranking").set_value("Jan 1 snapshot").run()
+    at.date_input(key="cen_set_start").set_value(dt.date(2030, 1, 1)).run()
+    assert not at.exception
+    assert any("No ranking snapshot for 2030-01-01" in i.value for i in at.main.info)

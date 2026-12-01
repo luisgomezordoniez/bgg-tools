@@ -1923,3 +1923,34 @@ def build_play_purge_post(lst: pd.DataFrame, goal: int, intro: str = "") -> str:
         lines.append(f"{STAR if r.played else NOSTAR}\t{r.name}")
     return "\n".join(lines) + "\n"
 
+
+
+# ── T27: Jan 1 ranking snapshot ────────────────────────────────────────────────
+RANKS_LIVE = "Live"
+RANKS_JAN1 = "Jan 1 snapshot"
+
+
+def snapshot_date(start) -> str:
+    """The snapshot a challenge uses: Jan 1 of its start year, as YYYY-01-01."""
+    return f"{pd.Timestamp(start).year}-01-01"
+
+
+def read_rank_snapshot(path_or_buffer) -> pd.Series:
+    """``objectid`` → overall rank (int64) from a data/ranks/*.csv file (ID, Rank)."""
+    df = pd.read_csv(path_or_buffer, dtype={"ID": "int64", "Rank": "int64"})
+    if df.empty:
+        return pd.Series(dtype="int64")
+    return pd.Series(df["Rank"].values, index=df["ID"].values, dtype="int64")
+
+
+def apply_rank_snapshot(games: pd.DataFrame | None, ranks: pd.Series | None) -> pd.DataFrame | None:
+    """``games`` with ``rank`` from the snapshot. A game missing from it wasn't
+    ranked that day, so its rank is empty (live ranks don't fill it in)."""
+    if games is None or ranks is None:
+        return games
+    out = games.copy()
+    if len(out):
+        out["rank"] = pd.to_numeric(map_ids(out["objectid"].astype(int), ranks), errors="coerce").astype("Int64")
+    else:
+        out["rank"] = pd.Series(dtype="Int64")
+    return out

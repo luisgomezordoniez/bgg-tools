@@ -32,6 +32,7 @@ from bgg_logic import (
     DEEP_DIVE_LEVELS, DD_CUSTOM, deep_dive, deep_dive_totals, deep_dive_goal,
     expansion_base_links, expansions_challenge,
     details_frame, unowned_played_ids, played_extra_games, apply_thing_years,
+    RANKS_LIVE, RANKS_JAN1, snapshot_date, read_rank_snapshot, apply_rank_snapshot,
     BAND_KINDS, BAND_MILLENNIA, rank_bands, centuries_progress, centuries_summary,
     build_centuries_post, EXPANSION_LEVELS, expansions_played, build_expansions_post,
     CAL_BADGES, CAL_BADGE_LEGEND, play_calendar_days, play_calendar_goal, build_play_calendar_post,
@@ -237,7 +238,7 @@ def _chart_axes(fig, xgrid=True, ygrid=True):
 
 
 # ── Shared challenge settings panel (T05, CHALLENGES.md §1) ─────────────────────
-RANKING_LIVE = "Live ranks"
+RANKS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "ranks")
 # Earliest date the challenge date pickers allow (BGG play logging goes back to ~2000)
 CHALLENGE_MIN_DATE = dt.date(2000, 1, 1)
 
@@ -277,7 +278,7 @@ def challenge_settings(
         "end":        dt.date(today.year, 12, 31),
         "historical": False,
         "scope":      SCOPE_OWNED,
-        "ranking":    RANKING_LIVE,
+        "ranking":    RANKS_JAN1,
         "difficulty": None,
         "target":     None,
         "exclusions": [],
@@ -291,7 +292,7 @@ def challenge_settings(
         "end":        "Challenge end date",
         "historical": "Count historical plays (lifetime totals)",
         "scope":      "Game scope",
-        "ranking":    "Ranking snapshot",
+        "ranking":    "Ranks",
         "difficulty": "Difficulty",
         "exclusions": "Leave out these games",
         "min_plays":  "Min lifetime plays",
@@ -330,10 +331,12 @@ def challenge_settings(
                         idx = options.index(d["scope"]) if d["scope"] in options else 0
                         out["scope"] = st.selectbox(lab["scope"], options, index=idx, key=k("scope"))
                     else:
-                        out["ranking"] = st.selectbox(
-                            lab["ranking"], [RANKING_LIVE], key=k("ranking"),
-                            help="Ranks saved on the start date will be available once "
-                                 "Save / Load rankings is built.",
+                        _opts = [RANKS_LIVE, RANKS_JAN1]
+                        out["ranking"] = st.radio(
+                            lab["ranking"], _opts, index=_opts.index(d["ranking"]), key=k("ranking"),
+                            horizontal=True,
+                            help="Jan 1 snapshot = BGG's ranks on Jan 1 of the start year (the "
+                                 "challenges' rule), saved in data/ranks. Live = today's ranks.",
                         )
 
         if "difficulty" in show and levels:
@@ -445,6 +448,28 @@ def post_box(text: str, file_name: str, key: str) -> None:
             "⬇️ Download .txt", text, file_name=file_name, mime="text/plain",
             key=f"{key}_download", on_click="ignore",
         )
+
+
+@st.cache_data(show_spinner=False)
+def load_rank_snapshot(date: str):
+    """data/ranks/<date>.csv as ``objectid`` → rank, or None when the file isn't there."""
+    path = os.path.join(RANKS_DIR, f"{date}.csv")
+    return read_rank_snapshot(path) if os.path.exists(path) else None
+
+
+def rank_snapshot_for(ranking: str, start):
+    """The snapshot ranks for a challenge's Ranks setting (T27): None for live
+    ranks, or when the Jan 1 file is missing (then a notice says live ranks are used)."""
+    if ranking != RANKS_JAN1:
+        return None
+    date = snapshot_date(start)
+    ranks = load_rank_snapshot(date)
+    if ranks is None:
+        st.info(f"ℹ️ No ranking snapshot for {date} yet (data/ranks/{date}.csv): using live ranks. "
+                "It's added on Jan 1 with scripts/fetch_rank_snapshot.py.")
+    else:
+        st.caption(f"Ranks as of {date} ({len(ranks):,} ranked games); games unranked that day have no rank.")
+    return ranks
 
 
 def post_intro(key: str, default: str = "") -> str:
@@ -1975,9 +2000,11 @@ with tab_challenges:
                     value=2 if cen_kind == BAND_MILLENNIA else 1, key=f"cen_per_{cen_kind}",
                     help="e.g. 2 for the Junior Archaeologist (2 games from each millennium).",
                 )
-            # Live ranks for now (no ranking snapshot yet, T27), so the intro names today's date
+            cen_snap = rank_snapshot_for(cen_set["ranking"], cen_set["start"])
+            _as_of = (f"Jan 1, {cen_set['start'].year}" if cen_snap is not None
+                      else f"{dt.date.today():%b} {dt.date.today().day}")
             cen_intro = post_intro(
-                f"cen_{cen_kind}", f"I'll use the rankings as of {dt.date.today():%b} {dt.date.today().day}."
+                f"cen_{cen_kind}_{cen_snap is not None}", f"I'll use the rankings as of {_as_of}."
             )
             if load_button("Load Centuries", "btn_centuries"):
                 _problem = plays_problem(
@@ -1987,10 +2014,10 @@ with tab_challenges:
                     getattr(st, _problem[0])(_problem[1])
                 else:
                     _ap = st.session_state["all_plays"]
-                    scope_cen = apply_exclusions(
+                    scope_cen = apply_rank_snapshot(apply_exclusions(
                         games_in_scope(coll, _ap, cen_set["scope"], need_details=True),
                         cen_set["exclusions"],
-                    )
+                    ), cen_snap)
                     cen_prog = centuries_progress(
                         scope_cen, _ap, rank_bands(cen_kind, int(cen_last)),
                         cen_set["start"], cen_set["end"], per_band=int(cen_per),
