@@ -63,6 +63,14 @@ COLLECTION_WITH_VERSION = """<?xml version="1.0" encoding="utf-8"?>
   </item>
 </items>"""
 
+# an owned expansion with a version year: the prefetch leaves expansions out
+COLLECTION_EXPANSIONS = """<items totalitems="1">
+  <item objecttype="thing" objectid="900" subtype="boardgameexpansion" collid="3">
+    <name sortindex="1">Ra: Expansion</name><yearpublished>2016</yearpublished>
+    <status own="1" prevowned="0" lastmodified="2023-09-11 00:06:39"/><numplays>0</numplays>
+  </item>
+</items>"""
+
 THING_YEARS = {12: ("Ra", 1999), 42: ("Tigris & Euphrates", 1997), 50: ("Lost Cities", 1999)}
 
 
@@ -131,7 +139,7 @@ AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 def fake_get_xml(url, params, token="", **kw):
     if url.endswith("/collection"):
         if params.get("subtype") == "boardgameexpansion":
-            return ET.fromstring("<items totalitems='0'/>")
+            return ET.fromstring(COLLECTION_EXPANSIONS)
         return ET.fromstring(COLLECTION_WITH_VERSION)
     if url.endswith("/plays"):
         return ET.fromstring(

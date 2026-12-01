@@ -965,14 +965,15 @@ with st.sidebar:
             _extra_ids = unowned_played_ids(st.session_state.get("all_plays"), df_raw, df_exp)
             st.session_state["played_extra_ids"] = _extra_ids
 
-            # Step 4 — /thing details (year, rank, designers, families…) of every owned and
-            # played game, 20 ids per request, each batch cached for a day. The tabs that
+            # Step 4 — /thing details (year, rank, designers, families…) of the collection's
+            # base games and played games outside it, 20 ids per request. The tabs that
             # need them (Designers, Families / Categories / Mechanics, Centuries, Through
             # the Years, Old but Good, Mechanics Explorer) then open without fetching.
             # The year comes from here: the collection's <yearpublished> is the year of the
-            # version the user picked (Ra: 1999, not a 2015 edition).
-            _all_ids = [int(i) for df in (df_raw, df_exp) if not df.empty for i in df["objectid"]]
-            _all_ids += list(_extra_ids)
+            # version the user picked (Ra: 1999, not a 2015 edition). Owned expansions are
+            # left out (they can be hundreds): they keep the collection's year, and the
+            # Expansions tab does its own /thing lookup.
+            _all_ids = [int(i) for i in df_raw["objectid"]] + list(_extra_ids)
 
             def _details_progress(i, n):
                 progress.progress(65 + int(35 * i / n), text=f"Game details {i}/{n}…")
@@ -983,14 +984,12 @@ with st.sidebar:
                 _things = pd.DataFrame()
             st.session_state["thing_details"] = _things
             df_raw = apply_thing_years(df_raw, _things)
-            df_exp = apply_thing_years(df_exp, _things)
             if not _things.empty:
                 st.session_state["game_details"] = _things[_things["objectid"].isin(set(df_raw["objectid"]))]
                 if st.session_state.get("all_plays") is not None:
                     st.session_state["played_extra"] = played_extra_games(
                         _extra_ids, _things, st.session_state["all_plays"]
                     )
-            st.session_state["expansions"] = df_exp
 
         st.session_state["collection"] = df_raw
         st.session_state["username"]   = username
