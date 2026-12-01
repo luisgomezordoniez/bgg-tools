@@ -37,7 +37,7 @@ from bgg_logic import (
     build_centuries_post, EXPANSION_LEVELS, expansions_played, build_expansions_post,
     CAL_BADGES, CAL_BADGE_LEGEND, play_calendar_days, play_calendar_goal, build_play_calendar_post,
     play_purge_list, build_play_purge_post, purge_cutoff as purge_cutoff_date, purge_since_text,
-    default_challenge_year,
+    default_challenge_year, play_streaks,
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
     game_links, fcm_challenge, fcm_summary,
     through_the_years, build_through_the_years_post, OLD_BUT_GOOD_LEVELS, old_but_good,
@@ -2403,6 +2403,23 @@ with tab_challenges:
                 labels={"start": "Start date", "end": "End date"},
                 games=coll,
             )
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                py_year = int(st.number_input(
+                    "Challenge year", min_value=2001, max_value=dt.date.today().year + 5,
+                    value=default_challenge_year(dt.date.today()), step=1, key="py_year",
+                    help="Streak = consecutive years with a play, ending the year before (all your "
+                         "plays, not only the dates above). Default: next year in December, else this year.",
+                ))
+            with c2:
+                py_min_streak = int(st.number_input(
+                    f"Streak ≥ (years up to {py_year - 1})", min_value=0, value=0, step=1, key="py_min_streak",
+                    help="0 = every game.",
+                ))
+            with c3:
+                st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
+                py_not_yet = st.checkbox(f"Only games not played yet in {py_year}", value=False,
+                                         key="py_not_yet")
 
             if load_button("Load year breakdown", "btn_peryear"):
                 _problem = plays_problem(
@@ -2446,7 +2463,7 @@ with tab_challenges:
                         )
                         pivot.columns = [str(c) for c in pivot.columns]
                         pivot["Total"] = pivot.drop(columns=["objectid","game_name"]).sum(axis=1)
-                        pivot = pivot.sort_values("Total", ascending=False).drop(columns=["objectid"])
+                        pivot = pivot.sort_values("Total", ascending=False)
                         pivot = pivot.rename(columns={"game_name": "Game"})
 
                         year_cols = [c for c in pivot.columns if c.isdigit()]
@@ -2456,15 +2473,31 @@ with tab_challenges:
                         for yr in year_cols:
                             pivot_display[yr] = pivot_display[yr].apply(lambda v: "✅" if v > 0 else "⬜")
 
-                        # Years played count for sorting
-                        pivot_display.insert(1, "Years played",
+                        # Streak (consecutive years up to last year, all plays) and this year's plays
+                        _scope_plays = _ap[_ap["objectid"].isin(owned_py["objectid"])]
+                        _streaks = play_streaks(_scope_plays, py_year - 1)
+                        _this_year = set(_scope_plays.loc[_scope_plays["date"].dt.year == py_year, "objectid"].astype(int))
+                        pivot_display.insert(1, "Streak", map_counts(pivot["objectid"].astype(int), _streaks))
+                        pivot_display.insert(2, f"Played in {py_year}",
+                                             pivot["objectid"].astype(int).isin(_this_year).map({True: "✅", False: "—"}))
+                        # Years played count
+                        pivot_display.insert(3, "Years played",
                             pivot[year_cols].gt(0).sum(axis=1).astype(int))
 
-                        pivot_display = pivot_display.sort_values("Years played", ascending=False)
+                        _keep = pivot_display["Streak"] >= py_min_streak
+                        if py_not_yet:
+                            _keep &= ~pivot["objectid"].astype(int).isin(_this_year)
+                        pivot_display = pivot_display[_keep].sort_values(
+                            ["Streak", "Years played"], ascending=False, kind="stable")
+                        st.caption(f"{len(pivot_display)} games"
+                                   + (f" with a streak of {py_min_streak}+ years" if py_min_streak else "")
+                                   + (f", not played yet in {py_year}" if py_not_yet else "") + ".")
 
                         st.dataframe(
                             pivot_display, width="stretch", hide_index=True,
                             column_config={
+                                "Streak": st.column_config.NumberColumn(
+                                    "Streak", format="%d", help=f"Consecutive years played up to {py_year - 1}"),
                                 "Years played": st.column_config.NumberColumn("Years played", format="%d"),
                                 **{yr: st.column_config.TextColumn(yr, width="small") for yr in year_cols},
                             },

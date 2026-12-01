@@ -240,3 +240,22 @@ def test_play_purge_challenge_year(app):
     assert any("Cutoff: 2024-12-31" in c.value for c in at.main.caption)
     games = [d.value for d in at.main.dataframe if "Last played" in d.value.columns][0]
     assert games.empty
+
+
+def _py_table(at):
+    return [d.value for d in at.main.dataframe if "Streak" in d.value.columns][0]
+
+
+def test_played_each_year_streak_filters(app):
+    at = app
+    at.number_input(key="py_year").set_value(2026).run()
+    click(at, "btn_peryear")
+    tbl = _py_table(at)
+    assert tbl.iloc[0]["Game"] == "Tigris & Euphrates" and tbl.iloc[0]["Streak"] == 1  # sorted by streak
+    assert dict(zip(tbl["Game"], tbl["Played in 2026"]))["Azul"] == "✅"
+    at.number_input(key="py_min_streak").set_value(1).run()
+    assert _py_table(at)["Game"].tolist() == ["Tigris & Euphrates"]
+    at.checkbox(key="py_not_yet").check().run()
+    assert _py_table(at)["Game"].tolist() == ["Tigris & Euphrates"]  # not played in 2026
+    at.number_input(key="py_year").set_value(2027).run()  # streaks up to 2026
+    assert sorted(_py_table(at)["Game"]) == ["Azul", "Brass: Birmingham", "Ra"]

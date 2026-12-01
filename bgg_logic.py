@@ -1932,6 +1932,27 @@ def build_play_purge_post(lst: pd.DataFrame, goal: int, intro: str = "") -> str:
 
 
 
+# ── Played Each Year: streaks ──────────────────────────────────────────────────
+def play_streaks(plays: pd.DataFrame | None, end_year: int) -> pd.Series:
+    """``objectid`` → streak: consecutive calendar years with at least one play,
+    counting back from ``end_year`` (0 when the game wasn't played in
+    ``end_year``). Only games with a streak of 1+ are listed; int64."""
+    if plays is None or plays.empty:
+        return pd.Series(dtype="int64")
+    years = pd.to_datetime(plays["date"]).dt.year
+    per_game = pd.DataFrame({"objectid": plays["objectid"].astype(int), "year": years}).drop_duplicates()
+    sets = per_game.groupby("objectid")["year"].agg(set)
+    out = {}
+    end = int(end_year)
+    for g, ys in sets.items():
+        n = 0
+        while end - n in ys:
+            n += 1
+        if n:
+            out[int(g)] = n
+    return pd.Series(out, dtype="int64")
+
+
 # ── T27: Jan 1 ranking snapshot ────────────────────────────────────────────────
 RANKS_LIVE = "Live"
 RANKS_JAN1 = "Jan 1 snapshot"
