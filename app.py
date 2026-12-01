@@ -3007,13 +3007,14 @@ with tab_challenges:
 
                     metric_cards([
                         ("🪄 Magic Number now", len(mn["now"])),
-                        ("🏁 At the start", len(mn["at_start"])),
+                        ("🆕 New Games in the Period", len(mn["played_since"])),
                         ("📉 Reduction", "—" if cp["reduction_pct"] is None else f"{cp['reduction_pct']:.0f}%"),
                         ("🎯 Checkpoint", f"≤ {cp['target']}"),
                     ])
                     st.caption(
-                        f"At the start = owned games with no play before {mn_set['start']}; "
-                        f"now = no play up to {mn_set['end']}. Both use your collection as it is today."
+                        f"Magic Number at the start: {len(mn['at_start'])} (owned games with no play before "
+                        f"{mn_set['start']}); now = no play up to {mn_set['end']}. New Games in the Period = "
+                        f"owned games played for the first time. All use your collection as it is today."
                     )
                     if cp["done"]:
                         st.success(f"🎉 {mn_cp}: done ({len(mn['now'])} ≤ {cp['target']}).")
@@ -3047,7 +3048,7 @@ with tab_challenges:
                         st.caption("None: every owned game has been played. 🎉")
 
                     if mn["played_since"]:
-                        st.markdown(f"##### Played since the start ({len(mn['played_since'])})")
+                        st.markdown(f"##### New Games in the Period ({len(mn['played_since'])})")
                         ps = pool.set_index("objectid").loc[mn["played_since"]].reset_index()
                         ps["bgg_url"] = bgg_url(ps["objectid"])
                         show = ps.sort_values("name")[["bgg_url", "name"]]
