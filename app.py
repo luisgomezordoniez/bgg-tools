@@ -44,6 +44,7 @@ from bgg_logic import (
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
     game_links, fcm_challenge, fcm_summary, fcm_games,
     through_the_years, build_through_the_years_post, OLD_BUT_GOOD_LEVELS, old_but_good,
+    build_old_but_good_post,
     DESIGNER_LEVELS, FDZ_EACH, FDZ_ALL, designer_options, designer_progress, designer_summary,
     build_designer_post, STAR, NOSTAR,
 )
@@ -3611,6 +3612,7 @@ with tab_challenges:
                 "Cutoff year (games published before it count)", min_value=1800,
                 max_value=dt.date.today().year + 1, value=2000, step=1, key="obg_cut",
             )
+            obg_post = post_settings("obg")
             if load_button("Load Old but Good", "btn_obg"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -3648,6 +3650,9 @@ with tab_challenges:
                         _un = _un[["bgg_url", "name", "year"]]
                         _un.columns = ["BGG", "Game", "Year"]
                         st.dataframe(_un, width="stretch", hide_index=True, column_config={"BGG": LINK_COL})
+                    post_box(build_old_but_good_post(obg, obg_target, obg_post["intro"], obg_post["links"],
+                                                     obg_post["star"], obg_post["nostar"]),
+                             f"old_but_good_{obg_set['start'].year}.txt", "obg_post")
 
         # ── FAVORITE DESIGNER (T23) ───────────────────────────────────────────
         with sub_fdz, tab_guard("Favorite Designer"):

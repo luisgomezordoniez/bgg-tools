@@ -578,3 +578,10 @@ def test_magic_number_post(app):
     click(at, "btn_mn")
     post = _post_with(at, "Magic Number:")[0]
     assert post.startswith("[b]Progress: 3/3[/b]") and ":star:\tJan 05\tRa" in post
+
+
+def test_old_but_good_post(app):
+    at = app
+    click(at, "btn_obg")
+    post = _post_with(at, "[b]Progress:")[0]
+    assert post.startswith("[b]Progress: 2/18[/b]") and ":star:\t1999\tRa" in post

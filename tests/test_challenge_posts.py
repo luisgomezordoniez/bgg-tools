@@ -157,3 +157,20 @@ def test_magic_number_post():
         ":star:\tMar 02\tBrass\n"
         ":nostar:\tDune\n"
     )
+
+
+# ── Old but Good ──────────────────────────────────────────────────────────────
+from bgg_logic import old_but_good, build_old_but_good_post  # noqa: E402
+
+
+def test_old_but_good_post():
+    games = pd.DataFrame({"objectid": [1, 2, 3], "name": ["Azul", "Brass", "Catan"], "year": [2017, 1999, 1995]})
+    plays = plays_of([("2026-03-01", 2, 1), ("2026-02-01", 3, 2), ("2026-01-01", 1, 1)])
+    obg = old_but_good(games, plays, 2000, "2026-01-01", "2026-12-31")
+    assert build_old_but_good_post(obg, 4) == (
+        "[b]Progress: 2/4[/b]\n\n"
+        ":star:\t1995\tCatan\n"
+        ":star:\t1999\tBrass\n"
+        ":nostar:\n:nostar:\n"
+    )
+    assert build_old_but_good_post(obg, 1).startswith("[b]Progress: 1/1[/b]")

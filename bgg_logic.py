@@ -1793,6 +1793,21 @@ def old_but_good(games: pd.DataFrame, plays: pd.DataFrame, cutoff_year: int,
 
 
 # ── T23: Favorite Designer ─────────────────────────────────────────────────────
+def build_old_but_good_post(obg: dict, target: int, intro: str = "", links: bool = False,
+                            star=STAR, nostar=NOSTAR) -> str:
+    """BGG post for Old but Good (``old_but_good`` output): ``[b]Progress: played/target[/b]``
+    (played capped at the target), then one row per old game played, in order of
+    first play: :star: + TAB + year published + TAB + name; then one :nostar: row
+    per slot still open."""
+    t = int(target)
+    pl = obg["played"]
+    lines = post_lines(intro, min(len(pl), t), t)
+    for r in pl.itertuples():
+        lines.append(post_row(badge(star), game_ref(r.objectid, r.name, links), r.year))
+    lines += [badge(nostar)] * max(0, t - len(pl))
+    return post_text(lines)
+
+
 DESIGNER_LEVELS = {
     # level: (designers needed with x games each, or designers needed with all owned games)
     "Easy": (1, None), "Normal": (3, None), "Hard": (4, 1), "Extreme": (5, 2), "Obsessed": (7, 3),
