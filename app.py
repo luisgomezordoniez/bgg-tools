@@ -27,7 +27,7 @@ from bgg_logic import (
     SC_MODES, SC_CASUAL, SC_INTERMEDIATE, SC_ANTITHETICAL,
     staircase_progress, staircase_summary, staircase_total, largest_staircase,
     build_staircase_post, lifetime_staircase, build_lifetime_staircase_post,
-    h_index, h_index_plan,
+    h_index, h_index_plan, build_h_index_post,
     DIV_RESTRICTIONS, diversity_games, diversity_filter, cumulative_distinct, diversity_levels,
     MN_ZERO, MN_FIXED, MN_CHECKPOINTS, magic_number, magic_checkpoint,
     DEEP_DIVE_LEVELS, DD_CUSTOM, deep_dive, deep_dive_totals, deep_dive_goal,
@@ -2846,6 +2846,7 @@ with tab_challenges:
                 "Target h (0 = next level)", min_value=0, value=0, step=1, key="hi_target"
             ))
 
+            hi_post = post_settings("hi")
             if load_button("Load H-Index", "btn_hi"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2937,6 +2938,9 @@ with tab_challenges:
                     )
                     _chart_axes(fig_hi)
                     st.plotly_chart(fig_hi, width="stretch")
+                    post_box(build_h_index_post(plan, hi_target, hi_post["intro"], hi_post["links"],
+                                                hi_post["star"], hi_post["nostar"]),
+                             f"h_index_{hi_target}_{hi_set['end'].year}.txt", "hi_post")
 
         # ── DIVERSITY (T16) ───────────────────────────────────────────────────
         with sub_diversity, tab_guard("Diversity"):

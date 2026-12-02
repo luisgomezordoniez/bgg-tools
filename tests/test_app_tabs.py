@@ -555,3 +555,11 @@ def test_staircase_posts_and_lifetime_toggle(app):
     at.number_input(key="sc_top").set_value(4).run()
     post = _post_with(at, "steps[/b]")[0]
     assert post.startswith("[b]Progress: 1/4 steps[/b]") and "step 4 (2 plays, 2 to go)\t[i]Azul[/i]" in post
+
+
+def test_h_index_post(app):
+    at = app
+    at.number_input(key="hi_target").set_value(2).run()
+    click(at, "btn_hi")
+    post = _post_with(at, "[b]Progress:")[0]
+    assert post.startswith("[b]Progress: 1/2[/b]") and ":star: :star:\t2\tAzul" in post

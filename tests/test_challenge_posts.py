@@ -100,3 +100,21 @@ def test_lifetime_staircase_post():
         ":nostar:\tstep 2 (1 plays, 1 to go)\t[i]Brass[/i]\n"
         ":nostar:\tstep 1\n"
     )
+
+
+# ── H-Index ───────────────────────────────────────────────────────────────────
+from bgg_logic import h_index_plan, build_h_index_post  # noqa: E402
+
+
+def test_h_index_post():
+    plan = h_index_plan(pd.Series({1: 5, 2: 2, 3: 0}), 3)
+    plan["name"] = plan["objectid"].map(NAMES)
+    assert build_h_index_post(plan, 3) == (
+        "[b]Progress: 1/3[/b]\n\n"
+        ":star: :star: :star:\t5\tAzul\n"
+        ":star: :star: :nostar:\t2\tBrass\n"
+        ":nostar: :nostar: :nostar:\t0\tCatan\n"
+    )
+    short = h_index_plan(pd.Series({1: 5}), 2)
+    short["name"] = "Azul"
+    assert build_h_index_post(short, 2).endswith(":star: :star:\t5\tAzul\n:nostar: :nostar:\n")

@@ -847,6 +847,20 @@ def h_index_plan(counts: pd.Series, target: int) -> pd.DataFrame:
     return df
 
 
+def build_h_index_post(plan: pd.DataFrame, target: int, intro: str = "", links: bool = False,
+                       star=STAR, nostar=NOSTAR) -> str:
+    """BGG post for H-Index (``h_index_plan`` + ``name``): ``[b]Progress: games at
+    target/target[/b]``, then the top-h games: h stars (:star: per play, up to h) +
+    TAB + plays + TAB + name; missing games are rows of h :nostar: only."""
+    t = int(target)
+    done = int((plan["plays"] >= t).sum()) if len(plan) else 0
+    lines = post_lines(intro, done, t)
+    for r in plan.itertuples():
+        lines.append(post_row(stars(min(r.plays, t), t, star, nostar), game_ref(r.objectid, r.name, links), r.plays))
+    lines += [stars(0, t, star, nostar)] * max(0, t - len(plan))
+    return post_text(lines)
+
+
 # ── T16: Diversity ────────────────────────────────────────────────────────────
 DIV_ALL = "All games"
 DIV_OWNED = "Owned only"
