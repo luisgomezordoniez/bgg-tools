@@ -540,3 +540,18 @@ def test_nxn_post_settings(app):
     at.text_area(key="nxn_post_intro").set_value("My 3x3").run()
     post = _post_with(at, "[b]Progress:")[0]
     assert post.startswith("My 3x3\n") and "[thing=230802][/thing]" in post
+
+
+def test_staircase_posts_and_lifetime_toggle(app):
+    at = app
+    at.number_input(key="sc_n").set_value(2).run()
+    click(at, "btn_sc")
+    assert _post_with(at, "\tstep 2\t")
+    at.toggle(key="sc_set_historical").set_value(True).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.number_input(key="sc_top").value == 2  # Azul: 2 lifetime plays
+    post = _post_with(at, "steps[/b]")[0]
+    assert post.startswith("[b]Progress: 2/2 steps[/b]") and "step 2 (2 plays)\tAzul" in post
+    at.number_input(key="sc_top").set_value(4).run()
+    post = _post_with(at, "steps[/b]")[0]
+    assert post.startswith("[b]Progress: 1/4 steps[/b]") and "step 4 (2 plays, 2 to go)\t[i]Azul[/i]" in post

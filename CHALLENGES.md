@@ -212,6 +212,12 @@ complete staircase, and a chart with the gaps highlighted.
 
 **To confirm:** is the top step always your most-played game? Do expansions count?
 
+**In the app:** the Staircase tab's *Count historical plays* toggle. *Top step to aim for* starts at the
+most-played game's lifetime plays; a higher number aims for a taller staircase. Code: `lifetime_staircase()`.
+**BGG post:** `[b]Progress: filled/top steps[/b]`, then one row per step from the top: :star: or :nostar: +
+TAB + `step s (p plays[, n to go])` + TAB + the game (in italics on a gap). `build_lifetime_staircase_post()`.
+The size-N Staircase post: s stars + TAB + `step s` + TAB + game, from the top (`build_staircase_post()`).
+
 #### H-Index
 **Rules.** Sort the games you've played by number of plays. Your h-index is the
 largest h where your h-th game has at least h plays.

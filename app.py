@@ -26,6 +26,7 @@ from bgg_logic import (
     NXN_AUTO, NXN_DECLARED, nxn_progress, nxn_summary, build_nxn_post,
     SC_MODES, SC_CASUAL, SC_INTERMEDIATE, SC_ANTITHETICAL,
     staircase_progress, staircase_summary, staircase_total, largest_staircase,
+    build_staircase_post, lifetime_staircase, build_lifetime_staircase_post,
     h_index, h_index_plan,
     DIV_RESTRICTIONS, diversity_games, diversity_filter, cumulative_distinct, diversity_levels,
     MN_ZERO, MN_FIXED, MN_CHECKPOINTS, magic_number, magic_checkpoint,
@@ -2667,9 +2668,11 @@ with tab_challenges:
                 "[post generator](https://github.com/vkkoskie/staircase-challenge)."
             )
             sc_set = challenge_settings(
-                "sc", show=["start", "end", "scope", "exclusions"],
+                "sc", show=["start", "end", "historical", "scope", "exclusions"],
                 defaults={"scope": SCOPE_PLAYED}, games=coll,
+                labels={"historical": "Count historical plays (Lifetime Staircase)"},
             )
+            sc_life = bool(sc_set["historical"])
             c1, c2 = st.columns(2)
             with c1:
                 sc_n = int(st.number_input("Size N", min_value=1, max_value=40, value=10, step=1, key="sc_n"))
@@ -2680,7 +2683,21 @@ with tab_challenges:
                          "each counting from the day you declared it. Hardcore: declared games, reordered "
                          "by plays. Antithetical: declared games stay on the step you give them.",
                 )
-            if sc_n < 10:
+            if sc_life:
+                _ap_l = st.session_state.get("all_plays")
+                _pool_l = apply_exclusions(games_in_scope(coll, _ap_l, sc_set["scope"]), sc_set["exclusions"])
+                _life_c = (counts_at(_ap_l, sc_set["end"]) if _ap_l is not None and not _ap_l.empty
+                           else pd.Series(dtype="int64"))
+                _life_c = _life_c[_life_c.index.isin(_pool_l["objectid"])]
+                follow_default("sc_top", int(_life_c.max()) if len(_life_c) else 1)
+                sc_top = int(st.number_input(
+                    "Top step to aim for", min_value=1, step=1, key="sc_top",
+                    help="Starts at your most-played game's lifetime plays. Type a higher number to aim "
+                         "for a taller staircase.",
+                ))
+                st.caption("Lifetime Staircase: games by lifetime plays (up to the end date), most-played "
+                           "on the top step. Size and mode don't apply.")
+            elif sc_n < 10:
                 st.caption("ℹ️ Your first staircase must be at least 10 steps; extra ones can be smaller.")
 
             sc_declared, sc_dates, sc_steps = None, None, None
@@ -2725,12 +2742,34 @@ with tab_challenges:
                         sc_valid = False
                         st.warning("Two games are on the same step: give each game its own step.")
 
+            sc_post = post_settings("sc")
             if load_button("Load Staircase", "btn_sc"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
                 if _problem:
                     getattr(st, _problem[0])(_problem[1])
+                elif sc_life:
+                    names_l = _pool_l.drop_duplicates("objectid").set_index("objectid")["name"]
+                    life = lifetime_staircase(_life_c, sc_top)
+                    life["name"] = life["objectid"].map(names_l)
+                    _gaps = life.loc[~life["filled"], "step"]
+                    metric_cards([
+                        ("🪜 Steps filled", f"{int(life['filled'].sum())}/{sc_top}"),
+                        ("🕳️ First gap", int(_gaps.iloc[0]) if len(_gaps) else "—"),
+                        ("🏆 Largest complete staircase", largest_staircase(_life_c)),
+                    ])
+                    if life["filled"].all():
+                        st.success(f"🎉 Lifetime Staircase complete up to step {sc_top}!")
+                    show = life.assign(bgg_url=life["objectid"].map(
+                        lambda i: None if pd.isna(i) else f"https://boardgamegeek.com/boardgame/{int(i)}"),
+                        ok=life["filled"].map({True: "✅", False: "⬜"}))[
+                        ["step", "ok", "bgg_url", "name", "plays", "needed"]]
+                    show.columns = ["Step", "Filled", "BGG", "Game", "Lifetime plays", "Plays to go"]
+                    st.dataframe(show, width="stretch", hide_index=True, column_config={"BGG": LINK_COL})
+                    post_box(build_lifetime_staircase_post(life, sc_post["intro"], sc_post["links"],
+                                                           sc_post["star"], sc_post["nostar"]),
+                             f"lifetime_staircase_{sc_set['end'].year}.txt", "sc_life_post")
                 elif sc_mode != SC_CASUAL and not sc_declared:
                     st.warning("Declare your games first.")
                 elif not sc_valid:
@@ -2785,6 +2824,9 @@ with tab_challenges:
                     show.columns = ["Step", "BGG", "Game", "Plays", "Needed"]
                     st.dataframe(show, width="stretch", hide_index=True,
                                  column_config={"BGG": LINK_COL})
+                    post_box(build_staircase_post(prog, sc_n, sc_post["intro"], sc_post["links"],
+                                                  sc_post["star"], sc_post["nostar"]),
+                             f"staircase_{sc_n}_{sc_set['start'].year}.txt", "sc_post")
 
         # ── H-INDEX (T15) ─────────────────────────────────────────────────────
         with sub_hindex, tab_guard("H-Index"):

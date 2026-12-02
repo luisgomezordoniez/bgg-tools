@@ -58,3 +58,45 @@ def test_nxn_post():
     linked = build_nxn_post(prog, 3, intro="My 3x3", links=True, star=1, nostar=2)
     assert linked.startswith("My 3x3\n\n[b]Progress: 4/9[/b]\n\n")
     assert "[microbadge=1] [microbadge=1] [microbadge=1]\t3\t[thing=1][/thing]" in linked
+
+
+# ── Staircase ─────────────────────────────────────────────────────────────────
+from bgg_logic import (  # noqa: E402
+    staircase_progress, build_staircase_post, lifetime_staircase, build_lifetime_staircase_post,
+)
+
+NAMES = {1: "Azul", 2: "Brass", 3: "Catan", 4: "Dune"}
+
+
+def test_staircase_post():
+    plays = plays_of([("2026-01-02", 1, 3), ("2026-02-01", 2, 1)])
+    prog = staircase_progress(plays, [1, 2], "2026-01-01", "2026-12-31", n=3)
+    prog["name"] = prog["objectid"].map(NAMES)
+    assert build_staircase_post(prog, 3) == (
+        "[b]Progress: 4/6[/b]\n\n"
+        ":star: :star: :star:\tstep 3\tAzul\n"
+        ":star: :nostar:\tstep 2\tBrass\n"
+        ":nostar:\tstep 1\n"
+    )
+
+
+def test_lifetime_staircase_rows_and_higher_top():
+    counts = pd.Series({1: 5, 2: 3, 3: 3, 4: 1})
+    rows = lifetime_staircase(counts)
+    assert rows["step"].tolist() == [5, 4, 3, 2, 1]
+    assert rows["objectid"].tolist()[:4] == [1, 2, 3, 4] and pd.isna(rows["objectid"].iloc[4])
+    assert rows["filled"].tolist() == [True, False, True, False, False]
+    assert rows["needed"].tolist() == [0, 1, 0, 1, 1]
+    higher = lifetime_staircase(counts, top=6)  # aim higher: Azul's 5 is short of step 6
+    assert higher["step"].iloc[0] == 6 and higher["needed"].iloc[0] == 1 and len(higher) == 6
+
+
+def test_lifetime_staircase_post():
+    rows = lifetime_staircase(pd.Series({1: 3, 2: 1}))
+    rows["name"] = rows["objectid"].map(NAMES)
+    assert build_lifetime_staircase_post(rows) == (
+        "[b]Progress: 1/3 steps[/b]\n\n"
+        ":star:\tstep 3 (3 plays)\tAzul\n"
+        ":nostar:\tstep 2 (1 plays, 1 to go)\t[i]Brass[/i]\n"
+        ":nostar:\tstep 1\n"
+    )

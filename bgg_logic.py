@@ -747,6 +747,59 @@ def staircase_summary(progress: pd.DataFrame, n: int) -> dict:
     }
 
 
+def build_staircase_post(progress: pd.DataFrame, n: int, intro: str = "", links: bool = False,
+                         star=STAR, nostar=NOSTAR) -> str:
+    """BGG post for a size-N Staircase (``staircase_progress`` + ``name``):
+    ``[b]Progress: counted/N(N+1)/2[/b]``, then one row per step from the top:
+    s stars + TAB + "step s" + TAB + name (no name on an empty step)."""
+    s = staircase_summary(progress, n)
+    lines = post_lines(intro, s["counted"], s["total"])
+    for r in progress.itertuples():
+        name = "" if pd.isna(r.objectid) else game_ref(r.objectid, r.name, links)
+        lines.append(post_row(stars(r.counted, r.step, star, nostar), name, f"step {r.step}"))
+    return post_text(lines)
+
+
+def lifetime_staircase(counts: pd.Series, top: int | None = None) -> pd.DataFrame:
+    """The Lifetime Staircase (T32): games by lifetime plays, most first (ties:
+    lower objectid), the k-th game on step ``top − k + 1``. ``top`` defaults to the
+    most-played game's count; a higher top is a staircase to aim for.
+
+    One row per step from ``top`` down to 1: ``step``, ``objectid`` (NA past the
+    last game), ``plays``, ``filled`` (plays ≥ step) and ``needed`` (plays to go)."""
+    c = counts[counts > 0] if counts is not None else pd.Series(dtype="int64")
+    order = sorted(((int(g), int(n)) for g, n in c.items()), key=lambda x: (-x[1], x[0]))
+    top = int(top) if top else (order[0][1] if order else 0)
+    rows = []
+    for k, step in enumerate(range(top, 0, -1)):
+        gid, p = order[k] if k < len(order) else (None, 0)
+        rows.append({"step": step, "objectid": gid, "plays": p})
+    out = pd.DataFrame(rows, columns=["step", "objectid", "plays"])
+    out["objectid"] = out["objectid"].astype("Int64")
+    out["plays"] = out["plays"].astype("int64")
+    out["filled"] = out["plays"] >= out["step"]
+    out["needed"] = (out["step"] - out["plays"]).clip(lower=0).astype("int64")
+    return out
+
+
+def build_lifetime_staircase_post(rows: pd.DataFrame, intro: str = "", links: bool = False,
+                                  star=STAR, nostar=NOSTAR) -> str:
+    """BGG post for the Lifetime Staircase (``lifetime_staircase`` + ``name``):
+    ``[b]Progress: filled/top steps[/b]``, then one row per step from the top: one
+    symbol + TAB + "step s (p plays)" + TAB + name; a gap shows ":nostar:", the
+    plays still needed, and the game that would fill it in italics."""
+    lines = post_lines(intro, int(rows["filled"].sum()), len(rows), " steps")
+    for r in rows.itertuples():
+        if pd.isna(r.objectid):
+            lines.append(post_row(nostar, "", f"step {r.step}"))
+        elif r.filled:
+            lines.append(post_row(star, game_ref(r.objectid, r.name, links), f"step {r.step} ({r.plays} plays)"))
+        else:
+            lines.append(post_row(nostar, f"[i]{game_ref(r.objectid, r.name, links)}[/i]",
+                                  f"step {r.step} ({r.plays} plays, {r.needed} to go)"))
+    return post_text(lines)
+
+
 def largest_staircase(counts) -> int:
     """Largest N where the k-th most-played game has at least N − k + 1 plays, for every k ≤ N.
 
@@ -1237,8 +1290,8 @@ def game_ref(objectid, name, links: bool = False) -> str:
 def post_row(symbols: str, name: str, extra=None) -> str:
     """One game row of a challenge post: symbols + TAB + extra info + TAB + name
     (no extra column when ``extra`` is None or empty)."""
-    cells = [symbols] + ([str(extra)] if extra not in (None, "") else []) + [name]
-    return "\t".join(cells)
+    cells = [symbols] + ([str(extra)] if extra not in (None, "") else []) + [name or ""]
+    return "\t".join(cells).rstrip("\t")
 
 
 def post_lines(intro: str, done: int, total: int, suffix: str = "") -> list:
