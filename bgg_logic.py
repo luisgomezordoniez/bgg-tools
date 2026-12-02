@@ -366,10 +366,21 @@ def microbadge(badge_id) -> str:
     return f"[microbadge={int(badge_id)}]"
 
 
-def badge_strip(parts, length: int | None = None, fill=None) -> str:
-    """A row of microbadges separated by spaces.
+def badge(b) -> str:
+    """A badge as BBCode: a number (or digits) is a microbadge id, anything else
+    is used as it is (an emoji code such as ``:star:``)."""
+    if isinstance(b, bool):
+        raise TypeError("badge must be a microbadge id or an emoji code")
+    if isinstance(b, int) or (isinstance(b, str) and b.strip().isdigit()):
+        return microbadge(int(b))
+    return str(b)
 
-    ``parts`` is ``[(badge_id, count), ...]`` in order. Negative counts count as 0.
+
+def badge_strip(parts, length: int | None = None, fill=None) -> str:
+    """A row of badges separated by spaces.
+
+    ``parts`` is ``[(badge, count), ...]`` in order; a badge is a microbadge id
+    or an emoji code like ``:star:`` (see ``badge``). Negative counts count as 0.
     With ``length``, the strip is cut to at most ``length`` badges and, when
     ``fill`` is given, padded with ``fill`` badges up to ``length``.
     Reusable for any slot-style challenge post (Five and Dime, NxN, Staircase).
@@ -381,7 +392,7 @@ def badge_strip(parts, length: int | None = None, fill=None) -> str:
         ids = ids[: max(0, int(length))]
         if fill is not None:
             ids += [fill] * (int(length) - len(ids))
-    return " ".join(microbadge(i) for i in ids)
+    return " ".join(badge(i) for i in ids)
 
 
 FD_BADGES = {"before_period": 54120, "in_period": 54118, "new_game": 54126, "slot": 54116}
@@ -1196,10 +1207,38 @@ def thing_tag(objectid) -> str:
     return f"[thing={int(objectid)}][/thing]"
 
 
-def stars(done: int, total: int) -> str:
-    """``done`` :star: then :nostar: up to ``total``, separated by spaces."""
+def stars(done: int, total: int, star=STAR, nostar=NOSTAR) -> str:
+    """``done`` :star: then :nostar: up to ``total``, separated by spaces.
+    ``star`` / ``nostar`` may be emoji codes or microbadge ids."""
     done = max(0, min(int(done), int(total)))
-    return " ".join([STAR] * done + [NOSTAR] * (int(total) - done))
+    return badge_strip([(star, done)], length=int(total), fill=nostar)
+
+
+def game_ref(objectid, name, links: bool = False) -> str:
+    """How a post names a game: its name, or a ``[thing=ID][/thing]`` link."""
+    return thing_tag(objectid) if links else str(name)
+
+
+def post_row(symbols: str, name: str, extra=None) -> str:
+    """One game row of a challenge post: symbols + TAB + extra info + TAB + name
+    (no extra column when ``extra`` is None or empty)."""
+    cells = [symbols] + ([str(extra)] if extra not in (None, "") else []) + [name]
+    return "\t".join(cells)
+
+
+def post_lines(intro: str, done: int, total: int, suffix: str = "") -> list:
+    """The top of a challenge post: optional intro + a blank line, then
+    ``[b]Progress: done/total[/b]`` (``suffix`` inside the bold) and a blank line."""
+    lines = [intro.strip(), ""] if intro and intro.strip() else []
+    return lines + [f"[b]Progress: {int(done)}/{int(total)}{suffix}[/b]", ""]
+
+
+def post_text(lines: list) -> str:
+    """Join post lines, dropping trailing blank lines, ending with a newline."""
+    lines = list(lines)
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"
 
 
 def first_play_dates(plays: pd.DataFrame, start=None, end=None,

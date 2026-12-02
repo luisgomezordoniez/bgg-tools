@@ -42,7 +42,7 @@ from bgg_logic import (
     game_links, fcm_challenge, fcm_summary, fcm_games,
     through_the_years, build_through_the_years_post, OLD_BUT_GOOD_LEVELS, old_but_good,
     DESIGNER_LEVELS, FDZ_EACH, FDZ_ALL, designer_options, designer_progress, designer_summary,
-    build_designer_post,
+    build_designer_post, STAR, NOSTAR,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -512,6 +512,24 @@ def post_intro(key: str) -> str:
         help="Your own words at the top of the 📋 BGG post, e.g. which level you're aiming for. "
              "Leave it empty for no intro.",
     )
+
+
+def post_settings(key: str) -> dict:
+    """The 📋 BGG post settings of the Part 2 posts: Intro, names or [thing] links,
+    and the done / to-do symbols (emoji codes like :star: or microbadge ids)."""
+    with st.expander("📋 BGG post settings"):
+        intro = post_intro(key)
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            links = st.checkbox("Game names as BGG links", value=False, key=f"{key}_post_links",
+                                help="Off: plain names. On: [thing=ID][/thing], which BGG shows as a link.")
+        with c2:
+            star = st.text_input("Done symbol", value=STAR, key=f"{key}_post_star",
+                                 help="An emoji code such as :star:, or a microbadge id such as 39148.")
+        with c3:
+            nostar = st.text_input("To-do symbol", value=NOSTAR, key=f"{key}_post_nostar")
+    return {"intro": intro, "links": links, "star": star.strip() or STAR, "nostar": nostar.strip() or NOSTAR}
+
 
 LINK_COL = st.column_config.LinkColumn("BGG", display_text="🔗", width="small")
 
