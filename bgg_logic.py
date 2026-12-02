@@ -1710,6 +1710,31 @@ def fcm_summary(items: pd.DataFrame, per_item: int = 1) -> dict:
             "items": len(items), "played": len(played)}
 
 
+def build_fcm_post(items: pd.DataFrame, per_item: int, target: int, intro: str = "", links: bool = False,
+                   star=STAR, nostar=NOSTAR, max_candidates: int = 3) -> str:
+    """BGG post for Families / Categories / Mechanics (``fcm_challenge`` output):
+    ``[b]Progress: games placed/level target[/b]``, then one ``[b]item[/b]`` section
+    per item that has a placed game or an unplayed option (most placed first): a
+    :star: + TAB + name row per placed game, then :nostar: rows up to ``per_item``;
+    the first empty slot lists up to ``max_candidates`` options in italics."""
+    s = fcm_summary(items, int(per_item))
+    lines = post_lines(intro, s["placed"], int(target))
+    if items is None or items.empty:
+        return post_text(lines)
+    for r in items.itertuples():
+        if not r.n_placed and not r.n_options:
+            continue
+        lines.append(f"[b]{r.item}[/b]")
+        for g, n in zip(r.placed, r.placed_names):
+            lines.append(post_row(badge(star), game_ref(g, n, links)))
+        for k in range(max(0, int(per_item) - int(r.n_placed))):
+            cand = ", ".join(game_ref(g, n, links) for g, n in
+                             list(zip(r.options, r.option_names))[:max_candidates]) if k == 0 else ""
+            lines.append(post_row(badge(nostar), f"[i]{cand}[/i]" if cand else ""))
+        lines.append("")
+    return post_text(lines)
+
+
 def _game_years(games: pd.DataFrame) -> pd.Series:
     """``objectid`` → year published (int) for games with a known year."""
     if games is None or games.empty:

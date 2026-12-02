@@ -42,7 +42,7 @@ from bgg_logic import (
     play_purge_list, build_play_purge_post, purge_cutoff as purge_cutoff_date,
     default_challenge_year, play_streaks,
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
-    game_links, fcm_challenge, fcm_summary, fcm_games,
+    game_links, fcm_challenge, fcm_summary, fcm_games, build_fcm_post,
     through_the_years, build_through_the_years_post, OLD_BUT_GOOD_LEVELS, old_but_good,
     build_old_but_good_post,
     DESIGNER_LEVELS, FDZ_EACH, FDZ_ALL, designer_options, designer_progress, designer_summary,
@@ -3446,6 +3446,7 @@ with tab_challenges:
                     help="Families about how the game is listed rather than the game: "
                          + ", ".join(FCM_META_FAMILIES) + " (e.g. \"Digital Implementations: Board Game Arena\").",
                 )
+            fcm_post = post_settings("fcm")
             if load_button("Load Families / Categories / Mechanics", "btn_fcm"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -3519,6 +3520,9 @@ with tab_challenges:
                             "Placed in": fcm_g["placed_in"].replace("", "— (not placed)"),
                             f"Other possible {_word}": fcm_g["other_items"].map(lambda x: ", ".join(x) or "—"),
                         }), width="stretch", hide_index=True)
+                        post_box(build_fcm_post(fcm_items, int(fcm_per), fcm_target, fcm_post["intro"],
+                                                fcm_post["links"], fcm_post["star"], fcm_post["nostar"]),
+                                 f"{_word}_{fcm_set['start'].year}.txt", "fcm_post")
 
         # ── THROUGH THE YEARS (T24) ────────────────────────────────────────────
         with sub_tty, tab_guard("Through the Years"):

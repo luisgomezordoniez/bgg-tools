@@ -174,3 +174,20 @@ def test_old_but_good_post():
         ":nostar:\n:nostar:\n"
     )
     assert build_old_but_good_post(obg, 1).startswith("[b]Progress: 1/1[/b]")
+
+
+# ── Families / Categories / Mechanics ─────────────────────────────────────────
+from bgg_logic import fcm_challenge, build_fcm_post  # noqa: E402
+
+
+def test_fcm_post_sections_slots_and_candidates():
+    scope = pd.DataFrame({"objectid": [1, 2, 3, 4], "name": ["Azul", "Brass", "Catan", "Dune"], "own": True})
+    links = {1: ("Tiles",), 2: ("Tiles", "Trains"), 3: ("Dice",), 4: ("Dice",)}
+    plays = plays_of([("2026-01-02", 1, 1), ("2026-02-01", 2, 1)])
+    items = fcm_challenge(scope, links, plays, "2026-01-01", "2026-12-31")
+    post = build_fcm_post(items, 2, 25)
+    assert post.startswith("[b]Progress: 2/25[/b]\n\n")
+    sections = post.split("\n\n")[1:]
+    assert sections[0] in ("[b]Tiles[/b]\n:star:\tAzul\n:nostar:", "[b]Tiles[/b]\n:star:\tAzul\n:star:\tBrass")
+    assert "[b]Dice[/b]\n:nostar:\t[i]Catan, Dune[/i]\n:nostar:" in post
+    assert build_fcm_post(items, 1, 25, links=True).count("[thing=") >= 3

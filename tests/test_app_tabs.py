@@ -585,3 +585,11 @@ def test_old_but_good_post(app):
     click(at, "btn_obg")
     post = _post_with(at, "[b]Progress:")[0]
     assert post.startswith("[b]Progress: 2/18[/b]") and ":star:\t1999\tRa" in post
+
+
+def test_fcm_post(app):
+    at = app
+    at.radio(key="fcm_kind").set_value("Mechanic").run()
+    click(at, "btn_fcm")
+    post = _post_with(at, "[b]Progress:")[0]
+    assert post.startswith("[b]Progress: 3/25[/b]") and "[b]Set Collection[/b]\n:star:\tAzul" in post
