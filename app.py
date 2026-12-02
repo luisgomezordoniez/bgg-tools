@@ -30,7 +30,8 @@ from bgg_logic import (
     h_index, h_index_plan, build_h_index_post,
     DIV_RESTRICTIONS, diversity_games, diversity_filter, cumulative_distinct, diversity_levels,
     build_diversity_post,
-    MN_ZERO, MN_FIXED, MN_CHECKPOINTS, magic_number, magic_checkpoint,
+    MN_ZERO, MN_FIXED, MN_CHECKPOINTS, magic_number, magic_checkpoint, build_magic_number_post,
+    first_play_dates,
     DEEP_DIVE_LEVELS, DD_CUSTOM, deep_dive, deep_dive_totals, deep_dive_goal,
     expansion_base_links, expansions_challenge,
     details_frame, unowned_played_ids, played_extra_games, apply_thing_years,
@@ -3091,6 +3092,7 @@ with tab_challenges:
                 format_func=lambda i: _mn_names.get(i, str(i)), key="mn_priority",
             )
 
+            mn_post = post_settings("mn")
             if load_button("Load Magic Number", "btn_mn"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -3153,6 +3155,10 @@ with tab_challenges:
                         show.columns = ["BGG", "Game"]
                         st.dataframe(show, width="stretch", hide_index=True,
                                      column_config={"BGG": LINK_COL})
+                    post_box(build_magic_number_post(
+                        mn, cp["target"], _mn_names, first_play_dates(_ap, mn_set["start"], mn_set["end"]),
+                        mn_post["intro"], mn_post["links"], mn_post["star"], mn_post["nostar"]),
+                        f"magic_number_{mn_set['start'].year}.txt", "mn_post")
 
         # ── DEEP DIVE (T18) ───────────────────────────────────────────────────
         with sub_deepdive, tab_guard("Deep Dive"):

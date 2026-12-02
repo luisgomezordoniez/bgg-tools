@@ -1030,6 +1030,28 @@ def magic_checkpoint(at_start: int, now: int, checkpoint: str, fixed: int | None
             "reduction_pct": reduction}
 
 
+def build_magic_number_post(mn: dict, target: int, names: dict, first_plays: pd.Series | None = None,
+                            intro: str = "", links: bool = False, star=STAR, nostar=NOSTAR) -> str:
+    """BGG post for Magic Number (``magic_number`` output, the checkpoint ``target``):
+    ``[b]Progress: played/needed[/b]`` (needed = start number − target), a line
+    "Magic Number: start → now (checkpoint ≤ target)", then the games played since
+    the start: :star: + TAB + first play ("Feb 19") + TAB + name, in order of first
+    play, and the games still unplayed: :nostar: + TAB + name, by name."""
+    first = first_plays if first_plays is not None else pd.Series(dtype="datetime64[ns]")
+    start_n, now_n = len(mn["at_start"]), len(mn["now"])
+    need = max(0, start_n - int(target))
+    lines = post_lines(intro, min(len(mn["played_since"]), need) if need else len(mn["played_since"]), need)
+    lines[-1:] = [f"Magic Number: {start_n} → {now_n} (checkpoint ≤ {int(target)})", ""]
+    name = lambda g: game_ref(g, names.get(g, g), links)  # noqa: E731
+    done = sorted(mn["played_since"], key=lambda g: (first.get(g, pd.Timestamp.max), str(names.get(g, g)).lower()))
+    for g in done:
+        d = first.get(g)
+        lines.append(post_row(badge(star), name(g), f"{d:%b %d}" if d is not None and not pd.isna(d) else ""))
+    for g in sorted(mn["now"], key=lambda g: str(names.get(g, g)).lower()):
+        lines.append(post_row(badge(nostar), name(g)))
+    return post_text(lines)
+
+
 # ── T18: Deep Dive ────────────────────────────────────────────────────────────
 DD_QUARTER, DD_CENTURY, DD_MILLENNIUM = 25, 100, 1000
 DD_CUSTOM = "Custom"

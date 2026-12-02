@@ -139,3 +139,21 @@ def test_diversity_post_tags_and_slots():
         ":nostar: :nostar:\n"
     )
     assert "Slots left" not in build_diversity_post(g, 3)
+
+
+# ── Magic Number ──────────────────────────────────────────────────────────────
+from bgg_logic import magic_number, magic_checkpoint, first_play_dates, build_magic_number_post  # noqa: E402
+
+
+def test_magic_number_post():
+    plays = plays_of([("2025-01-01", 1, 1), ("2026-03-02", 2, 1), ("2026-01-20", 3, 2)])
+    mn = magic_number([1, 2, 3, 4], plays, "2026-01-01", None)  # start: 2, 3, 4 unplayed
+    cp = magic_checkpoint(len(mn["at_start"]), len(mn["now"]), "Reach 0")
+    post = build_magic_number_post(mn, cp["target"], NAMES, first_play_dates(plays, "2026-01-01", "2026-12-31"))
+    assert post == (
+        "[b]Progress: 2/3[/b]\n"
+        "Magic Number: 3 → 1 (checkpoint ≤ 0)\n\n"
+        ":star:\tJan 20\tCatan\n"
+        ":star:\tMar 02\tBrass\n"
+        ":nostar:\tDune\n"
+    )

@@ -570,3 +570,11 @@ def test_diversity_post(app):
     click(at, "btn_dv")
     post = _post_with(at, "Slots left")[0]
     assert post.startswith("[b]Progress: 4/100[/b]") and ":star:\tNTM\tRa" in post
+
+
+def test_magic_number_post(app):
+    at = app
+    at.date_input(key="mn_set_start").set_value(dt.date(2026, 1, 1)).run()
+    click(at, "btn_mn")
+    post = _post_with(at, "Magic Number:")[0]
+    assert post.startswith("[b]Progress: 3/3[/b]") and ":star:\tJan 05\tRa" in post
