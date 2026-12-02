@@ -23,12 +23,15 @@ from bgg_logic import (
     milestones_in_period, closest_to_targets,
     FIVE_AND_DIME_LEVELS, FD_OBSESSED, FD_CUSTOM, five_and_dime_goal,
     FD_BADGES, FD_BADGE_LEGEND, build_five_and_dime_post,
-    NXN_AUTO, NXN_DECLARED, nxn_progress, nxn_summary,
+    NXN_AUTO, NXN_DECLARED, nxn_progress, nxn_summary, build_nxn_post,
     SC_MODES, SC_CASUAL, SC_INTERMEDIATE, SC_ANTITHETICAL,
     staircase_progress, staircase_summary, staircase_total, largest_staircase,
-    h_index, h_index_plan,
+    build_staircase_post, lifetime_staircase, build_lifetime_staircase_post,
+    h_index, h_index_plan, build_h_index_post,
     DIV_RESTRICTIONS, diversity_games, diversity_filter, cumulative_distinct, diversity_levels,
-    MN_ZERO, MN_FIXED, MN_CHECKPOINTS, magic_number, magic_checkpoint,
+    build_diversity_post,
+    MN_ZERO, MN_FIXED, MN_CHECKPOINTS, magic_number, magic_checkpoint, build_magic_number_post,
+    first_play_dates,
     DEEP_DIVE_LEVELS, DD_CUSTOM, deep_dive, deep_dive_totals, deep_dive_goal,
     expansion_base_links, expansions_challenge,
     details_frame, unowned_played_ids, played_extra_games, apply_thing_years,
@@ -37,12 +40,13 @@ from bgg_logic import (
     build_centuries_post, EXPANSION_LEVELS, expansions_played, build_expansions_post,
     CAL_BADGES, CAL_BADGE_LEGEND, play_calendar_days, play_calendar_goal, build_play_calendar_post,
     play_purge_list, build_play_purge_post, purge_cutoff as purge_cutoff_date,
-    default_challenge_year, play_streaks,
+    default_challenge_year, play_streaks, build_played_each_year_post,
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
-    game_links, fcm_challenge, fcm_summary, fcm_games,
+    game_links, fcm_challenge, fcm_summary, fcm_games, build_fcm_post,
     through_the_years, build_through_the_years_post, OLD_BUT_GOOD_LEVELS, old_but_good,
+    build_old_but_good_post,
     DESIGNER_LEVELS, FDZ_EACH, FDZ_ALL, designer_options, designer_progress, designer_summary,
-    build_designer_post,
+    build_designer_post, STAR, NOSTAR,
 )
 
 # ── Page config ────────────────────────────────────────────────────────────────
@@ -512,6 +516,24 @@ def post_intro(key: str) -> str:
         help="Your own words at the top of the 📋 BGG post, e.g. which level you're aiming for. "
              "Leave it empty for no intro.",
     )
+
+
+def post_settings(key: str) -> dict:
+    """The 📋 BGG post settings of the Part 2 posts: Intro, names or [thing] links,
+    and the done / to-do symbols (emoji codes like :star: or microbadge ids)."""
+    with st.expander("📋 BGG post settings"):
+        intro = post_intro(key)
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            links = st.checkbox("Game names as BGG links", value=False, key=f"{key}_post_links",
+                                help="Off: plain names. On: [thing=ID][/thing], which BGG shows as a link.")
+        with c2:
+            star = st.text_input("Done symbol", value=STAR, key=f"{key}_post_star",
+                                 help="An emoji code such as :star:, or a microbadge id such as 39148.")
+        with c3:
+            nostar = st.text_input("To-do symbol", value=NOSTAR, key=f"{key}_post_nostar")
+    return {"intro": intro, "links": links, "star": star.strip() or STAR, "nostar": nostar.strip() or NOSTAR}
+
 
 LINK_COL = st.column_config.LinkColumn("BGG", display_text="🔗", width="small")
 
@@ -2447,6 +2469,18 @@ with tab_challenges:
                 py_not_yet = st.checkbox(f"Only games not played yet in {py_year}", value=False,
                                          key="py_not_yet")
 
+            c1, c2 = st.columns(2)
+            with c1:
+                py_post_n = int(st.number_input(
+                    "BGG post: streak of N years", min_value=1, value=4, step=1, key="py_post_n",
+                    help=f"The post lists the games played every year for N+ years up to {py_year - 1}.",
+                ))
+            with c2:
+                py_post_m = int(st.number_input(
+                    "BGG post: at least M games (0 = all of them)", min_value=0, value=0, step=1,
+                    key="py_post_m",
+                ))
+            py_post = post_settings("py")
             if load_button("Load year breakdown", "btn_peryear"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2547,6 +2581,11 @@ with tab_challenges:
                         )
                         _chart_axes(fig_py)
                         st.plotly_chart(fig_py, width="stretch")
+                        _py_names = dict(zip(owned_py["objectid"].astype(int), owned_py["name"]))
+                        post_box(build_played_each_year_post(
+                            _streaks, _this_year, _py_names, py_year, py_post_n, py_post_m or None,
+                            py_post["intro"], py_post["links"], py_post["star"], py_post["nostar"]),
+                            f"played_each_year_{py_year}.txt", "py_post")
 
         # ── NxN (T13) ─────────────────────────────────────────────────────────
         with sub_nxn, tab_guard("NxN"):
@@ -2581,6 +2620,7 @@ with tab_challenges:
                     key="nxn_declared",
                 )
 
+            nxn_post = post_settings("nxn")
             if load_button("Load NxN", "btn_nxn"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2634,6 +2674,9 @@ with tab_challenges:
                             ),
                         },
                     )
+                    post_box(build_nxn_post(prog, nxn_n, nxn_post["intro"], nxn_post["links"],
+                                            nxn_post["star"], nxn_post["nostar"]),
+                             f"nxn_{nxn_n}x{nxn_n}_{nxn_set['start'].year}.txt", "nxn_post")
 
         # ── STAIRCASE (T14) ───────────────────────────────────────────────────
         with sub_stair, tab_guard("Staircase"):
@@ -2645,9 +2688,11 @@ with tab_challenges:
                 "[post generator](https://github.com/vkkoskie/staircase-challenge)."
             )
             sc_set = challenge_settings(
-                "sc", show=["start", "end", "scope", "exclusions"],
+                "sc", show=["start", "end", "historical", "scope", "exclusions"],
                 defaults={"scope": SCOPE_PLAYED}, games=coll,
+                labels={"historical": "Count historical plays (Lifetime Staircase)"},
             )
+            sc_life = bool(sc_set["historical"])
             c1, c2 = st.columns(2)
             with c1:
                 sc_n = int(st.number_input("Size N", min_value=1, max_value=40, value=10, step=1, key="sc_n"))
@@ -2658,7 +2703,21 @@ with tab_challenges:
                          "each counting from the day you declared it. Hardcore: declared games, reordered "
                          "by plays. Antithetical: declared games stay on the step you give them.",
                 )
-            if sc_n < 10:
+            if sc_life:
+                _ap_l = st.session_state.get("all_plays")
+                _pool_l = apply_exclusions(games_in_scope(coll, _ap_l, sc_set["scope"]), sc_set["exclusions"])
+                _life_c = (counts_at(_ap_l, sc_set["end"]) if _ap_l is not None and not _ap_l.empty
+                           else pd.Series(dtype="int64"))
+                _life_c = _life_c[_life_c.index.isin(_pool_l["objectid"])]
+                follow_default("sc_top", int(_life_c.max()) if len(_life_c) else 1)
+                sc_top = int(st.number_input(
+                    "Top step to aim for", min_value=1, step=1, key="sc_top",
+                    help="Starts at your most-played game's lifetime plays. Type a higher number to aim "
+                         "for a taller staircase.",
+                ))
+                st.caption("Lifetime Staircase: games by lifetime plays (up to the end date), most-played "
+                           "on the top step. Size and mode don't apply.")
+            elif sc_n < 10:
                 st.caption("ℹ️ Your first staircase must be at least 10 steps; extra ones can be smaller.")
 
             sc_declared, sc_dates, sc_steps = None, None, None
@@ -2703,12 +2762,34 @@ with tab_challenges:
                         sc_valid = False
                         st.warning("Two games are on the same step: give each game its own step.")
 
+            sc_post = post_settings("sc")
             if load_button("Load Staircase", "btn_sc"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
                 if _problem:
                     getattr(st, _problem[0])(_problem[1])
+                elif sc_life:
+                    names_l = _pool_l.drop_duplicates("objectid").set_index("objectid")["name"]
+                    life = lifetime_staircase(_life_c, sc_top)
+                    life["name"] = life["objectid"].map(names_l)
+                    _gaps = life.loc[~life["filled"], "step"]
+                    metric_cards([
+                        ("🪜 Steps filled", f"{int(life['filled'].sum())}/{sc_top}"),
+                        ("🕳️ First gap", int(_gaps.iloc[0]) if len(_gaps) else "—"),
+                        ("🏆 Largest complete staircase", largest_staircase(_life_c)),
+                    ])
+                    if life["filled"].all():
+                        st.success(f"🎉 Lifetime Staircase complete up to step {sc_top}!")
+                    show = life.assign(bgg_url=life["objectid"].map(
+                        lambda i: None if pd.isna(i) else f"https://boardgamegeek.com/boardgame/{int(i)}"),
+                        ok=life["filled"].map({True: "✅", False: "⬜"}))[
+                        ["step", "ok", "bgg_url", "name", "plays", "needed"]]
+                    show.columns = ["Step", "Filled", "BGG", "Game", "Lifetime plays", "Plays to go"]
+                    st.dataframe(show, width="stretch", hide_index=True, column_config={"BGG": LINK_COL})
+                    post_box(build_lifetime_staircase_post(life, sc_post["intro"], sc_post["links"],
+                                                           sc_post["star"], sc_post["nostar"]),
+                             f"lifetime_staircase_{sc_set['end'].year}.txt", "sc_life_post")
                 elif sc_mode != SC_CASUAL and not sc_declared:
                     st.warning("Declare your games first.")
                 elif not sc_valid:
@@ -2763,6 +2844,9 @@ with tab_challenges:
                     show.columns = ["Step", "BGG", "Game", "Plays", "Needed"]
                     st.dataframe(show, width="stretch", hide_index=True,
                                  column_config={"BGG": LINK_COL})
+                    post_box(build_staircase_post(prog, sc_n, sc_post["intro"], sc_post["links"],
+                                                  sc_post["star"], sc_post["nostar"]),
+                             f"staircase_{sc_n}_{sc_set['start'].year}.txt", "sc_post")
 
         # ── H-INDEX (T15) ─────────────────────────────────────────────────────
         with sub_hindex, tab_guard("H-Index"):
@@ -2782,6 +2866,7 @@ with tab_challenges:
                 "Target h (0 = next level)", min_value=0, value=0, step=1, key="hi_target"
             ))
 
+            hi_post = post_settings("hi")
             if load_button("Load H-Index", "btn_hi"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2873,6 +2958,9 @@ with tab_challenges:
                     )
                     _chart_axes(fig_hi)
                     st.plotly_chart(fig_hi, width="stretch")
+                    post_box(build_h_index_post(plan, hi_target, hi_post["intro"], hi_post["links"],
+                                                hi_post["star"], hi_post["nostar"]),
+                             f"h_index_{hi_target}_{hi_set['end'].year}.txt", "hi_post")
 
         # ── DIVERSITY (T16) ───────────────────────────────────────────────────
         with sub_diversity, tab_guard("Diversity"):
@@ -2918,6 +3006,7 @@ with tab_challenges:
                          "(standalone expansions can't be told apart yet).",
                 )
 
+            dv_post = post_settings("dv")
             if load_button("Load Diversity", "btn_dv"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2987,6 +3076,9 @@ with tab_challenges:
                     show.columns = ["BGG", "Game", "First play in period", "Plays", "Tags"]
                     st.dataframe(show, width="stretch", hide_index=True,
                                  column_config={"BGG": LINK_COL})
+                    post_box(build_diversity_post(dv, target, dv_post["intro"], dv_post["links"],
+                                                  dv_post["star"], dv_post["nostar"]),
+                             f"diversity_{dv_set['start'].year}.txt", "dv_post")
 
         # ── MAGIC NUMBER (T17) ────────────────────────────────────────────────
         with sub_magic, tab_guard("Magic Number"):
@@ -3018,6 +3110,7 @@ with tab_challenges:
                 format_func=lambda i: _mn_names.get(i, str(i)), key="mn_priority",
             )
 
+            mn_post = post_settings("mn")
             if load_button("Load Magic Number", "btn_mn"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -3080,6 +3173,10 @@ with tab_challenges:
                         show.columns = ["BGG", "Game"]
                         st.dataframe(show, width="stretch", hide_index=True,
                                      column_config={"BGG": LINK_COL})
+                    post_box(build_magic_number_post(
+                        mn, cp["target"], _mn_names, first_play_dates(_ap, mn_set["start"], mn_set["end"]),
+                        mn_post["intro"], mn_post["links"], mn_post["star"], mn_post["nostar"]),
+                        f"magic_number_{mn_set['start'].year}.txt", "mn_post")
 
         # ── DEEP DIVE (T18) ───────────────────────────────────────────────────
         with sub_deepdive, tab_guard("Deep Dive"):
@@ -3366,6 +3463,7 @@ with tab_challenges:
                     help="Families about how the game is listed rather than the game: "
                          + ", ".join(FCM_META_FAMILIES) + " (e.g. \"Digital Implementations: Board Game Arena\").",
                 )
+            fcm_post = post_settings("fcm")
             if load_button("Load Families / Categories / Mechanics", "btn_fcm"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -3439,6 +3537,9 @@ with tab_challenges:
                             "Placed in": fcm_g["placed_in"].replace("", "— (not placed)"),
                             f"Other possible {_word}": fcm_g["other_items"].map(lambda x: ", ".join(x) or "—"),
                         }), width="stretch", hide_index=True)
+                        post_box(build_fcm_post(fcm_items, int(fcm_per), fcm_target, fcm_post["intro"],
+                                                fcm_post["links"], fcm_post["star"], fcm_post["nostar"]),
+                                 f"{_word}_{fcm_set['start'].year}.txt", "fcm_post")
 
         # ── THROUGH THE YEARS (T24) ────────────────────────────────────────────
         with sub_tty, tab_guard("Through the Years"):
@@ -3532,6 +3633,7 @@ with tab_challenges:
                 "Cutoff year (games published before it count)", min_value=1800,
                 max_value=dt.date.today().year + 1, value=2000, step=1, key="obg_cut",
             )
+            obg_post = post_settings("obg")
             if load_button("Load Old but Good", "btn_obg"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -3569,6 +3671,9 @@ with tab_challenges:
                         _un = _un[["bgg_url", "name", "year"]]
                         _un.columns = ["BGG", "Game", "Year"]
                         st.dataframe(_un, width="stretch", hide_index=True, column_config={"BGG": LINK_COL})
+                    post_box(build_old_but_good_post(obg, obg_target, obg_post["intro"], obg_post["links"],
+                                                     obg_post["star"], obg_post["nostar"]),
+                             f"old_but_good_{obg_set['start'].year}.txt", "obg_post")
 
         # ── FAVORITE DESIGNER (T23) ───────────────────────────────────────────
         with sub_fdz, tab_guard("Favorite Designer"):

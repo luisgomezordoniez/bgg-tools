@@ -212,6 +212,12 @@ complete staircase, and a chart with the gaps highlighted.
 
 **To confirm:** is the top step always your most-played game? Do expansions count?
 
+**In the app:** the Staircase tab's *Count historical plays* toggle. *Top step to aim for* starts at the
+most-played game's lifetime plays; a higher number aims for a taller staircase. Code: `lifetime_staircase()`.
+**BGG post:** `[b]Progress: filled/top steps[/b]`, then one row per step from the top: :star: or :nostar: +
+TAB + `step s (p plays[, n to go])` + TAB + the game (in italics on a gap). `build_lifetime_staircase_post()`.
+The size-N Staircase post: s stars + TAB + `step s` + TAB + game, from the top (`build_staircase_post()`).
+
 #### H-Index
 **Rules.** Sort the games you've played by number of plays. Your h-index is the
 largest h where your h-th game has at least h plays.
@@ -681,6 +687,26 @@ manual. Code: `play_purge_list()`, `build_play_purge_post()`.
 
 #### Played Each Year
 A ✅/⬜ grid of years played for each owned game, and distinct games per year.
+
+### BGG posts for the play-count and variety challenges (Part 2)
+
+Every one has a **📋 BGG post** under its results and a **📋 BGG post settings** expander: *Intro* (empty by
+default: no intro line), *Game names as BGG links* (off = plain names, on = `[thing=ID][/thing]`), and the
+*Done* / *To-do* symbols (`:star:` / `:nostar:` by default; an emoji code or a microbadge id). Shape: optional
+Intro, `[b]Progress: x/y[/b]`, then one row per game = symbols + TAB + extra info + TAB + name; sections in
+`[b]…[/b]`. Builders in `bgg_logic.py` (pure, tested in `tests/test_challenge_posts.py`):
+
+| Challenge | Rows (symbols · extra · name) | Progress | Builder |
+|---|---|---|---|
+| NxN | N stars · plays · game; unpicked games = N to-do | counted plays / N² | `build_nxn_post` |
+| Staircase | s stars · `step s` · game, from the top | counted / N(N+1)/2 | `build_staircase_post` |
+| Lifetime Staircase | one symbol · `step s (p plays[, n to go])` · game (italics on a gap) | steps filled / top step | `build_lifetime_staircase_post` |
+| H-Index | h stars · plays · game, top-h games | games at h / h | `build_h_index_post` |
+| Diversity | done · NTM / Dusty / nothing · game, by first play; *Slots left* in rows of 10 | games / target | `build_diversity_post` |
+| Magic Number | done · first play · game, then to-do · game for the still unplayed | first plays / start − checkpoint | `build_magic_number_post` |
+| Old but Good | done · year · game, then a to-do row per open slot | games (up to target) / target | `build_old_but_good_post` |
+| Families / Categories / Mechanics | `[b]item[/b]` sections: done · game, to-do slots up to games per item; the first lists up to 3 options in italics | games placed / level | `build_fcm_post` |
+| Played Each Year | `[b]k years (from–to)[/b]` sections, longest streak first: done / to-do · game | played this year / M (or all) | `build_played_each_year_post` |
 
 ---
 

@@ -524,3 +524,83 @@ def test_play_count_filter_tabs_are_all_tested():
     import re
     with_filter = set(re.findall(r'challenge_settings\(\s*"(\w+)",\s*show=\[[^\]]*"play_count"', src))
     assert with_filter == {"purge", "fd", "hi", "ex"}
+
+
+def _post_with(at, text):
+    return [c.value for c in at.main.code if text in c.value]
+
+
+def test_nxn_post_settings(app):
+    at = app
+    at.number_input(key="nxn_n").set_value(3).run()
+    click(at, "btn_nxn")
+    post = _post_with(at, "[b]Progress:")[0]
+    assert "\tAzul" in post and "[thing=" not in post
+    at.checkbox(key="nxn_post_links").check().run()
+    at.text_area(key="nxn_post_intro").set_value("My 3x3").run()
+    post = _post_with(at, "[b]Progress:")[0]
+    assert post.startswith("My 3x3\n") and "[thing=230802][/thing]" in post
+
+
+def test_staircase_posts_and_lifetime_toggle(app):
+    at = app
+    at.number_input(key="sc_n").set_value(2).run()
+    click(at, "btn_sc")
+    assert _post_with(at, "\tstep 2\t")
+    at.toggle(key="sc_set_historical").set_value(True).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.number_input(key="sc_top").value == 2  # Azul: 2 lifetime plays
+    post = _post_with(at, "steps[/b]")[0]
+    assert post.startswith("[b]Progress: 2/2 steps[/b]") and "step 2 (2 plays)\tAzul" in post
+    at.number_input(key="sc_top").set_value(4).run()
+    post = _post_with(at, "steps[/b]")[0]
+    assert post.startswith("[b]Progress: 1/4 steps[/b]") and "step 4 (2 plays, 2 to go)\t[i]Azul[/i]" in post
+
+
+def test_h_index_post(app):
+    at = app
+    at.number_input(key="hi_target").set_value(2).run()
+    click(at, "btn_hi")
+    post = _post_with(at, "[b]Progress:")[0]
+    assert post.startswith("[b]Progress: 1/2[/b]") and ":star: :star:\t2\tAzul" in post
+
+
+def test_diversity_post(app):
+    at = app
+    click(at, "btn_dv")
+    post = _post_with(at, "Slots left")[0]
+    assert post.startswith("[b]Progress: 4/100[/b]") and ":star:\tNTM\tRa" in post
+
+
+def test_magic_number_post(app):
+    at = app
+    at.date_input(key="mn_set_start").set_value(dt.date(2026, 1, 1)).run()
+    click(at, "btn_mn")
+    post = _post_with(at, "Magic Number:")[0]
+    assert post.startswith("[b]Progress: 3/3[/b]") and ":star:\tJan 05\tRa" in post
+
+
+def test_old_but_good_post(app):
+    at = app
+    click(at, "btn_obg")
+    post = _post_with(at, "[b]Progress:")[0]
+    assert post.startswith("[b]Progress: 2/18[/b]") and ":star:\t1999\tRa" in post
+
+
+def test_fcm_post(app):
+    at = app
+    at.radio(key="fcm_kind").set_value("Mechanic").run()
+    click(at, "btn_fcm")
+    post = _post_with(at, "[b]Progress:")[0]
+    assert post.startswith("[b]Progress: 3/25[/b]") and "[b]Set Collection[/b]\n:star:\tAzul" in post
+
+
+def test_played_each_year_post(app):
+    at = app
+    at.number_input(key="py_year").set_value(2026).run()
+    at.number_input(key="py_post_n").set_value(1).run()
+    click(at, "btn_peryear")
+    post = _post_with(at, "years (2025–2025)")[0]
+    assert post.startswith("[b]Progress: 0/1[/b]") and ":nostar:\tTigris & Euphrates" in post
+    at.number_input(key="py_post_m").set_value(3).run()
+    assert _post_with(at, "years (2025–2025)")[0].startswith("[b]Progress: 0/3[/b]")

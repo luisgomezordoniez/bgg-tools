@@ -361,15 +361,30 @@ def five_and_dime_goal(
 
 
 # ── BGG post export (BBCode microbadges) ──────────────────────────────────────
+STAR = ":star:"      # done (emoji code)
+NOSTAR = ":nostar:"  # still to do
+
+
 def microbadge(badge_id) -> str:
     """One BGG microbadge tag: ``[microbadge=ID]``."""
     return f"[microbadge={int(badge_id)}]"
 
 
-def badge_strip(parts, length: int | None = None, fill=None) -> str:
-    """A row of microbadges separated by spaces.
+def badge(b) -> str:
+    """A badge as BBCode: a number (or digits) is a microbadge id, anything else
+    is used as it is (an emoji code such as ``:star:``)."""
+    if isinstance(b, bool):
+        raise TypeError("badge must be a microbadge id or an emoji code")
+    if isinstance(b, int) or (isinstance(b, str) and b.strip().isdigit()):
+        return microbadge(int(b))
+    return str(b)
 
-    ``parts`` is ``[(badge_id, count), ...]`` in order. Negative counts count as 0.
+
+def badge_strip(parts, length: int | None = None, fill=None) -> str:
+    """A row of badges separated by spaces.
+
+    ``parts`` is ``[(badge, count), ...]`` in order; a badge is a microbadge id
+    or an emoji code like ``:star:`` (see ``badge``). Negative counts count as 0.
     With ``length``, the strip is cut to at most ``length`` badges and, when
     ``fill`` is given, padded with ``fill`` badges up to ``length``.
     Reusable for any slot-style challenge post (Five and Dime, NxN, Staircase).
@@ -381,7 +396,7 @@ def badge_strip(parts, length: int | None = None, fill=None) -> str:
         ids = ids[: max(0, int(length))]
         if fill is not None:
             ids += [fill] * (int(length) - len(ids))
-    return " ".join(microbadge(i) for i in ids)
+    return " ".join(badge(i) for i in ids)
 
 
 FD_BADGES = {"before_period": 54120, "in_period": 54118, "new_game": 54126, "slot": 54116}
@@ -618,6 +633,21 @@ def nxn_summary(progress: pd.DataFrame, n: int) -> dict:
     }
 
 
+def build_nxn_post(progress: pd.DataFrame, n: int, intro: str = "", links: bool = False,
+                   star=STAR, nostar=NOSTAR) -> str:
+    """BGG post for NxN: ``[b]Progress: counted/N²[/b]``, then one row per game
+    (``nxn_progress`` + a ``name`` column): N stars (:star: per counted play) +
+    TAB + plays in the period + TAB + name. Games not picked yet are rows of
+    N :nostar: only."""
+    n = int(n)
+    s = nxn_summary(progress, n)
+    lines = post_lines(intro, s["counted"], s["total"])
+    for r in progress.itertuples():
+        lines.append(post_row(stars(r.counted, n, star, nostar), game_ref(r.objectid, r.name, links), r.plays))
+    lines += [stars(0, n, star, nostar)] * max(0, n - len(progress))
+    return post_text(lines)
+
+
 # ── T14: Staircase ────────────────────────────────────────────────────────────
 SC_CASUAL = "Casual"
 SC_INTERMEDIATE = "Intermediate"
@@ -717,6 +747,59 @@ def staircase_summary(progress: pd.DataFrame, n: int) -> dict:
     }
 
 
+def build_staircase_post(progress: pd.DataFrame, n: int, intro: str = "", links: bool = False,
+                         star=STAR, nostar=NOSTAR) -> str:
+    """BGG post for a size-N Staircase (``staircase_progress`` + ``name``):
+    ``[b]Progress: counted/N(N+1)/2[/b]``, then one row per step from the top:
+    s stars + TAB + "step s" + TAB + name (no name on an empty step)."""
+    s = staircase_summary(progress, n)
+    lines = post_lines(intro, s["counted"], s["total"])
+    for r in progress.itertuples():
+        name = "" if pd.isna(r.objectid) else game_ref(r.objectid, r.name, links)
+        lines.append(post_row(stars(r.counted, r.step, star, nostar), name, f"step {r.step}"))
+    return post_text(lines)
+
+
+def lifetime_staircase(counts: pd.Series, top: int | None = None) -> pd.DataFrame:
+    """The Lifetime Staircase (T32): games by lifetime plays, most first (ties:
+    lower objectid), the k-th game on step ``top − k + 1``. ``top`` defaults to the
+    most-played game's count; a higher top is a staircase to aim for.
+
+    One row per step from ``top`` down to 1: ``step``, ``objectid`` (NA past the
+    last game), ``plays``, ``filled`` (plays ≥ step) and ``needed`` (plays to go)."""
+    c = counts[counts > 0] if counts is not None else pd.Series(dtype="int64")
+    order = sorted(((int(g), int(n)) for g, n in c.items()), key=lambda x: (-x[1], x[0]))
+    top = int(top) if top else (order[0][1] if order else 0)
+    rows = []
+    for k, step in enumerate(range(top, 0, -1)):
+        gid, p = order[k] if k < len(order) else (None, 0)
+        rows.append({"step": step, "objectid": gid, "plays": p})
+    out = pd.DataFrame(rows, columns=["step", "objectid", "plays"])
+    out["objectid"] = out["objectid"].astype("Int64")
+    out["plays"] = out["plays"].astype("int64")
+    out["filled"] = out["plays"] >= out["step"]
+    out["needed"] = (out["step"] - out["plays"]).clip(lower=0).astype("int64")
+    return out
+
+
+def build_lifetime_staircase_post(rows: pd.DataFrame, intro: str = "", links: bool = False,
+                                  star=STAR, nostar=NOSTAR) -> str:
+    """BGG post for the Lifetime Staircase (``lifetime_staircase`` + ``name``):
+    ``[b]Progress: filled/top steps[/b]``, then one row per step from the top: one
+    symbol + TAB + "step s (p plays)" + TAB + name; a gap shows ":nostar:", the
+    plays still needed, and the game that would fill it in italics."""
+    lines = post_lines(intro, int(rows["filled"].sum()), len(rows), " steps")
+    for r in rows.itertuples():
+        if pd.isna(r.objectid):
+            lines.append(post_row(nostar, "", f"step {r.step}"))
+        elif r.filled:
+            lines.append(post_row(star, game_ref(r.objectid, r.name, links), f"step {r.step} ({r.plays} plays)"))
+        else:
+            lines.append(post_row(nostar, f"[i]{game_ref(r.objectid, r.name, links)}[/i]",
+                                  f"step {r.step} ({r.plays} plays, {r.needed} to go)"))
+    return post_text(lines)
+
+
 def largest_staircase(counts) -> int:
     """Largest N where the k-th most-played game has at least N − k + 1 plays, for every k ≤ N.
 
@@ -762,6 +845,20 @@ def h_index_plan(counts: pd.Series, target: int) -> pd.DataFrame:
     df.insert(0, "rank", range(1, len(df) + 1))
     df["needed"] = (target - df["plays"]).clip(lower=0).astype("int64")
     return df
+
+
+def build_h_index_post(plan: pd.DataFrame, target: int, intro: str = "", links: bool = False,
+                       star=STAR, nostar=NOSTAR) -> str:
+    """BGG post for H-Index (``h_index_plan`` + ``name``): ``[b]Progress: games at
+    target/target[/b]``, then the top-h games: h stars (:star: per play, up to h) +
+    TAB + plays + TAB + name; missing games are rows of h :nostar: only."""
+    t = int(target)
+    done = int((plan["plays"] >= t).sum()) if len(plan) else 0
+    lines = post_lines(intro, done, t)
+    for r in plan.itertuples():
+        lines.append(post_row(stars(min(r.plays, t), t, star, nostar), game_ref(r.objectid, r.name, links), r.plays))
+    lines += [stars(0, t, star, nostar)] * max(0, t - len(plan))
+    return post_text(lines)
 
 
 # ── T16: Diversity ────────────────────────────────────────────────────────────
@@ -860,6 +957,24 @@ def diversity_levels(previous_count: int) -> dict:
     }
 
 
+def build_diversity_post(games: pd.DataFrame, target: int, intro: str = "", links: bool = False,
+                         star=STAR, nostar=NOSTAR, per_row: int = 10) -> str:
+    """BGG post for Diversity (``diversity_games`` after the restriction, + ``name``):
+    ``[b]Progress: games/target[/b]``, then one row per different game in order of
+    first play: :star: + TAB + its tag (NTM, Dusty or nothing) + TAB + name; then
+    ``[b]Slots left (n)[/b]`` with the slots as rows of ``per_row`` :nostar:."""
+    t = int(target)
+    lines = post_lines(intro, len(games), t)
+    for r in games.itertuples():
+        tag = "NTM" if r.ntm else ("Dusty" if r.dusty else "")
+        lines.append(post_row(badge(star), game_ref(r.objectid, r.name, links), tag))
+    left = max(0, t - len(games))
+    if left:
+        lines += ["", f"[b]Slots left ({left})[/b]"]
+        lines += [stars(0, min(per_row, left - i), star, nostar) for i in range(0, left, per_row)]
+    return post_text(lines)
+
+
 # ── T17: Magic Number ─────────────────────────────────────────────────────────
 MN_ZERO = "Reach 0"
 MN_FIXED = "Fixed number of games"
@@ -913,6 +1028,28 @@ def magic_checkpoint(at_start: int, now: int, checkpoint: str, fixed: int | None
     reduction = None if at_start == 0 else round((1 - now / at_start) * 100, 1)
     return {"target": target, "done": now <= target, "to_go": max(0, now - target),
             "reduction_pct": reduction}
+
+
+def build_magic_number_post(mn: dict, target: int, names: dict, first_plays: pd.Series | None = None,
+                            intro: str = "", links: bool = False, star=STAR, nostar=NOSTAR) -> str:
+    """BGG post for Magic Number (``magic_number`` output, the checkpoint ``target``):
+    ``[b]Progress: played/needed[/b]`` (needed = start number − target), a line
+    "Magic Number: start → now (checkpoint ≤ target)", then the games played since
+    the start: :star: + TAB + first play ("Feb 19") + TAB + name, in order of first
+    play, and the games still unplayed: :nostar: + TAB + name, by name."""
+    first = first_plays if first_plays is not None else pd.Series(dtype="datetime64[ns]")
+    start_n, now_n = len(mn["at_start"]), len(mn["now"])
+    need = max(0, start_n - int(target))
+    lines = post_lines(intro, min(len(mn["played_since"]), need) if need else len(mn["played_since"]), need)
+    lines[-1:] = [f"Magic Number: {start_n} → {now_n} (checkpoint ≤ {int(target)})", ""]
+    name = lambda g: game_ref(g, names.get(g, g), links)  # noqa: E731
+    done = sorted(mn["played_since"], key=lambda g: (first.get(g, pd.Timestamp.max), str(names.get(g, g)).lower()))
+    for g in done:
+        d = first.get(g)
+        lines.append(post_row(badge(star), name(g), f"{d:%b %d}" if d is not None and not pd.isna(d) else ""))
+    for g in sorted(mn["now"], key=lambda g: str(names.get(g, g)).lower()):
+        lines.append(post_row(badge(nostar), name(g)))
+    return post_text(lines)
 
 
 # ── T18: Deep Dive ────────────────────────────────────────────────────────────
@@ -1187,19 +1324,43 @@ def played_extra_games(ids, details: pd.DataFrame | None, plays: pd.DataFrame) -
 
 
 # ── Shared bits for the BGG post exports (Part C) ─────────────────────────────
-STAR = ":star:"
-NOSTAR = ":nostar:"
-
-
 def thing_tag(objectid) -> str:
     """BGG link to a game that shows its name: ``[thing=ID][/thing]``."""
     return f"[thing={int(objectid)}][/thing]"
 
 
-def stars(done: int, total: int) -> str:
-    """``done`` :star: then :nostar: up to ``total``, separated by spaces."""
+def stars(done: int, total: int, star=STAR, nostar=NOSTAR) -> str:
+    """``done`` :star: then :nostar: up to ``total``, separated by spaces.
+    ``star`` / ``nostar`` may be emoji codes or microbadge ids."""
     done = max(0, min(int(done), int(total)))
-    return " ".join([STAR] * done + [NOSTAR] * (int(total) - done))
+    return badge_strip([(star, done)], length=int(total), fill=nostar)
+
+
+def game_ref(objectid, name, links: bool = False) -> str:
+    """How a post names a game: its name, or a ``[thing=ID][/thing]`` link."""
+    return thing_tag(objectid) if links else str(name)
+
+
+def post_row(symbols: str, name: str, extra=None) -> str:
+    """One game row of a challenge post: symbols + TAB + extra info + TAB + name
+    (no extra column when ``extra`` is None or empty)."""
+    cells = [symbols] + ([str(extra)] if extra not in (None, "") else []) + [name or ""]
+    return "\t".join(cells).rstrip("\t")
+
+
+def post_lines(intro: str, done: int, total: int, suffix: str = "") -> list:
+    """The top of a challenge post: optional intro + a blank line, then
+    ``[b]Progress: done/total[/b]`` (``suffix`` inside the bold) and a blank line."""
+    lines = [intro.strip(), ""] if intro and intro.strip() else []
+    return lines + [f"[b]Progress: {int(done)}/{int(total)}{suffix}[/b]", ""]
+
+
+def post_text(lines: list) -> str:
+    """Join post lines, dropping trailing blank lines, ending with a newline."""
+    lines = list(lines)
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines) + "\n"
 
 
 def first_play_dates(plays: pd.DataFrame, start=None, end=None,
@@ -1549,6 +1710,31 @@ def fcm_summary(items: pd.DataFrame, per_item: int = 1) -> dict:
             "items": len(items), "played": len(played)}
 
 
+def build_fcm_post(items: pd.DataFrame, per_item: int, target: int, intro: str = "", links: bool = False,
+                   star=STAR, nostar=NOSTAR, max_candidates: int = 3) -> str:
+    """BGG post for Families / Categories / Mechanics (``fcm_challenge`` output):
+    ``[b]Progress: games placed/level target[/b]``, then one ``[b]item[/b]`` section
+    per item that has a placed game or an unplayed option (most placed first): a
+    :star: + TAB + name row per placed game, then :nostar: rows up to ``per_item``;
+    the first empty slot lists up to ``max_candidates`` options in italics."""
+    s = fcm_summary(items, int(per_item))
+    lines = post_lines(intro, s["placed"], int(target))
+    if items is None or items.empty:
+        return post_text(lines)
+    for r in items.itertuples():
+        if not r.n_placed and not r.n_options:
+            continue
+        lines.append(f"[b]{r.item}[/b]")
+        for g, n in zip(r.placed, r.placed_names):
+            lines.append(post_row(badge(star), game_ref(g, n, links)))
+        for k in range(max(0, int(per_item) - int(r.n_placed))):
+            cand = ", ".join(game_ref(g, n, links) for g, n in
+                             list(zip(r.options, r.option_names))[:max_candidates]) if k == 0 else ""
+            lines.append(post_row(badge(nostar), f"[i]{cand}[/i]" if cand else ""))
+        lines.append("")
+    return post_text(lines)
+
+
 def _game_years(games: pd.DataFrame) -> pd.Series:
     """``objectid`` → year published (int) for games with a known year."""
     if games is None or games.empty:
@@ -1632,6 +1818,21 @@ def old_but_good(games: pd.DataFrame, plays: pd.DataFrame, cutoff_year: int,
 
 
 # ── T23: Favorite Designer ─────────────────────────────────────────────────────
+def build_old_but_good_post(obg: dict, target: int, intro: str = "", links: bool = False,
+                            star=STAR, nostar=NOSTAR) -> str:
+    """BGG post for Old but Good (``old_but_good`` output): ``[b]Progress: played/target[/b]``
+    (played capped at the target), then one row per old game played, in order of
+    first play: :star: + TAB + year published + TAB + name; then one :nostar: row
+    per slot still open."""
+    t = int(target)
+    pl = obg["played"]
+    lines = post_lines(intro, min(len(pl), t), t)
+    for r in pl.itertuples():
+        lines.append(post_row(badge(star), game_ref(r.objectid, r.name, links), r.year))
+    lines += [badge(nostar)] * max(0, t - len(pl))
+    return post_text(lines)
+
+
 DESIGNER_LEVELS = {
     # level: (designers needed with x games each, or designers needed with all owned games)
     "Easy": (1, None), "Normal": (3, None), "Hard": (4, 1), "Extreme": (5, 2), "Obsessed": (7, 3),
@@ -2001,6 +2202,30 @@ def play_streaks(plays: pd.DataFrame | None, end_year: int) -> pd.Series:
         if n:
             out[int(g)] = n
     return pd.Series(out, dtype="int64")
+
+
+def build_played_each_year_post(streaks: pd.Series, played_this_year, names: dict, year: int,
+                                min_streak: int = 4, at_least: int | None = None, intro: str = "",
+                                links: bool = False, star=STAR, nostar=NOSTAR) -> str:
+    """BGG post for Played Each Year: the games whose streak up to ``year − 1`` is
+    at least ``min_streak`` years (``play_streaks(plays, year - 1)``), grouped by
+    streak, longest first (``[b]8 years (2018–2025)[/b]``): :star: + TAB + name when
+    played in ``year``, :nostar: when still needed. Progress = those games played
+    in ``year`` / ``at_least`` ("at least M games with a streak of N years"), or /
+    all of them when ``at_least`` is empty."""
+    year, n = int(year), int(min_streak)
+    played = {int(g) for g in played_this_year}
+    elig = streaks[streaks >= n] if streaks is not None else pd.Series(dtype="int64")
+    total = int(at_least) if at_least else len(elig)
+    done = sum(1 for g in elig.index if int(g) in played)
+    lines = post_lines(intro, min(done, total), total)
+    by = lambda g: str(names.get(g, g)).lower()  # noqa: E731
+    for k in sorted(set(int(v) for v in elig.values), reverse=True):
+        lines.append(f"[b]{k} years ({year - k}–{year - 1})[/b]")
+        for g in sorted((int(g) for g in elig[elig == k].index), key=by):
+            lines.append(post_row(badge(star if g in played else nostar), game_ref(g, names.get(g, g), links)))
+        lines.append("")
+    return post_text(lines)
 
 
 # ── T27: Jan 1 ranking snapshot ────────────────────────────────────────────────
