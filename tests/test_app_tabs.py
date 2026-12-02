@@ -593,3 +593,14 @@ def test_fcm_post(app):
     click(at, "btn_fcm")
     post = _post_with(at, "[b]Progress:")[0]
     assert post.startswith("[b]Progress: 3/25[/b]") and "[b]Set Collection[/b]\n:star:\tAzul" in post
+
+
+def test_played_each_year_post(app):
+    at = app
+    at.number_input(key="py_year").set_value(2026).run()
+    at.number_input(key="py_post_n").set_value(1).run()
+    click(at, "btn_peryear")
+    post = _post_with(at, "years (2025–2025)")[0]
+    assert post.startswith("[b]Progress: 0/1[/b]") and ":nostar:\tTigris & Euphrates" in post
+    at.number_input(key="py_post_m").set_value(3).run()
+    assert _post_with(at, "years (2025–2025)")[0].startswith("[b]Progress: 0/3[/b]")

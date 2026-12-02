@@ -2204,6 +2204,30 @@ def play_streaks(plays: pd.DataFrame | None, end_year: int) -> pd.Series:
     return pd.Series(out, dtype="int64")
 
 
+def build_played_each_year_post(streaks: pd.Series, played_this_year, names: dict, year: int,
+                                min_streak: int = 4, at_least: int | None = None, intro: str = "",
+                                links: bool = False, star=STAR, nostar=NOSTAR) -> str:
+    """BGG post for Played Each Year: the games whose streak up to ``year − 1`` is
+    at least ``min_streak`` years (``play_streaks(plays, year - 1)``), grouped by
+    streak, longest first (``[b]8 years (2018–2025)[/b]``): :star: + TAB + name when
+    played in ``year``, :nostar: when still needed. Progress = those games played
+    in ``year`` / ``at_least`` ("at least M games with a streak of N years"), or /
+    all of them when ``at_least`` is empty."""
+    year, n = int(year), int(min_streak)
+    played = {int(g) for g in played_this_year}
+    elig = streaks[streaks >= n] if streaks is not None else pd.Series(dtype="int64")
+    total = int(at_least) if at_least else len(elig)
+    done = sum(1 for g in elig.index if int(g) in played)
+    lines = post_lines(intro, min(done, total), total)
+    by = lambda g: str(names.get(g, g)).lower()  # noqa: E731
+    for k in sorted(set(int(v) for v in elig.values), reverse=True):
+        lines.append(f"[b]{k} years ({year - k}–{year - 1})[/b]")
+        for g in sorted((int(g) for g in elig[elig == k].index), key=by):
+            lines.append(post_row(badge(star if g in played else nostar), game_ref(g, names.get(g, g), links)))
+        lines.append("")
+    return post_text(lines)
+
+
 # ── T27: Jan 1 ranking snapshot ────────────────────────────────────────────────
 RANKS_LIVE = "Live"
 RANKS_JAN1 = "Jan 1 snapshot"

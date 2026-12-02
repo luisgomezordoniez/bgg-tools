@@ -191,3 +191,25 @@ def test_fcm_post_sections_slots_and_candidates():
     assert sections[0] in ("[b]Tiles[/b]\n:star:\tAzul\n:nostar:", "[b]Tiles[/b]\n:star:\tAzul\n:star:\tBrass")
     assert "[b]Dice[/b]\n:nostar:\t[i]Catan, Dune[/i]\n:nostar:" in post
     assert build_fcm_post(items, 1, 25, links=True).count("[thing=") >= 3
+
+
+# ── Played Each Year ──────────────────────────────────────────────────────────
+from bgg_logic import play_streaks, build_played_each_year_post  # noqa: E402
+
+
+def test_played_each_year_post_grouped_by_streak():
+    plays = plays_of([(f"{y}-05-01", 1, 1) for y in (2021, 2022, 2023, 2024, 2025)]
+                     + [(f"{y}-05-01", 2, 1) for y in (2022, 2023, 2024, 2025)]
+                     + [(f"{y}-05-01", 3, 1) for y in (2022, 2023, 2024, 2025)]
+                     + [(f"{y}-05-01", 4, 1) for y in (2024, 2025)]
+                     + [("2026-02-01", 1, 1), ("2026-02-01", 3, 1)])
+    st = play_streaks(plays, 2025)
+    this_year = set(plays.loc[plays["date"].dt.year == 2026, "objectid"])
+    assert build_played_each_year_post(st, this_year, NAMES, 2026, min_streak=4) == (
+        "[b]Progress: 2/3[/b]\n\n"
+        "[b]5 years (2021–2025)[/b]\n:star:\tAzul\n\n"
+        "[b]4 years (2022–2025)[/b]\n:nostar:\tBrass\n:star:\tCatan\n"
+    )
+    # "at least M games with a streak of N years"; Dune's 2-year streak is out at N = 4
+    post = build_played_each_year_post(st, this_year, NAMES, 2026, min_streak=4, at_least=5)
+    assert post.startswith("[b]Progress: 2/5[/b]") and "Dune" not in post

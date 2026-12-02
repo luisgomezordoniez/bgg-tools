@@ -40,7 +40,7 @@ from bgg_logic import (
     build_centuries_post, EXPANSION_LEVELS, expansions_played, build_expansions_post,
     CAL_BADGES, CAL_BADGE_LEGEND, play_calendar_days, play_calendar_goal, build_play_calendar_post,
     play_purge_list, build_play_purge_post, purge_cutoff as purge_cutoff_date,
-    default_challenge_year, play_streaks,
+    default_challenge_year, play_streaks, build_played_each_year_post,
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
     game_links, fcm_challenge, fcm_summary, fcm_games, build_fcm_post,
     through_the_years, build_through_the_years_post, OLD_BUT_GOOD_LEVELS, old_but_good,
@@ -2469,6 +2469,18 @@ with tab_challenges:
                 py_not_yet = st.checkbox(f"Only games not played yet in {py_year}", value=False,
                                          key="py_not_yet")
 
+            c1, c2 = st.columns(2)
+            with c1:
+                py_post_n = int(st.number_input(
+                    "BGG post: streak of N years", min_value=1, value=4, step=1, key="py_post_n",
+                    help=f"The post lists the games played every year for N+ years up to {py_year - 1}.",
+                ))
+            with c2:
+                py_post_m = int(st.number_input(
+                    "BGG post: at least M games (0 = all of them)", min_value=0, value=0, step=1,
+                    key="py_post_m",
+                ))
+            py_post = post_settings("py")
             if load_button("Load year breakdown", "btn_peryear"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2569,6 +2581,11 @@ with tab_challenges:
                         )
                         _chart_axes(fig_py)
                         st.plotly_chart(fig_py, width="stretch")
+                        _py_names = dict(zip(owned_py["objectid"].astype(int), owned_py["name"]))
+                        post_box(build_played_each_year_post(
+                            _streaks, _this_year, _py_names, py_year, py_post_n, py_post_m or None,
+                            py_post["intro"], py_post["links"], py_post["star"], py_post["nostar"]),
+                            f"played_each_year_{py_year}.txt", "py_post")
 
         # ── NxN (T13) ─────────────────────────────────────────────────────────
         with sub_nxn, tab_guard("NxN"):
