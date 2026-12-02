@@ -31,11 +31,14 @@ def test_load_everything_prefetches_details(monkeypatch):
     assert not at.exception, [e.value for e in at.exception]
 
     things = at.session_state["thing_details"]
-    assert set(things["objectid"]) == {12, 42, 50}  # owned 12, 42 + played-not-owned 50
-    # owned expansions aren't prefetched; they keep the collection's year
+    # owned 12, 42 + played-not-owned 50 + the expansion with a play (901)
+    assert set(things["objectid"]) == {12, 42, 50, 901}
+    # expansions without plays aren't prefetched; they keep the collection's year
     thing_ids = {int(i) for u, p in calls if u == "thing" for i in str(p["id"]).split(",")}
     assert 900 not in thing_ids
-    assert at.session_state["expansions"].set_index("objectid").loc[900, "year"] == "2016"
+    exp = at.session_state["expansions"].set_index("objectid")
+    assert exp.loc[900, "year"] == "2016"
+    assert exp.loc[901, "year"] == "2017"  # /thing year, not the version's 2020
     extra = at.session_state["played_extra"]
     assert extra.set_index("objectid").loc[50, "year_int"] == 1999
     assert set(at.session_state["game_details"]["objectid"]) == {12, 42}

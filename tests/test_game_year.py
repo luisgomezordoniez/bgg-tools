@@ -69,9 +69,14 @@ COLLECTION_EXPANSIONS = """<items totalitems="1">
     <name sortindex="1">Ra: Expansion</name><yearpublished>2016</yearpublished>
     <status own="1" prevowned="0" lastmodified="2023-09-11 00:06:39"/><numplays>0</numplays>
   </item>
+  <item objecttype="thing" objectid="901" subtype="boardgameexpansion" collid="4">
+    <name sortindex="1">Ra: Played Expansion</name><yearpublished>2020</yearpublished>
+    <status own="1" prevowned="0" lastmodified="2023-09-11 00:06:39"/><numplays>1</numplays>
+  </item>
 </items>"""
 
-THING_YEARS = {12: ("Ra", 1999), 42: ("Tigris & Euphrates", 1997), 50: ("Lost Cities", 1999)}
+THING_YEARS = {12: ("Ra", 1999), 42: ("Tigris & Euphrates", 1997), 50: ("Lost Cities", 1999),
+               901: ("Ra: Played Expansion", 2017)}
 
 
 def test_parse_thing_details_ignores_version_years():
@@ -143,9 +148,12 @@ def fake_get_xml(url, params, token="", **kw):
         return ET.fromstring(COLLECTION_WITH_VERSION)
     if url.endswith("/plays"):
         return ET.fromstring(
-            '<plays username="x" total="2" page="1">'
+            '<plays username="x" total="3" page="1">'
             '<play id="1" date="2026-01-05" quantity="1"><item name="Ra" objectid="12"/></play>'
             '<play id="2" date="2026-02-01" quantity="1"><item name="Lost Cities" objectid="50"/></play>'
+            '<play id="3" date="2026-02-02" quantity="1"><item name="Ra: Played Expansion" objectid="901">'
+            '<subtypes><subtype value="boardgame"/><subtype value="boardgameexpansion"/></subtypes>'
+            '</item></play>'
             '</plays>'
         )
     if url.endswith("/thing"):

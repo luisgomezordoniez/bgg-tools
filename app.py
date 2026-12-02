@@ -1013,10 +1013,15 @@ with st.sidebar:
             # need them (Designers, Families / Categories / Mechanics, Centuries, Through
             # the Years, Old but Good, Mechanics Explorer) then open without fetching.
             # The year comes from here: the collection's <yearpublished> is the year of the
-            # version the user picked (Ra: 1999, not a 2015 edition). Owned expansions are
-            # left out (they can be hundreds): they keep the collection's year, and the
-            # Expansions tab does its own /thing lookup.
-            _all_ids = [int(i) for i in df_raw["objectid"]] + list(_extra_ids)
+            # version the user picked (Ra: 1999, not a 2015 edition). Of the expansions in
+            # the collection (they can be hundreds) only those with logged plays are read:
+            # they're the ones "All played games" puts in scope. The others keep the
+            # collection's year, and the Expansions tab does its own /thing lookup.
+            _played = (set(st.session_state["all_plays"]["objectid"].astype(int))
+                       if st.session_state.get("all_plays") is not None else set())
+            _exp_played = ([int(i) for i in df_exp["objectid"] if int(i) in _played]
+                           if not df_exp.empty else [])
+            _all_ids = [int(i) for i in df_raw["objectid"]] + list(_extra_ids) + _exp_played
 
             def _details_progress(i, n):
                 progress.progress(65 + int(35 * i / n), text=f"Game details {i}/{n}…")
@@ -1027,6 +1032,8 @@ with st.sidebar:
                 _things = pd.DataFrame()
             st.session_state["thing_details"] = _things
             df_raw = apply_thing_years(df_raw, _things)
+            if _exp_played:
+                st.session_state["expansions"] = apply_thing_years(df_exp, _things)
             if not _things.empty:
                 st.session_state["game_details"] = _things[_things["objectid"].isin(set(df_raw["objectid"]))]
                 if st.session_state.get("all_plays") is not None:
