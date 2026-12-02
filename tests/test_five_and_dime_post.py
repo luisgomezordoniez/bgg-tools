@@ -54,8 +54,14 @@ PLAYS = make([
 ])
 
 
+def test_no_intro_line_by_default():
+    lines = post(PLAYS, [1, 2, 3, 4, 5, 6, 7], year=2025).split("\n")
+    assert lines[:3] == ["[b]Normal level in progress[/b]", "", f"{microbadge(I)}: Plays from 2025."]
+    assert not any("I will aim" in l for l in lines)
+
+
 def test_post_structure_and_ordering():
-    text = post(PLAYS, [1, 2, 3, 4, 5, 6, 7], year=2025)
+    text = post(PLAYS, [1, 2, 3, 4, 5, 6, 7], year=2025, intro="I will aim for the normal level.")
     lines = text.split("\n")
     assert lines[:9] == [
         "[b]Normal level in progress[/b]",
@@ -114,7 +120,7 @@ def test_shape_matches_the_example_file():
     if not os.path.exists(EXAMPLE):
         pytest.skip("docs/examples/five_and_dime_2025.txt not present")
     example = open(EXAMPLE, encoding="utf-8").read()
-    ours = post(PLAYS, [1, 2, 3, 4, 5, 6, 7], year=2025)
+    ours = post(PLAYS, [1, 2, 3, 4, 5, 6, 7], year=2025, intro="I will aim for the normal level.")
     ex, us = _shape(example), _shape(ours)
     # The example has one hand-added blank line after the Dimes progress line; ignore it.
     dimes_p = ex.index("[b]Dimes[/b]") + 2

@@ -52,7 +52,7 @@ are `{prefix}_set_<name>`. The ranking snapshot only offers **Live ranks** until
 - *Calculation:* lifetime plays per game come from `all_plays` (`counts_at(today)`), not
   from the collection's `numplays`, so played games outside the collection work too.
   A game is kept when `min ≤ plays ≤ max`. Games with 0 plays are kept only if
-  *Include unplayed* is on, whatever the minimum.
+  *Include unplayed* is on and the minimum is 0 (a minimum of 1+ means played games only).
 - *Used by:* Play Purge, Five and Dime, and H-Index once it's built.
 
 **Expansions filter** (forum request: TA MN).
@@ -263,10 +263,13 @@ question becomes "which games *reached* 5 or 10 lifetime plays during the period
 - *Code:* `milestones_in_period()` and `closest_to_targets()` in `bgg_logic.py` (Deep Dive reuses them).
 - The past-years bonus (games used in earlier years' challenges) **won't be built** (T38).
 
+**Intro** (every BGG post): an *Intro* text box, empty by default. When it's empty the post has no
+intro line; nothing is filled in for you.
+
 **BGG post export** (request: Luis). A **📋 BGG post** expander under the results gives
 geeklist / forum BBCode to paste on BGG and then keep updating by hand (copy button + .txt download).
 - *Format:* matches `docs/examples/five_and_dime_2025.txt`. Header `[b]<Level> level completed[/b]`
-  (or `in progress`), a blank line, `I will aim for the <level> level.` (lower case), a blank line, then
+  (or `in progress`), a blank line, the optional Intro (e.g. `I will aim for the normal level.`) and a blank line, then
   the legend: `[microbadge=54118]: Plays from 2025.`, `[microbadge=54120]: Plays from before 2025.`,
   `[microbadge=54126]: New game in 2025.` and `The number next to the game name is the number of plays
   at the start of the year.` (for a period that isn't one calendar year: "in the period" / "the start of
@@ -667,11 +670,11 @@ Supports the play-count filter (e.g. "not played since 2024 **and** under 5 life
 Cutoff: **Not played in the last N years** (default N = 1 → Dec 31 two years back, e.g. 2024-12-31 in 2026:
 games not played last year; `purge_cutoff()`) or a **custom date**.
 
-**BGG post** (like `docs/examples/play_purge_2026.txt`, set up in *📋 BGG post settings*): the games in scope that,
+**BGG post** (like `docs/examples/play_purge_2026.txt`, set up in *📋 BGG post settings*): exactly the list on
+screen, i.e. the games in scope that pass the play-count filter (lifetime plays before the challenge start) and,
 at the challenge start, haven't been played since the cutoff, grouped under the **year of their last play**
 (`[b]2023[/b]`; never-played games under `[b]Never played[/b]` first), each `:star:` (played in the challenge) or
-`:nostar:` + TAB + name. Header: intro (default "I own [b]N[/b] games that I didn't play in 2025. I will try to play at
-least G of them…") and `[b][i]Progress: played/goal[/i][/b]` (goal typed, or half the list). Keep / Purge notes stay
+`:nostar:` + TAB + name. Header: the optional Intro and `[b][i]Progress: played/goal[/i][/b]` (goal typed, or half the list). Keep / Purge notes stay
 manual. Code: `play_purge_list()`, `build_play_purge_post()`.
 
 #### Played Each Year

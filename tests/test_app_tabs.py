@@ -326,3 +326,175 @@ def test_magic_number_new_games_in_the_period(app):
     # Ra, Azul, Brass: first plays in 2026 (T&E was played in 2025)
     assert any(m.value == "##### New Games in the Period (3)" for m in at.main.markdown)
     assert any("Magic Number at the start: 3" in c.value for c in at.main.caption)
+
+
+# ── Every sub-tab: a setting changed after Load changes the output ────────────
+def main_output(at):
+    m = at.main
+    return ([x.value for x in m.markdown] + [d.value.to_csv() for d in m.dataframe] + [c.value for c in m.caption]
+            + [i.value for i in m.info] + [s.value for s in m.success] + [c.value for c in m.code]
+            + [w.value for w in m.warning])
+
+
+# button, widget kind, key, new value (one per Challenges sub-tab)
+SETTING_CHANGES = [
+    ("btn_calendar", "number_input", "calp_target", 1),
+    ("btn_centuries", "radio", "cen_kind", "Decades"),
+    ("btn_purge", "number_input", "purge_n", 2),
+    ("btn_fd", "selectbox", "fd_level", "Easy"),
+    ("btn_peryear", "number_input", "py_min_streak", 1),
+    ("btn_nxn", "number_input", "nxn_n", 3),
+    ("btn_sc", "number_input", "sc_n", 3),
+    ("btn_hi", "number_input", "hi_target", 3),
+    ("btn_dv", "date_input", "dv_set_start", dt.date(2025, 1, 1)),
+    ("btn_mn", "date_input", "mn_set_start", dt.date(2025, 1, 1)),
+    ("btn_dd", "selectbox", "dd_level", "Easy"),
+    ("btn_ex", "date_input", "ex_set_start", dt.date(2020, 1, 1)),
+    ("btn_fcm", "number_input", "fcm_per", 2),
+    ("btn_tty", "date_input", "tty_set_end", dt.date(2027, 12, 31)),
+    ("btn_obg", "number_input", "obg_cut", 2018),
+    ("btn_fdz", "selectbox", "fdz_level", "Easy"),
+]
+
+
+def test_setting_changes_cover_every_sub_tab():
+    assert [b for b, *_ in SETTING_CHANGES] == CHALLENGE_BUTTONS
+
+
+@pytest.mark.parametrize("btn,kind,key,value", SETTING_CHANGES, ids=[c[0] for c in SETTING_CHANGES])
+def test_setting_change_after_load_changes_output(monkeypatch, btn, kind, key, value):
+    monkeypatch.setattr(bgg_api, "get_xml", fake_with_expansion)
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT)
+    s = session()
+    s["expansions"] = pd.DataFrame({"objectid": [EXP_ID], "name": ["Ra: Exp"], "year": ["2001"],
+                                    "own": [True], "status": ["Owned"], "is_expansion": [True],
+                                    "rating": [None], "numplays": [0]})
+    for k, v in s.items():
+        at.session_state[k] = v
+    at.run()
+    if btn == "btn_ex":  # Ra (the expansion's base game) is played in 2026
+        at.date_input(key="ex_set_start").set_value(dt.date(2026, 1, 1)).run()
+    click(at, btn)
+    before = main_output(at)
+    widget = getattr(at, kind)(key=key)
+    assert widget.value != value
+    widget.set_value(value).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert main_output(at) != before, f"{key} = {value!r} didn't change {btn}'s output"
+
+
+def test_favorite_designer_picks_follow_the_level(app):
+    """Picks follow the level's designer count until the user picks by hand."""
+    at = app
+    click(at, "btn_fdz")
+    assert len(at.multiselect(key="fdz_pick").value) == 3  # Normal
+    at.selectbox(key="fdz_level").set_value("Easy").run()
+    assert len(at.multiselect(key="fdz_pick").value) == 1
+    at.multiselect(key="fdz_pick").set_value(["Martin Wallace", "Reiner Knizia"]).run()
+    at.selectbox(key="fdz_level").set_value("Hard").run()  # a hand pick stays
+    assert at.multiselect(key="fdz_pick").value == ["Martin Wallace", "Reiner Knizia"]
+
+
+def test_through_the_years_last_year_follows_end_date(app):
+    at = app
+    click(at, "btn_tty")
+    at.date_input(key="tty_set_end").set_value(dt.date(2028, 12, 31)).run()
+    assert at.number_input(key="tty_last").value == 2028
+    at.number_input(key="tty_last").set_value(2020).run()
+    at.date_input(key="tty_set_end").set_value(dt.date(2029, 12, 31)).run()
+    assert at.number_input(key="tty_last").value == 2020  # typed by hand: kept
+
+
+def _expander_of(at, key):
+    """Label of the expander that holds the widget with ``key``."""
+    for exp in at.main.expander:
+        if any(getattr(w, "key", None) == key for w in exp.number_input):
+            return exp.label
+    return None
+
+
+def test_no_date_without_play_plays_per_date_in_settings(app):
+    at = app
+    assert _expander_of(at, "calp_target") == "⚙️ Settings"
+    click(at, "btn_calendar")
+    post = [c.value for c in at.main.code][0]
+    assert "I'll try" not in post and "plays per date" not in post
+    assert post.startswith("Progress:")  # no intro line by default
+
+
+def _purge_screen_and_post(at):
+    tbl = [d.value for d in at.main.dataframe if "Last played" in d.value.columns][0]
+    post = [c.value for c in at.main.code if "Progress:" in c.value][0]
+    rows = [l.split("\t")[1] for l in post.splitlines() if l.startswith((":star:", ":nostar:"))]
+    return tbl, rows, post
+
+
+def test_play_purge_post_is_the_list_on_screen(app):
+    """The post lists exactly the on-screen games; Min lifetime plays = 1 leaves the
+    never-played games out of both, even with Include unplayed on."""
+    at = app
+    at.number_input(key="purge_year").set_value(2026).run()
+    click(at, "btn_purge")
+    tbl, rows, post = _purge_screen_and_post(at)
+    assert rows == tbl["Game"].tolist() and rows
+    at.radio(key="purge_mode").set_value("Custom date").run()
+    at.date_input(key="purge_cutoff_date_2026").set_value(dt.date(2025, 12, 31)).run()
+    at.checkbox(key="purge_set_include_unplayed").check().run()
+    # Ra, Azul and Brass have no play before 2026: "Never" on screen, "Never played" in the post
+    tbl, rows, post = _purge_screen_and_post(at)
+    assert rows == tbl["Game"].tolist()
+    assert "[b]Never played[/b]" in post and "Never" in set(tbl["Last played"])
+    at.number_input(key="purge_set_min_plays").set_value(1).run()
+    tbl, rows, post = _purge_screen_and_post(at)
+    assert rows == tbl["Game"].tolist() == ["Tigris & Euphrates"]
+    assert "Never played" not in post and "Never" not in set(tbl["Last played"])
+
+
+# button, intro key: every challenge with a BGG post
+POST_INTROS = [("btn_calendar", "calp"), ("btn_centuries", "cen"), ("btn_purge", "pp"), ("btn_fd", "fd"),
+               ("btn_ex", "ex"), ("btn_tty", "tty"), ("btn_fdz", "fdz")]
+
+
+@pytest.mark.parametrize("btn,key", POST_INTROS, ids=[p[1] for p in POST_INTROS])
+def test_post_intro_is_empty_by_default(monkeypatch, btn, key):
+    """Every BGG post has an Intro box, empty by default: no intro line in the post
+    then; typed text goes at its place in the post."""
+    monkeypatch.setattr(bgg_api, "get_xml", fake_with_expansion)
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT)
+    s = session()
+    s["expansions"] = pd.DataFrame({"objectid": [EXP_ID], "name": ["Ra: Exp"], "year": ["2001"],
+                                    "own": [True], "status": ["Owned"], "is_expansion": [True],
+                                    "rating": [None], "numplays": [0]})
+    for k, v in s.items():
+        at.session_state[k] = v
+    at.run()
+    box = at.text_area(key=f"{key}_post_intro")
+    assert box.label == "Intro" and box.value == ""
+    click(at, btn)
+    post = [c.value for c in at.main.code][0]
+    for placeholder in ("I'll use the rankings", "I will try to get", "I will aim", "I own [b]", "I'll try"):
+        assert placeholder not in post
+    at.text_area(key=f"{key}_post_intro").set_value("ZZ my intro").run()
+    assert "ZZ my intro" in [c.value for c in at.main.code][0]
+
+
+def _fdz_post(at):
+    posts = [c.value for c in at.main.code if "[b]Reiner Knizia[/b]" in c.value or "[b]Martin Wallace[/b]" in c.value]
+    return posts[0] if posts else None
+
+
+def test_favorite_designer_post_shows(app):
+    """T48: the 📋 BGG post is there after Load, in both goal modes and after a scope
+    change; with no designer picked a message says why it's missing."""
+    at = app
+    click(at, "btn_fdz")
+    assert any(e.label == "📋 BGG post" for e in at.main.expander)
+    post = _fdz_post(at)
+    assert post and post.startswith("[b]Progress:")
+    at.radio(key="fdz_mode").set_value("All owned games").run()
+    assert _fdz_post(at)
+    at.selectbox(key="fdz_set_scope").set_value("Owned only").run()
+    assert _fdz_post(at)
+    at.multiselect(key="fdz_pick").set_value([]).run()
+    assert _fdz_post(at) is None
+    assert any("Pick at least one designer" in i.value for i in at.main.info)
