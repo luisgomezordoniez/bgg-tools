@@ -448,3 +448,31 @@ def test_play_purge_post_is_the_list_on_screen(app):
     tbl, rows, post = _purge_screen_and_post(at)
     assert rows == tbl["Game"].tolist() == ["Tigris & Euphrates"]
     assert "Never played" not in post and "Never" not in set(tbl["Last played"])
+
+
+# button, intro key: every challenge with a BGG post
+POST_INTROS = [("btn_calendar", "calp"), ("btn_centuries", "cen"), ("btn_purge", "pp"), ("btn_fd", "fd"),
+               ("btn_ex", "ex"), ("btn_tty", "tty"), ("btn_fdz", "fdz")]
+
+
+@pytest.mark.parametrize("btn,key", POST_INTROS, ids=[p[1] for p in POST_INTROS])
+def test_post_intro_is_empty_by_default(monkeypatch, btn, key):
+    """Every BGG post has an Intro box, empty by default: no intro line in the post
+    then; typed text goes at its place in the post."""
+    monkeypatch.setattr(bgg_api, "get_xml", fake_with_expansion)
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT)
+    s = session()
+    s["expansions"] = pd.DataFrame({"objectid": [EXP_ID], "name": ["Ra: Exp"], "year": ["2001"],
+                                    "own": [True], "status": ["Owned"], "is_expansion": [True],
+                                    "rating": [None], "numplays": [0]})
+    for k, v in s.items():
+        at.session_state[k] = v
+    at.run()
+    box = at.text_area(key=f"{key}_post_intro")
+    assert box.label == "Intro" and box.value == ""
+    click(at, btn)
+    post = [c.value for c in at.main.code][0]
+    for placeholder in ("I'll use the rankings", "I will try to get", "I will aim", "I own [b]", "I'll try"):
+        assert placeholder not in post
+    at.text_area(key=f"{key}_post_intro").set_value("ZZ my intro").run()
+    assert "ZZ my intro" in [c.value for c in at.main.code][0]

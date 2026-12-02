@@ -480,6 +480,7 @@ def build_five_and_dime_post(
     custom_mode: str = "or",
     obsessed_all: bool = False,
     year: int | None = None,
+    intro: str = "",
 ) -> str:
     """BGG geeklist / forum text (BBCode) for a Five and Dime entry.
 
@@ -501,6 +502,8 @@ def build_five_and_dime_post(
     * Header says whether the level is met (``five_and_dime_goal``); the legend
       lists the in-period, before-period and new-game badges (the slot badge has
       no legend line, as in the example).
+    * ``intro`` (optional) goes under the header, where the example says "I will
+      aim for the normal level."; when empty there's no intro line.
     """
     b = dict(FD_BADGES)
     b.update(badges or {})
@@ -529,8 +532,7 @@ def build_five_and_dime_post(
     lines = [
         f"[b]{level} level {'completed' if goal['done'] else 'in progress'}[/b]",
         "",
-        f"I will aim for the {level.lower()} level.",
-        "",
+        *([intro.strip(), ""] if intro.strip() else []),
         f"{microbadge(b['in_period'])}: Plays {in_p}.",
         f"{microbadge(b['before_period'])}: Plays {before_p}.",
         f"{microbadge(b['new_game'])}: New game {new_p}.",

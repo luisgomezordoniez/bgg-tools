@@ -36,7 +36,7 @@ from bgg_logic import (
     BAND_KINDS, BAND_MILLENNIA, rank_bands, centuries_progress, centuries_summary,
     build_centuries_post, EXPANSION_LEVELS, expansions_played, build_expansions_post,
     CAL_BADGES, CAL_BADGE_LEGEND, play_calendar_days, play_calendar_goal, build_play_calendar_post,
-    play_purge_list, build_play_purge_post, purge_cutoff as purge_cutoff_date, purge_since_text,
+    play_purge_list, build_play_purge_post, purge_cutoff as purge_cutoff_date,
     default_challenge_year, play_streaks,
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
     game_links, fcm_challenge, fcm_summary, fcm_games,
@@ -503,12 +503,12 @@ def rank_snapshot_for(ranking: str, start):
     return ranks
 
 
-def post_intro(key: str, default: str = "") -> str:
-    """A text box for the lines the BGG post starts with (your own words)."""
-    follow_default(f"{key}_post_intro", default)
+def post_intro(key: str) -> str:
+    """The BGG post's Intro: empty by default; when empty the post has no intro line."""
     return st.text_area(
-        "BGG post intro (optional)", key=f"{key}_post_intro", height=68,
-        help="Written at the top of the 📋 BGG post, e.g. which level you're aiming for.",
+        "Intro", key=f"{key}_post_intro", height=68,
+        help="Your own words at the top of the 📋 BGG post, e.g. which level you're aiming for. "
+             "Leave it empty for no intro.",
     )
 
 LINK_COL = st.column_config.LinkColumn("BGG", display_text="🔗", width="small")
@@ -2049,11 +2049,7 @@ with tab_challenges:
                     help="e.g. 2 for the Junior Archaeologist (2 games from each millennium).",
                 )
             cen_snap = rank_snapshot_for(cen_set["ranking"], cen_set["start"])
-            _as_of = (f"Jan 1, {cen_set['start'].year}" if cen_snap is not None
-                      else f"{dt.date.today():%b} {dt.date.today().day}")
-            cen_intro = post_intro(
-                f"cen_{cen_kind}_{cen_snap is not None}", f"I'll use the rankings as of {_as_of}."
-            )
+            cen_intro = post_intro("cen")
             if load_button("Load Centuries", "btn_centuries"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2195,11 +2191,7 @@ with tab_challenges:
 
                     # BGG post: the same list
                     _goal = int(pp_goal) or -(-len(pp_list) // 2)
-                    _since = purge_since_text(purge_cutoff, pp_start.year)
-                    _intro = pp_intro.strip() or (
-                        f"I own [b]{len(pp_list)}[/b] games that I {_since}. I will try to play at least "
-                        f"{_goal} of them and decide if they should be kept or purged!"
-                    )
+                    _intro = pp_intro
                     st.markdown(f"**Play or Purge {pp_start.year}:** {int(pp_list['played'].sum())} / {_goal} "
                                 f"of the {len(pp_list)} games on the list played.")
                     post_box(build_play_purge_post(pp_list, _goal, _intro),
@@ -2271,6 +2263,7 @@ with tab_challenges:
                             _bl, min_value=1, step=1, value=FD_BADGES[_bk], key=f"fd_badge_{_bk}"
                         ))
 
+            fd_intro = post_intro("fd")
             if load_button("Load Five and Dime", "btn_fd"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2406,7 +2399,7 @@ with tab_challenges:
                     fd_post = build_five_and_dime_post(
                         ms_post, fd_level, fd_targets or [5, 10], badges=fd_badges,
                         custom_count=fd_custom_count, custom_mode=fd_custom_mode,
-                        obsessed_all=fd_obsessed_all,
+                        obsessed_all=fd_obsessed_all, intro=fd_intro,
                         year=(fd_set["start"].year
                               if (fd_set["start"].month, fd_set["start"].day) == (1, 1)
                               and fd_set["end"] == dt.date(fd_set["start"].year, 12, 31) else None),
@@ -3218,10 +3211,7 @@ with tab_challenges:
             with c2:
                 ex_target = (st.number_input("Custom target", min_value=1, value=50, step=1, key="ex_target")
                              if ex_level == "Custom" else EXPANSION_LEVELS[ex_level])
-            ex_intro = post_intro(
-                f"ex_{ex_level}",
-                f"I will try to get the [b]{ex_level}[/b] level. Below are some of my owned expansions:",
-            )
+            ex_intro = post_intro("ex")
 
             if load_button("Load Expansions", "btn_ex"):
                 _problem = plays_problem(
