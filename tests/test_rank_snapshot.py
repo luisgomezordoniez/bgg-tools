@@ -69,3 +69,20 @@ def test_centuries_uses_snapshot_ranks():
 def test_repo_has_2026_snapshot():
     ranks = read_rank_snapshot(os.path.join(ROOT, "data", "ranks", "2026-01-01.csv"))
     assert len(ranks) > 20000 and ranks.min() == 1 and 12 in ranks.index
+
+
+def test_rank_snapshot_workflow():
+    """The Jan 1 Action runs the script for the chosen date and opens a PR with
+    the built-in token (no custom secret)."""
+    import re
+    path = os.path.join(ROOT, ".github", "workflows", "rank-snapshot.yml")
+    text = open(path, encoding="utf-8").read()
+    assert '- cron: "0 6 1 1 *"' in text  # Jan 1, 06:00 UTC
+    assert "workflow_dispatch:" in text
+    assert 'python scripts/fetch_rank_snapshot.py "${{ steps.date.outputs.date }}"' in text
+    assert "contents: write" in text and "pull-requests: write" in text
+    assert "gh pr create" in text and "secrets.GITHUB_TOKEN" in text
+    assert set(re.findall(r"secrets\.(\w+)", text)) == {"GITHUB_TOKEN"}
+    assert "\t" not in text  # YAML forbids tabs
+    # the user's date reaches the shell only through env, never pasted into the script
+    assert "${{ github.event.inputs.date }}" in text.split("INPUT_DATE:")[1].splitlines()[0]

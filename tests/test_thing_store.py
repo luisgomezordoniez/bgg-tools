@@ -51,6 +51,7 @@ def test_empty():
 
 # ── Whole app: a second user sharing games makes fewer /thing requests ──────────
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
+from apptest_timeout import APP_TIMEOUT  # noqa: E402
 
 USERS = {"store_user_a": list(range(91001, 91031)),        # 30 games → 2 requests
          "store_user_b": list(range(91011, 91041))}        # 20 shared + 10 new → 1 request
@@ -86,7 +87,7 @@ def test_second_user_sharing_games_makes_fewer_requests(monkeypatch):
     calls = []
     monkeypatch.setattr(bgg_api, "get_xml", make_fake(calls))
     monkeypatch.setenv("BGG_TOKEN", "test-token")
-    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=60)
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT)
     at.run()
     per_user = {}
     for user in USERS:

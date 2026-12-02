@@ -788,17 +788,18 @@ def thing_store() -> ThingStore:
     return ThingStore()
 
 
-def _fetch_thing_batch(batch: tuple) -> tuple[list, bool]:
+def _fetch_thing_batch(batch: tuple) -> tuple[list, bool, str]:
     """One /thing?stats=1 request for up to THING_BATCH ids. Returns
-    ``(parsed items, ok)``; ok is False when BGG sent nothing."""
+    ``(parsed items, ok, error)``; ok is False when BGG sent nothing, and
+    ``error`` says why when the request failed (too slow, rate limited…)."""
     _NETWORK_CALLS["thing"] += 1
     try:
         root = _get_xml(f"{BGG_API}/thing", {"id": ",".join(map(str, batch)), "stats": 1})
     except BGGAuthError:
         raise
-    except BGGError:
-        root = None
-    return parse_thing_details(root), root is not None
+    except BGGError as e:
+        return [], False, str(e)
+    return parse_thing_details(root), root is not None, ""
 
 
 def fetch_game_details(game_ids, progress=None) -> pd.DataFrame:
@@ -815,19 +816,27 @@ def fetch_game_details(game_ids, progress=None) -> pd.DataFrame:
     store = thing_store()
     fresh, missing = store.lookup(ids)
     batches = [tuple(missing[i:i + THING_BATCH]) for i in range(0, len(missing), THING_BATCH)]
-    failed = 0
+    failed, errors = 0, []
     for k, batch in enumerate(batches, 1):
         if k > 1:
             time.sleep(1.5)  # be kind to the API
-        items, ok = _fetch_thing_batch(batch)
+        items, ok, error = _fetch_thing_batch(batch)
         if ok:
             store.put(batch, items)
         failed += not ok
+        if error:
+            errors.append(error)
         fresh.update({int(it["objectid"]): it for it in items})
         if progress:
             progress(k, len(batches))
     things = [fresh[i] for i in ids if fresh.get(i) is not None]
-    if batches and failed == len(batches):
+    if errors:
+        st.error(
+            f"⚠️ {len(errors)} of {len(batches)} game-detail request(s) to BGG failed, so some games "
+            f"have no year, rank, designers… for now. {errors[-1]} Loading again later only asks "
+            "for the missing games."
+        )
+    elif batches and failed == len(batches):
         st.warning(
             f"⚠️ BGG returned no data for all {len(batches)} request(s). "
             "This usually means rate limiting — wait 30 seconds and try again."
@@ -980,7 +989,7 @@ with st.sidebar:
             try:
                 df_exp = fetch_collection(username, expansions=True)
             except BGGError as e:
-                st.warning(f"⚠️ Expansions didn't load: {e}")
+                st.error(f"⚠️ Expansions didn't load: {e}")
         st.session_state["expansions"] = df_exp
         progress.progress(15, text="Fetching play history…")
 
@@ -992,7 +1001,7 @@ with st.sidebar:
                 st.session_state["all_plays"] = fetch_plays(username, progress=_plays_progress)
             except Exception as e:
                 # Leave all_plays unset so the Challenges tab says it failed, not "no plays"
-                st.warning(f"⚠️ Play history failed: {e} Challenges won't work until it loads.")
+                st.error(f"⚠️ Play history didn't load: {e} Challenges won't work until it loads.")
                 st.session_state["plays_error"] = str(e)
 
             # Step 3 — ids of played games that aren't in the collection (T20)
@@ -1004,10 +1013,15 @@ with st.sidebar:
             # need them (Designers, Families / Categories / Mechanics, Centuries, Through
             # the Years, Old but Good, Mechanics Explorer) then open without fetching.
             # The year comes from here: the collection's <yearpublished> is the year of the
-            # version the user picked (Ra: 1999, not a 2015 edition). Owned expansions are
-            # left out (they can be hundreds): they keep the collection's year, and the
-            # Expansions tab does its own /thing lookup.
-            _all_ids = [int(i) for i in df_raw["objectid"]] + list(_extra_ids)
+            # version the user picked (Ra: 1999, not a 2015 edition). Of the expansions in
+            # the collection (they can be hundreds) only those with logged plays are read:
+            # they're the ones "All played games" puts in scope. The others keep the
+            # collection's year, and the Expansions tab does its own /thing lookup.
+            _played = (set(st.session_state["all_plays"]["objectid"].astype(int))
+                       if st.session_state.get("all_plays") is not None else set())
+            _exp_played = ([int(i) for i in df_exp["objectid"] if int(i) in _played]
+                           if not df_exp.empty else [])
+            _all_ids = [int(i) for i in df_raw["objectid"]] + list(_extra_ids) + _exp_played
 
             def _details_progress(i, n):
                 progress.progress(65 + int(35 * i / n), text=f"Game details {i}/{n}…")
@@ -1018,6 +1032,8 @@ with st.sidebar:
                 _things = pd.DataFrame()
             st.session_state["thing_details"] = _things
             df_raw = apply_thing_years(df_raw, _things)
+            if _exp_played:
+                st.session_state["expansions"] = apply_thing_years(df_exp, _things)
             if not _things.empty:
                 st.session_state["game_details"] = _things[_things["objectid"].isin(set(df_raw["objectid"]))]
                 if st.session_state.get("all_plays") is not None:
