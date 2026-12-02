@@ -1,0 +1,80 @@
+# Saves BGG's Jan 1 ranks as data/ranks/YYYY-01-01.csv and opens a pull request
+# with the file. The "Jan 1 snapshot" ranking in the Challenges tab reads it.
+#
+# Runs on Jan 1 at 06:00 UTC (beefsack/bgg-ranking-historicals saves the day's
+# ranks at about 01:00 UTC), or by hand: Actions -> "Jan 1 rank snapshot" ->
+# Run workflow, with an optional date (default: Jan 1 of this year).
+#
+# Needs no secret: it uses the built-in GITHUB_TOKEN. In the repo's
+# Settings -> Actions -> General -> Workflow permissions, pick "Read and write
+# permissions" and tick "Allow GitHub Actions to create and approve pull requests".
+name: Jan 1 rank snapshot
+
+on:
+  schedule:
+    - cron: "0 6 1 1 *"
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Snapshot date, YYYY-MM-DD (empty = Jan 1 of this year)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: rank-snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Pick the date
+        id: date
+        env:
+          INPUT_DATE: ${{ github.event.inputs.date }}
+        run: |
+          d="${INPUT_DATE:-$(date -u +%Y)-01-01}"
+          if ! [[ "$d" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "::error::Date must be YYYY-MM-DD, got '$d'"
+            exit 1
+          fi
+          echo "date=$d" >> "$GITHUB_OUTPUT"
+
+      - name: Download the ranks
+        run: python scripts/fetch_rank_snapshot.py "${{ steps.date.outputs.date }}"
+
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DATE: ${{ steps.date.outputs.date }}
+        run: |
+          file="data/ranks/$DATE.csv"
+          if git diff --quiet -- "$file" && git ls-files --error-unmatch "$file" >/dev/null 2>&1; then
+            echo "$file is already in the repo and unchanged; nothing to do."
+            exit 0
+          fi
+          branch="rank-snapshot-$DATE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add "$file"
+          git commit -m "Data: BGG rank snapshot for $DATE"
+          git push --force -u origin "$branch"  # the bot's own branch: a rerun replaces it
+          if gh pr view "$branch" --json state -q .state 2>/dev/null | grep -q OPEN; then
+            echo "A pull request for $branch is already open; updated its branch."
+          else
+            gh pr create --base "${{ github.event.repository.default_branch }}" --head "$branch" \
+              --title "Data: BGG rank snapshot for $DATE" \
+              --body "Adds \`$file\` (ID, Rank) from beefsack/bgg-ranking-historicals, made by \`scripts/fetch_rank_snapshot.py\`. The Challenges tab's \"Jan 1 snapshot\" ranking reads it."
+          fi
