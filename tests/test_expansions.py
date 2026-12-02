@@ -77,3 +77,14 @@ def test_zero_plays_and_no_expansions():
     assert len(out) == 3 and not out["covered"].any()
     assert expansions_challenge(OWNED.iloc[0:0], lk, make([]), START, END).empty
     assert expansions_challenge(OWNED, lk.iloc[0:0], make([]), START, END).empty
+
+
+def test_unused_bases_need_their_expansions_own_play():
+    """Expansion used unticked: the base play doesn't cover it; an expansion's own play still does."""
+    lk = expansion_base_links(THINGS, base_ids=[1, 2, 3])
+    plays = make([("2026-03-01", 1, 3), ("2026-03-01", 3, 1), ("2026-04-01", 21, 1)])
+    out = expansions_challenge(OWNED, lk, plays, START, END, unused_bases=[1, 3]).set_index("base_id")
+    assert not out.loc[1].covered                  # Azul played without its expansions
+    assert out.loc[3].covered                      # Brass Promo has its own play
+    out = expansions_challenge(OWNED, lk, plays, START, END).set_index("base_id")
+    assert out.loc[1].covered

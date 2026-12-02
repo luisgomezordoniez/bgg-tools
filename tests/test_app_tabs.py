@@ -4,6 +4,7 @@ challenges that read /thing details, twice, so the second run hits the cache.
 Regression test for the live crash "CacheReplayClosureError" (a cached function
 drew a progress bar; replaying it on a cache hit failed).
 """
+import datetime as dt
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -138,3 +139,189 @@ def test_error_in_one_tab_stays_in_that_tab(monkeypatch, app):
     monkeypatch.undo()
     monkeypatch.setattr(bgg_api, "get_xml", fake_get_xml)
     click(at, "btn_tty")  # another tab works on the next run
+
+
+# ── Load buttons only gate the first run (settings recompute afterwards) ──────
+CHALLENGE_BUTTONS = ["btn_calendar", "btn_centuries", "btn_purge", "btn_fd", "btn_peryear", "btn_nxn",
+                     "btn_sc", "btn_hi", "btn_dv", "btn_mn", "btn_dd", "btn_ex", "btn_fcm", "btn_tty",
+                     "btn_obg", "btn_fdz"]
+
+
+def page_elements(at):
+    main = at.main  # the sidebar's "details loaded" caption may change on the first rerun
+    return ([m.value for m in main.markdown] + [len(d.value) for d in main.dataframe] + [c.value for c in main.caption]
+            + [i.value for i in main.info] + [x.value for x in main.success])
+
+
+@pytest.mark.parametrize("btn", CHALLENGE_BUTTONS)
+def test_challenge_stays_after_a_rerun(app, btn):
+    at = app
+    before = page_elements(at)
+    click(at, btn)
+    loaded = page_elements(at)
+    assert loaded != before, f"{btn} showed nothing"
+    at.run()  # e.g. a widget changed somewhere else on the page
+    assert not at.exception, [e.value for e in at.exception]
+    assert page_elements(at) == loaded
+
+
+def test_play_calendar_target_changes_after_load(app):
+    at = app
+    click(at, "btn_calendar")
+    assert any("with 3+ plays" in m.value for m in at.markdown)
+    at.number_input(key="calp_target").set_value(1).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("with 1+ plays" in m.value for m in at.markdown)
+    assert not any("with 3+ plays" in m.value for m in at.markdown)
+
+
+def test_favorite_designer_scope_changes_after_load(app):
+    at = app
+    at.selectbox(key="fdz_set_scope").set_value("Owned only").run()
+    click(at, "btn_fdz")
+    owned = at.multiselect(key="fdz_pick").options
+    at.selectbox(key="fdz_set_scope").set_value("All played games").run()
+    assert not at.exception, [e.value for e in at.exception]
+    played = at.multiselect(key="fdz_pick").options
+    assert owned != played  # Lost Cities (played, not owned) adds a Knizia game
+    assert any("Reiner Knizia (2 played" in o for o in played), played
+
+
+
+def test_no_date_without_play_tab(app):
+    """The Play Calendar sub-tab is called No Date Without Play; the export keeps its file name."""
+    at = app
+    assert any(t.label == "📅 No Date Without Play" for t in at.tabs)
+    assert not any(t.label == "📅 Play Calendar" for t in at.tabs)
+    click(at, "btn_calendar")
+    assert any(m.value == "#### 📅 No Date Without Play" for m in at.markdown)
+    assert at.get("download_button")  # the BGG post is there
+    # AppTest doesn't expose download file names: check the source keeps the old one
+    src = open(os.path.join(ROOT, "app.py"), encoding="utf-8").read()
+    assert 'f"play_calendar_{calp_start.year}.txt", "calp_post"' in src
+
+
+def _cen_bands(at):
+    tbl = [d.value for d in at.main.dataframe if "Rank band" in d.value.columns][0]
+    return {r["Rank band"]: r["Games played"] for _, r in tbl.iterrows() if r["Games played"] != "—"}
+
+
+def test_centuries_jan1_snapshot_and_live(app):
+    """T27: Ranks = Jan 1 snapshot reads data/ranks/2026-01-01.csv (Ra 118 there);
+    Live uses the fixture's rank (Ra 250); a year without a file falls back to live."""
+    at = app
+    at.date_input(key="cen_set_start").set_value(dt.date(2026, 1, 1)).run()
+    at.date_input(key="cen_set_end").set_value(dt.date(2026, 12, 31)).run()
+    assert at.radio(key="cen_set_ranking").value == "Jan 1 snapshot"
+    click(at, "btn_centuries")
+    jan1 = _cen_bands(at)
+    assert any("Ra" in v for k, v in jan1.items() if k.startswith("101"))
+    assert any("Ranks as of 2026-01-01" in c.value for c in at.main.caption)
+    at.radio(key="cen_set_ranking").set_value("Live").run()
+    live = _cen_bands(at)
+    assert any("Ra" in v for k, v in live.items() if k.startswith("201"))
+    at.radio(key="cen_set_ranking").set_value("Jan 1 snapshot").run()
+    at.date_input(key="cen_set_start").set_value(dt.date(2030, 1, 1)).run()
+    assert not at.exception
+    assert any("No ranking snapshot for 2030-01-01" in i.value for i in at.main.info)
+
+
+def test_play_purge_challenge_year(app):
+    """Cutoff = Dec 31 of (challenge year − N − 1); the year defaults to next year in December."""
+    from bgg_logic import default_challenge_year
+    at = app
+    assert at.number_input(key="purge_year").value == default_challenge_year(dt.date.today())
+    at.number_input(key="purge_year").set_value(2027).run()
+    click(at, "btn_purge")
+    assert any("Cutoff: 2025-12-31" in c.value for c in at.main.caption)
+    games = [d.value for d in at.main.dataframe if "Last played" in d.value.columns][0]
+    assert games["Game"].tolist() == ["Tigris & Euphrates"]  # last play 2025-06-01
+    at.number_input(key="purge_n").set_value(2).run()
+    assert any("Cutoff: 2024-12-31" in c.value for c in at.main.caption)
+    games = [d.value for d in at.main.dataframe if "Last played" in d.value.columns][0]
+    assert games.empty
+
+
+def _py_table(at):
+    return [d.value for d in at.main.dataframe if "Streak" in d.value.columns][0]
+
+
+def test_played_each_year_streak_filters(app):
+    at = app
+    at.number_input(key="py_year").set_value(2026).run()
+    click(at, "btn_peryear")
+    tbl = _py_table(at)
+    assert tbl.iloc[0]["Game"] == "Tigris & Euphrates" and tbl.iloc[0]["Streak"] == 1  # sorted by streak
+    assert dict(zip(tbl["Game"], tbl["Played in 2026"]))["Azul"] == "✅"
+    at.number_input(key="py_min_streak").set_value(1).run()
+    assert _py_table(at)["Game"].tolist() == ["Tigris & Euphrates"]
+    at.checkbox(key="py_not_yet").check().run()
+    assert _py_table(at)["Game"].tolist() == ["Tigris & Euphrates"]  # not played in 2026
+    at.number_input(key="py_year").set_value(2027).run()  # streaks up to 2026
+    assert sorted(_py_table(at)["Game"]) == ["Azul", "Brass: Birmingham", "Ra"]
+
+
+def test_fcm_played_games_table(app):
+    at = app
+    at.radio(key="fcm_kind").set_value("Mechanic").run()
+    at.selectbox(key="fcm_set_scope").set_value("All played games").run()
+    click(at, "btn_fcm")
+    tbl = [d.value for d in at.main.dataframe if "Placed in" in d.value.columns][0]
+    rows = dict(zip(tbl["Game"], zip(tbl["Placed in"], tbl["Other possible mechanics"])))
+    # Azul has Tile Placement (2 owned games) and Set Collection (1): it goes to Set Collection
+    assert rows["Azul"] == ("Set Collection", "Tile Placement")
+    assert set(rows) == {"Ra", "Azul", "Lost Cities", "Brass: Birmingham"}
+    items = pd.concat([d.value for d in at.main.dataframe if "Owned games" in d.value.columns])
+    assert dict(zip(items["Mechanic"], items["Owned games"]))["Tile Placement"] == 2
+
+
+EXP_ID = 9001  # an owned expansion of Ra
+
+
+def fake_with_expansion(url, params, token="", **kw):
+    if url.endswith("/thing"):
+        ids = [int(i) for i in str(params["id"]).split(",")]
+        root = thing_xml([i for i in ids if i != EXP_ID])
+        if EXP_ID in ids:
+            root.append(ET.fromstring(
+                f'<item type="boardgameexpansion" id="{EXP_ID}"><name type="primary" value="Ra: Exp"/>'
+                '<link type="boardgameexpansion" id="12" value="Ra" inbound="true"/></item>'))
+        return root
+    return None
+
+
+def test_expansions_expansion_used_checkbox(monkeypatch):
+    monkeypatch.setattr(bgg_api, "get_xml", fake_with_expansion)
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=60)
+    s = session()
+    s["expansions"] = pd.DataFrame({"objectid": [EXP_ID], "name": ["Ra: Exp"], "year": ["2001"],
+                                    "own": [True], "status": ["Owned"], "is_expansion": [True],
+                                    "rating": [None], "numplays": [0]})
+    for k, v in s.items():
+        at.session_state[k] = v
+    at.run()
+    at.date_input(key="ex_set_start").set_value(dt.date(2026, 1, 1)).run()
+    at.date_input(key="ex_set_end").set_value(dt.date(2026, 12, 31)).run()
+    click(at, "btn_ex")
+    level = [m.value for m in at.main.markdown if m.value.startswith("**Level")]
+    assert level and "1 / 50" in level[0]
+    assert any(m.value == "##### Base games played in the period (1)" for m in at.main.markdown)
+    # untick Ra's box (row 0) the way the editor reports it
+    key = [k for k in at.session_state if str(k).startswith("ex_used_")][0]
+    at.session_state[key] = {"edited_rows": {0: {"Expansion used": False}}, "added_rows": [], "deleted_rows": []}
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    level = [m.value for m in at.main.markdown if m.value.startswith("**Level")]
+    assert "0 / 50" in level[0]
+    assert at.session_state["ex_unused_bases"] == {12}
+
+
+def test_magic_number_new_games_in_the_period(app):
+    at = app
+    at.date_input(key="mn_set_start").set_value(dt.date(2026, 1, 1)).run()
+    click(at, "btn_mn")
+    html = " ".join(m.value for m in at.main.markdown)
+    assert "New Games in the Period" in html and "At the start</div>" not in html
+    # Ra, Azul, Brass: first plays in 2026 (T&E was played in 2025)
+    assert any(m.value == "##### New Games in the Period (3)" for m in at.main.markdown)
+    assert any("Magic Number at the start: 3" in c.value for c in at.main.caption)

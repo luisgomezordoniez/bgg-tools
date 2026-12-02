@@ -69,3 +69,11 @@ def test_post_in_progress_and_no_candidates():
     assert text.startswith("[b]Progress: 4/12[/b]\n\n1. :star: [thing=12][/thing]\n")
     assert "Complete!" not in text and "Candidates" not in text
     assert "[b]Complete![/b]" in build_expansions_post(e, "Custom", target=4)
+
+
+def test_expansions_played_unused_base():
+    # base 1 played without its expansions: Alpha / Zeta don't count; Beta has its own play
+    e = expansions_played(OWNED, LINKS, P, "2025-01-01", "2025-12-31", unused_bases={1})
+    assert list(e[e["counted"]]["objectid"]) == [12, 13]
+    e = expansions_played(OWNED, LINKS, P, "2025-01-01", "2025-12-31", unused_bases=())
+    assert e["counted"].all()

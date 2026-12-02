@@ -13,7 +13,7 @@ import datetime as dt
 
 from bgg_api import (
     BGGError, BGGAuthError, get_xml as bgg_get_xml, parse_thing_links,
-    parse_thing_details, THING_BATCH,
+    parse_thing_details, THING_BATCH, ThingStore,
 )
 from bgg_logic import (
     SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_PLAYED, SCOPE_RATED,
@@ -31,13 +31,15 @@ from bgg_logic import (
     MN_ZERO, MN_FIXED, MN_CHECKPOINTS, magic_number, magic_checkpoint,
     DEEP_DIVE_LEVELS, DD_CUSTOM, deep_dive, deep_dive_totals, deep_dive_goal,
     expansion_base_links, expansions_challenge,
-    details_frame, unowned_played_ids, played_extra_games,
+    details_frame, unowned_played_ids, played_extra_games, apply_thing_years,
+    RANKS_LIVE, RANKS_JAN1, snapshot_date, read_rank_snapshot, apply_rank_snapshot,
     BAND_KINDS, BAND_MILLENNIA, rank_bands, centuries_progress, centuries_summary,
     build_centuries_post, EXPANSION_LEVELS, expansions_played, build_expansions_post,
     CAL_BADGES, CAL_BADGE_LEGEND, play_calendar_days, play_calendar_goal, build_play_calendar_post,
     play_purge_list, build_play_purge_post, purge_cutoff as purge_cutoff_date, purge_since_text,
+    default_challenge_year, play_streaks,
     FCM_KINDS, FCM_LEVELS, FCM_CAP, FCM_META_FAMILIES, drop_meta_families,
-    game_links, fcm_challenge, fcm_summary,
+    game_links, fcm_challenge, fcm_summary, fcm_games,
     through_the_years, build_through_the_years_post, OLD_BUT_GOOD_LEVELS, old_but_good,
     DESIGNER_LEVELS, FDZ_EACH, FDZ_ALL, designer_options, designer_progress, designer_summary,
     build_designer_post,
@@ -237,7 +239,7 @@ def _chart_axes(fig, xgrid=True, ygrid=True):
 
 
 # ── Shared challenge settings panel (T05, CHALLENGES.md §1) ─────────────────────
-RANKING_LIVE = "Live ranks"
+RANKS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "ranks")
 # Earliest date the challenge date pickers allow (BGG play logging goes back to ~2000)
 CHALLENGE_MIN_DATE = dt.date(2000, 1, 1)
 
@@ -277,7 +279,7 @@ def challenge_settings(
         "end":        dt.date(today.year, 12, 31),
         "historical": False,
         "scope":      SCOPE_OWNED,
-        "ranking":    RANKING_LIVE,
+        "ranking":    RANKS_JAN1,
         "difficulty": None,
         "target":     None,
         "exclusions": [],
@@ -291,7 +293,7 @@ def challenge_settings(
         "end":        "Challenge end date",
         "historical": "Count historical plays (lifetime totals)",
         "scope":      "Game scope",
-        "ranking":    "Ranking snapshot",
+        "ranking":    "Ranks",
         "difficulty": "Difficulty",
         "exclusions": "Leave out these games",
         "min_plays":  "Min lifetime plays",
@@ -330,10 +332,12 @@ def challenge_settings(
                         idx = options.index(d["scope"]) if d["scope"] in options else 0
                         out["scope"] = st.selectbox(lab["scope"], options, index=idx, key=k("scope"))
                     else:
-                        out["ranking"] = st.selectbox(
-                            lab["ranking"], [RANKING_LIVE], key=k("ranking"),
-                            help="Ranks saved on the start date will be available once "
-                                 "Save / Load rankings is built.",
+                        _opts = [RANKS_LIVE, RANKS_JAN1]
+                        out["ranking"] = st.radio(
+                            lab["ranking"], _opts, index=_opts.index(d["ranking"]), key=k("ranking"),
+                            horizontal=True,
+                            help="Jan 1 snapshot = BGG's ranks on Jan 1 of the start year (the "
+                                 "challenges' rule), saved in data/ranks. Live = today's ranks.",
                         )
 
         if "difficulty" in show and levels:
@@ -418,6 +422,20 @@ def tab_guard(name: str):
             st.exception(e)
 
 
+LOADED_PREFIX = "loaded_"
+
+
+def load_button(label: str, key: str) -> bool:
+    """A challenge's Load button that only gates the first run.
+
+    Once clicked, a ``loaded_<key>`` flag stays in session_state (not the result),
+    so every later rerun recomputes the challenge from its current settings.
+    Load everything clears the flags."""
+    if st.button(label, key=key):
+        st.session_state[LOADED_PREFIX + key] = True
+    return bool(st.session_state.get(LOADED_PREFIX + key))
+
+
 # ── Shared challenge output helpers (CHALLENGES.md §6) ──────────────────────────
 def post_box(text: str, file_name: str, key: str) -> None:
     """The 📋 BGG post expander: BBCode with a copy button and a .txt download."""
@@ -431,6 +449,28 @@ def post_box(text: str, file_name: str, key: str) -> None:
             "⬇️ Download .txt", text, file_name=file_name, mime="text/plain",
             key=f"{key}_download", on_click="ignore",
         )
+
+
+@st.cache_data(show_spinner=False)
+def load_rank_snapshot(date: str):
+    """data/ranks/<date>.csv as ``objectid`` → rank, or None when the file isn't there."""
+    path = os.path.join(RANKS_DIR, f"{date}.csv")
+    return read_rank_snapshot(path) if os.path.exists(path) else None
+
+
+def rank_snapshot_for(ranking: str, start):
+    """The snapshot ranks for a challenge's Ranks setting (T27): None for live
+    ranks, or when the Jan 1 file is missing (then a notice says live ranks are used)."""
+    if ranking != RANKS_JAN1:
+        return None
+    date = snapshot_date(start)
+    ranks = load_rank_snapshot(date)
+    if ranks is None:
+        st.info(f"ℹ️ No ranking snapshot for {date} yet (data/ranks/{date}.csv): using live ranks. "
+                "It's added on Jan 1 with scripts/fetch_rank_snapshot.py.")
+    else:
+        st.caption(f"Ranks as of {date} ({len(ranks):,} ranked games); games unranked that day have no rank.")
+    return ranks
 
 
 def post_intro(key: str, default: str = "") -> str:
@@ -507,24 +547,34 @@ def square_rows(rows: list, size: int = 18) -> None:
 # ── Game scope with played games outside the collection (T20) ──────────────────
 def details_with_progress(ids, what: str = "games") -> pd.DataFrame:
     """``fetch_game_details(ids)`` with a "Game details i/n" progress bar
-    drawn here, outside the cached per-batch fetches."""
+    drawn here, outside the cache (thing_store). Games Load everything
+    already read (``thing_details``) are taken from there, without a request."""
     ids = tuple(sorted({int(i) for i in ids}))
+    # Load everything already read /thing for every owned and played game
+    known = st.session_state.get("thing_details")
+    have = known[known["objectid"].isin(ids)] if known is not None and not known.empty else None
+    if have is not None:
+        missing = tuple(i for i in ids if i not in set(have["objectid"]))
+        if not missing:
+            return have.reset_index(drop=True)
+        ids = missing
     bar = st.empty()
 
     def show(i, n):
         bar.progress(i / n, text=f"Game details {i}/{n} ({what})…")
     try:
-        return fetch_game_details(ids, progress=show)
+        fetched = fetch_game_details(ids, progress=show)
     finally:
         bar.empty()
+    return fetched if have is None else pd.concat([have, fetched], ignore_index=True)
 
 
 def ensure_played_extra() -> pd.DataFrame:
     """Details (/thing: year, rank, categories, designers…) for played games that
-    aren't in the collection, fetched the first time a tab needs them (T20).
+    aren't in the collection (T20), kept in ``played_extra``.
 
-    Load everything only stores their ids (``played_extra_ids``); this fetches
-    them with a progress bar and keeps the result in ``played_extra``."""
+    Load everything fills it; this only fetches (with a progress bar) when that
+    failed or the session predates it."""
     if "played_extra" in st.session_state:
         return st.session_state["played_extra"]
     ids = st.session_state.get("played_extra_ids", ())
@@ -579,8 +629,7 @@ BGG_API = "https://boardgamegeek.com/xmlapi2"
 # BGG answers are cached for an hour, so loading the same user again is fast.
 # The sidebar's "Refresh from BGG" checkbox clears the caches first.
 BGG_CACHE_TTL = 3600
-# Game details (/thing) change rarely, so they're kept for a day.
-THING_CACHE_TTL = 24 * 3600
+# Game details (/thing) change rarely: kept for a day per game (bgg_api.THING_TTL).
 
 
 def thing_batches(ids) -> int:
@@ -729,13 +778,19 @@ def fetch_collection(username: str, expansions: bool = False) -> pd.DataFrame:
 # on a cache hit Streamlit replays those calls into containers that may no longer
 # exist (CacheReplayClosureError). They return data only; the uncached wrappers
 # below loop over the batches / pages, draw the progress bars and show warnings.
-_NETWORK_CALLS = {"thing": 0, "plays": 0}  # bumped only when a cached fetch really runs
+_NETWORK_CALLS = {"thing": 0, "plays": 0}  # bumped on every real BGG request
 
 
-@st.cache_data(ttl=THING_CACHE_TTL, show_spinner=False)
+@st.cache_resource(show_spinner=False)
+def thing_store() -> ThingStore:
+    """/thing details per game id, shared by every user and session of this
+    server process; each game expires 24 h after it was fetched (THING_TTL)."""
+    return ThingStore()
+
+
 def _fetch_thing_batch(batch: tuple) -> tuple[list, bool]:
-    """One /thing?stats=1 request for up to THING_BATCH ids (sorted tuple), cached
-    for 24 h. Returns ``(parsed items, ok)``; ok is False when BGG sent nothing."""
+    """One /thing?stats=1 request for up to THING_BATCH ids. Returns
+    ``(parsed items, ok)``; ok is False when BGG sent nothing."""
     _NETWORK_CALLS["thing"] += 1
     try:
         root = _get_xml(f"{BGG_API}/thing", {"id": ",".join(map(str, batch)), "stats": 1})
@@ -747,29 +802,31 @@ def _fetch_thing_batch(batch: tuple) -> tuple[list, bool]:
 
 
 def fetch_game_details(game_ids, progress=None) -> pd.DataFrame:
-    """/thing details for ``game_ids`` (see ``details_frame``), 20 ids per request.
+    """/thing details for ``game_ids`` (see ``details_frame``).
 
     One row per (game, mechanic), as the Mechanics and Compatibility tabs expect,
     plus per-game columns: type, year_int, rank, and categories / families /
-    designers / mechanics as tuples (T21). Each batch is cached on its own
-    (``_fetch_thing_batch``), so overlapping id lists reuse earlier answers.
-    ``progress(done, total)`` is called after each batch (outside the cache).
+    designers / mechanics as tuples (T21). Games are kept per id in
+    ``thing_store()`` (shared across users, 24 h); only ids that are missing or
+    expired are requested, 20 per request, 1.5 s apart.
+    ``progress(done, total)`` is called after each request.
     """
     ids = sorted({int(g) for g in game_ids if int(g) > 0})
-    batches = [tuple(ids[i:i + THING_BATCH]) for i in range(0, len(ids), THING_BATCH)]
-    things, failed, slept_after = [], 0, None
+    store = thing_store()
+    fresh, missing = store.lookup(ids)
+    batches = [tuple(missing[i:i + THING_BATCH]) for i in range(0, len(missing), THING_BATCH)]
+    failed = 0
     for k, batch in enumerate(batches, 1):
-        before = _NETWORK_CALLS["thing"]
-        if slept_after is not None:
-            time.sleep(1.5)  # the previous batch went to BGG: be kind to the API
-            slept_after = None
+        if k > 1:
+            time.sleep(1.5)  # be kind to the API
         items, ok = _fetch_thing_batch(batch)
-        if _NETWORK_CALLS["thing"] != before:
-            slept_after = k
-        things += items
+        if ok:
+            store.put(batch, items)
         failed += not ok
+        fresh.update({int(it["objectid"]): it for it in items})
         if progress:
             progress(k, len(batches))
+    things = [fresh[i] for i in ids if fresh.get(i) is not None]
     if batches and failed == len(batches):
         st.warning(
             f"⚠️ BGG returned no data for all {len(batches)} request(s). "
@@ -894,7 +951,10 @@ with st.sidebar:
         username = username.strip()
         _load_t0 = time.monotonic()
         for key in ["collection", "expansions", "all_plays", "plays_error", "game_details",
-                    "played_extra", "played_extra_ids", "load_seconds"]:
+                    "played_extra", "played_extra_ids", "thing_details", "load_seconds",
+                    "ex_unused_bases"]:
+            st.session_state.pop(key, None)
+        for key in [k for k in st.session_state if str(k).startswith(LOADED_PREFIX)]:
             st.session_state.pop(key, None)
 
         progress = st.sidebar.progress(0, text="Fetching collection…")
@@ -902,7 +962,7 @@ with st.sidebar:
         # Cached for an hour (BGG_CACHE_TTL); only fetch again when asked to
         if refresh_bgg:
             fetch_collection.clear()
-            _fetch_thing_batch.clear()
+            thing_store().clear()
             _fetch_plays_page.clear()
             fetch_expansion_bases.clear()
 
@@ -912,7 +972,7 @@ with st.sidebar:
         except BGGError as e:
             st.error(f"Couldn't load the collection: {e}")
             df_raw = pd.DataFrame()
-        progress.progress(15, text="Fetching expansions…")
+        progress.progress(10, text="Fetching expansions…")
 
         # Step 1b — expansions, kept apart; only the Collection tab can show them (T10)
         df_exp = pd.DataFrame()
@@ -922,12 +982,12 @@ with st.sidebar:
             except BGGError as e:
                 st.warning(f"⚠️ Expansions didn't load: {e}")
         st.session_state["expansions"] = df_exp
-        progress.progress(20, text="Fetching play history…")
+        progress.progress(15, text="Fetching play history…")
 
         if not df_raw.empty:
             # Step 2 — play history (game details are fetched on demand, see below)
             def _plays_progress(page, pages):
-                progress.progress(20 + int(75 * page / pages), text=f"Plays page {page}/{pages}…")
+                progress.progress(15 + int(50 * page / pages), text=f"Plays page {page}/{pages}…")
             try:
                 st.session_state["all_plays"] = fetch_plays(username, progress=_plays_progress)
             except Exception as e:
@@ -935,11 +995,35 @@ with st.sidebar:
                 st.warning(f"⚠️ Play history failed: {e} Challenges won't work until it loads.")
                 st.session_state["plays_error"] = str(e)
 
-            # Step 3 — only the ids of played games that aren't in the collection (T20).
-            # Their /thing details are fetched by ensure_played_extra() when a tab needs them.
-            st.session_state["played_extra_ids"] = unowned_played_ids(
-                st.session_state.get("all_plays"), df_raw, df_exp
-            )
+            # Step 3 — ids of played games that aren't in the collection (T20)
+            _extra_ids = unowned_played_ids(st.session_state.get("all_plays"), df_raw, df_exp)
+            st.session_state["played_extra_ids"] = _extra_ids
+
+            # Step 4 — /thing details (year, rank, designers, families…) of the collection's
+            # base games and played games outside it, 20 ids per request. The tabs that
+            # need them (Designers, Families / Categories / Mechanics, Centuries, Through
+            # the Years, Old but Good, Mechanics Explorer) then open without fetching.
+            # The year comes from here: the collection's <yearpublished> is the year of the
+            # version the user picked (Ra: 1999, not a 2015 edition). Owned expansions are
+            # left out (they can be hundreds): they keep the collection's year, and the
+            # Expansions tab does its own /thing lookup.
+            _all_ids = [int(i) for i in df_raw["objectid"]] + list(_extra_ids)
+
+            def _details_progress(i, n):
+                progress.progress(65 + int(35 * i / n), text=f"Game details {i}/{n}…")
+            try:
+                _things = fetch_game_details(_all_ids, progress=_details_progress)
+            except BGGError as e:
+                st.warning(f"⚠️ Game details didn't load ({e}); years are the collection's.")
+                _things = pd.DataFrame()
+            st.session_state["thing_details"] = _things
+            df_raw = apply_thing_years(df_raw, _things)
+            if not _things.empty:
+                st.session_state["game_details"] = _things[_things["objectid"].isin(set(df_raw["objectid"]))]
+                if st.session_state.get("all_plays") is not None:
+                    st.session_state["played_extra"] = played_extra_games(
+                        _extra_ids, _things, st.session_state["all_plays"]
+                    )
 
         st.session_state["collection"] = df_raw
         st.session_state["username"]   = username
@@ -1716,7 +1800,7 @@ with tab_challenges:
             sub_nxn, sub_stair, sub_hindex, sub_diversity, sub_magic, sub_deepdive,
             sub_expansions, sub_fcm, sub_tty, sub_obg, sub_fdz,
         ) = st.tabs([
-            "📅 Play Calendar",
+            "📅 No Date Without Play",
             "🗂️ Centuries",
             "🔥 Play Purge",
             "🎯 Five and Dime",
@@ -1735,8 +1819,8 @@ with tab_challenges:
         ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
-        with sub_calendar, tab_guard("Play Calendar"):
-            st.markdown("#### 📅 Play Calendar")
+        with sub_calendar, tab_guard("No Date Without Play"):
+            st.markdown("#### 📅 No Date Without Play")
             st.markdown(
                 "Track which **day-month combinations** you've ever logged a play on, "
                 "across all years. The goal: cover every day of the calendar (366 combinations)."
@@ -1746,7 +1830,7 @@ with tab_challenges:
                 defaults={"start": dt.date(2020, 1, 1), "end": dt.date.today()},
                 labels={"start": "Fetch plays from", "end": "Fetch plays until"},
             )
-            with st.expander("📋 BGG post settings (Play Calendar challenge)"):
+            with st.expander("📋 BGG post settings (No Date Without Play challenge)"):
                 st.caption(
                     "The post lists your **missing dates**: day-months with no play logged before the "
                     "challenge start, any year (Feb 29 included). ⭐ = a play on that date in the challenge; "
@@ -1777,7 +1861,7 @@ with tab_challenges:
                     with col:
                         calp_badges[k] = st.number_input(CAL_BADGE_LEGEND[k], min_value=1, value=CAL_BADGES[k],
                                                          step=1, key=f"calp_badge_{k}")
-            if st.button("Load play calendar", key="btn_calendar"):
+            if load_button("Load No Date Without Play", "btn_calendar"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -1871,7 +1955,7 @@ with tab_challenges:
                             with st.expander(f"Missing day-month combos ({len(missing)})"):
                                 st.dataframe(missing, width="stretch", hide_index=True)
 
-                    # BGG post for the Play Calendar challenge (its own period, all plays)
+                    # BGG post for the No Date Without Play challenge (its own period, all plays)
                     calp_days = play_calendar_days(
                         st.session_state["all_plays"], calp_start, calp_end, int(calp_target)
                     )
@@ -1918,11 +2002,13 @@ with tab_challenges:
                     value=2 if cen_kind == BAND_MILLENNIA else 1, key=f"cen_per_{cen_kind}",
                     help="e.g. 2 for the Junior Archaeologist (2 games from each millennium).",
                 )
-            # Live ranks for now (no ranking snapshot yet, T27), so the intro names today's date
+            cen_snap = rank_snapshot_for(cen_set["ranking"], cen_set["start"])
+            _as_of = (f"Jan 1, {cen_set['start'].year}" if cen_snap is not None
+                      else f"{dt.date.today():%b} {dt.date.today().day}")
             cen_intro = post_intro(
-                f"cen_{cen_kind}", f"I'll use the rankings as of {dt.date.today():%b} {dt.date.today().day}."
+                f"cen_{cen_kind}_{cen_snap is not None}", f"I'll use the rankings as of {_as_of}."
             )
-            if st.button("Load Centuries", key="btn_centuries"):
+            if load_button("Load Centuries", "btn_centuries"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -1930,10 +2016,10 @@ with tab_challenges:
                     getattr(st, _problem[0])(_problem[1])
                 else:
                     _ap = st.session_state["all_plays"]
-                    scope_cen = apply_exclusions(
+                    scope_cen = apply_rank_snapshot(apply_exclusions(
                         games_in_scope(coll, _ap, cen_set["scope"], need_details=True),
                         cen_set["exclusions"],
-                    )
+                    ), cen_snap)
                     cen_prog = centuries_progress(
                         scope_cen, _ap, rank_bands(cen_kind, int(cen_last)),
                         cen_set["start"], cen_set["end"], per_band=int(cen_per),
@@ -1985,41 +2071,48 @@ with tab_challenges:
             purge_set = challenge_settings(
                 "purge", show=["scope", "exclusions", "play_count"], games=coll,
             )
-            c1, c2 = st.columns(2)
+            c0, c1, c2 = st.columns(3)
+            with c0:
+                purge_year = int(st.number_input(
+                    "Challenge year", min_value=2001, max_value=dt.date.today().year + 5,
+                    value=default_challenge_year(dt.date.today()), step=1, key="purge_year",
+                    help="Next year in December (to prepare the list), otherwise this year.",
+                ))
             with c1:
                 purge_mode = st.radio("Cutoff", ["Not played in the last N years", "Custom date"],
                                       horizontal=True, key="purge_mode")
             with c2:
                 if purge_mode == "Custom date":
                     purge_cutoff = st.date_input(
-                        "Not played since (cutoff)", dt.date(dt.date.today().year - 2, 12, 31),
-                        key="purge_cutoff_date", min_value=CHALLENGE_MIN_DATE,
+                        "Not played since (cutoff)", dt.date(purge_year - 2, 12, 31),
+                        key=f"purge_cutoff_date_{purge_year}", min_value=CHALLENGE_MIN_DATE,
                     )
                 else:
                     purge_n = st.number_input("N years", min_value=1, max_value=30, value=1, step=1,
                                               key="purge_n",
-                                              help="1 = not played last year (cutoff Dec 31 two years back).")
-                    purge_cutoff = purge_cutoff_date(int(purge_n), dt.date.today().year).date()
+                                              help=f"Last play on or before Dec 31 of (challenge year − N − 1): "
+                                                   f"1 = not played in {purge_year - 1}.")
+                    purge_cutoff = purge_cutoff_date(int(purge_n), purge_year).date()
                     st.caption(f"Cutoff: {purge_cutoff} (no plays since then).")
             with st.expander("📋 BGG post settings (Play or Purge challenge)"):
                 st.caption(
                     "The post lists the games in scope that, when the challenge starts, haven't been "
                     "played since the cutoff, grouped by the year of their last play. ⭐ = played in the challenge."
                 )
-                _y = dt.date.today().year
+                _y = purge_year
                 c1, c2, c3 = st.columns(3)
                 with c1:
-                    pp_start = st.date_input("Challenge start", dt.date(_y, 1, 1), key="pp_start",
+                    pp_start = st.date_input("Challenge start", dt.date(_y, 1, 1), key=f"pp_start_{_y}",
                                              min_value=CHALLENGE_MIN_DATE)
                 with c2:
-                    pp_end = st.date_input("Challenge end", dt.date(_y, 12, 31), key="pp_end",
+                    pp_end = st.date_input("Challenge end", dt.date(_y, 12, 31), key=f"pp_end_{_y}",
                                            min_value=CHALLENGE_MIN_DATE, max_value=dt.date(_y + 5, 12, 31))
                 with c3:
                     pp_goal = st.number_input("Goal (games to play, 0 = half the list)", min_value=0,
                                               value=0, step=1, key="pp_goal")
                 pp_intro = post_intro("pp")
 
-            if st.button("Run Play Purge", key="btn_purge"):
+            if load_button("Run Play Purge", "btn_purge"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2052,9 +2145,13 @@ with tab_challenges:
                     purge_candidates = purge_df[
                         purge_df["last_played"].isna() | (purge_df["last_played"] <= cutoff_dt)
                     ].copy()
+                    # Never-played games first, then oldest last play
+                    purge_candidates["_n"] = purge_candidates["name"].astype(str).str.lower()
+                    purge_candidates = purge_candidates.sort_values(
+                        ["last_played", "_n"], na_position="first", kind="stable")
                     purge_candidates["last_played"] = purge_candidates["last_played"].dt.strftime("%Y-%m-%d").fillna("Never")
                     purge_candidates["bgg_url"] = "https://boardgamegeek.com/boardgame/" + purge_candidates["objectid"].astype(str)
-                    purge_candidates = purge_candidates.sort_values("last_played")[["bgg_url","name","last_played"]]
+                    purge_candidates = purge_candidates[["bgg_url","name","last_played"]]
                     purge_candidates.columns = ["BGG","Game","Last played"]
 
                     st.markdown(f"**{len(purge_candidates)} games** not played since {purge_cutoff}:")
@@ -2144,7 +2241,7 @@ with tab_challenges:
                             _bl, min_value=1, step=1, value=FD_BADGES[_bk], key=f"fd_badge_{_bk}"
                         ))
 
-            if st.button("Load Five and Dime", key="btn_fd"):
+            if load_button("Load Five and Dime", "btn_fd"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2307,8 +2404,25 @@ with tab_challenges:
                 labels={"start": "Start date", "end": "End date"},
                 games=coll,
             )
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                py_year = int(st.number_input(
+                    "Challenge year", min_value=2001, max_value=dt.date.today().year + 5,
+                    value=default_challenge_year(dt.date.today()), step=1, key="py_year",
+                    help="Streak = consecutive years with a play, ending the year before (all your "
+                         "plays, not only the dates above). Default: next year in December, else this year.",
+                ))
+            with c2:
+                py_min_streak = int(st.number_input(
+                    f"Streak ≥ (years up to {py_year - 1})", min_value=0, value=0, step=1, key="py_min_streak",
+                    help="0 = every game.",
+                ))
+            with c3:
+                st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
+                py_not_yet = st.checkbox(f"Only games not played yet in {py_year}", value=False,
+                                         key="py_not_yet")
 
-            if st.button("Load year breakdown", key="btn_peryear"):
+            if load_button("Load year breakdown", "btn_peryear"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2350,7 +2464,7 @@ with tab_challenges:
                         )
                         pivot.columns = [str(c) for c in pivot.columns]
                         pivot["Total"] = pivot.drop(columns=["objectid","game_name"]).sum(axis=1)
-                        pivot = pivot.sort_values("Total", ascending=False).drop(columns=["objectid"])
+                        pivot = pivot.sort_values("Total", ascending=False)
                         pivot = pivot.rename(columns={"game_name": "Game"})
 
                         year_cols = [c for c in pivot.columns if c.isdigit()]
@@ -2360,15 +2474,31 @@ with tab_challenges:
                         for yr in year_cols:
                             pivot_display[yr] = pivot_display[yr].apply(lambda v: "✅" if v > 0 else "⬜")
 
-                        # Years played count for sorting
-                        pivot_display.insert(1, "Years played",
+                        # Streak (consecutive years up to last year, all plays) and this year's plays
+                        _scope_plays = _ap[_ap["objectid"].isin(owned_py["objectid"])]
+                        _streaks = play_streaks(_scope_plays, py_year - 1)
+                        _this_year = set(_scope_plays.loc[_scope_plays["date"].dt.year == py_year, "objectid"].astype(int))
+                        pivot_display.insert(1, "Streak", map_counts(pivot["objectid"].astype(int), _streaks))
+                        pivot_display.insert(2, f"Played in {py_year}",
+                                             pivot["objectid"].astype(int).isin(_this_year).map({True: "✅", False: "—"}))
+                        # Years played count
+                        pivot_display.insert(3, "Years played",
                             pivot[year_cols].gt(0).sum(axis=1).astype(int))
 
-                        pivot_display = pivot_display.sort_values("Years played", ascending=False)
+                        _keep = pivot_display["Streak"] >= py_min_streak
+                        if py_not_yet:
+                            _keep &= ~pivot["objectid"].astype(int).isin(_this_year)
+                        pivot_display = pivot_display[_keep].sort_values(
+                            ["Streak", "Years played"], ascending=False, kind="stable")
+                        st.caption(f"{len(pivot_display)} games"
+                                   + (f" with a streak of {py_min_streak}+ years" if py_min_streak else "")
+                                   + (f", not played yet in {py_year}" if py_not_yet else "") + ".")
 
                         st.dataframe(
                             pivot_display, width="stretch", hide_index=True,
                             column_config={
+                                "Streak": st.column_config.NumberColumn(
+                                    "Streak", format="%d", help=f"Consecutive years played up to {py_year - 1}"),
                                 "Years played": st.column_config.NumberColumn("Years played", format="%d"),
                                 **{yr: st.column_config.TextColumn(yr, width="small") for yr in year_cols},
                             },
@@ -2426,7 +2556,7 @@ with tab_challenges:
                     key="nxn_declared",
                 )
 
-            if st.button("Load NxN", key="btn_nxn"):
+            if load_button("Load NxN", "btn_nxn"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2548,7 +2678,7 @@ with tab_challenges:
                         sc_valid = False
                         st.warning("Two games are on the same step: give each game its own step.")
 
-            if st.button("Load Staircase", key="btn_sc"):
+            if load_button("Load Staircase", "btn_sc"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2627,7 +2757,7 @@ with tab_challenges:
                 "Target h (0 = next level)", min_value=0, value=0, step=1, key="hi_target"
             ))
 
-            if st.button("Load H-Index", key="btn_hi"):
+            if load_button("Load H-Index", "btn_hi"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2763,7 +2893,7 @@ with tab_challenges:
                          "(standalone expansions can't be told apart yet).",
                 )
 
-            if st.button("Load Diversity", key="btn_dv"):
+            if load_button("Load Diversity", "btn_dv"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2863,7 +2993,7 @@ with tab_challenges:
                 format_func=lambda i: _mn_names.get(i, str(i)), key="mn_priority",
             )
 
-            if st.button("Load Magic Number", key="btn_mn"):
+            if load_button("Load Magic Number", "btn_mn"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -2877,13 +3007,14 @@ with tab_challenges:
 
                     metric_cards([
                         ("🪄 Magic Number now", len(mn["now"])),
-                        ("🏁 At the start", len(mn["at_start"])),
+                        ("🆕 New Games in the Period", len(mn["played_since"])),
                         ("📉 Reduction", "—" if cp["reduction_pct"] is None else f"{cp['reduction_pct']:.0f}%"),
                         ("🎯 Checkpoint", f"≤ {cp['target']}"),
                     ])
                     st.caption(
-                        f"At the start = owned games with no play before {mn_set['start']}; "
-                        f"now = no play up to {mn_set['end']}. Both use your collection as it is today."
+                        f"Magic Number at the start: {len(mn['at_start'])} (owned games with no play before "
+                        f"{mn_set['start']}); now = no play up to {mn_set['end']}. New Games in the Period = "
+                        f"owned games played for the first time. All use your collection as it is today."
                     )
                     if cp["done"]:
                         st.success(f"🎉 {mn_cp}: done ({len(mn['now'])} ≤ {cp['target']}).")
@@ -2917,7 +3048,7 @@ with tab_challenges:
                         st.caption("None: every owned game has been played. 🎉")
 
                     if mn["played_since"]:
-                        st.markdown(f"##### Played since the start ({len(mn['played_since'])})")
+                        st.markdown(f"##### New Games in the Period ({len(mn['played_since'])})")
                         ps = pool.set_index("objectid").loc[mn["played_since"]].reset_index()
                         ps["bgg_url"] = bgg_url(ps["objectid"])
                         show = ps.sort_values("name")[["bgg_url", "name"]]
@@ -2961,7 +3092,7 @@ with tab_challenges:
                                                      ("m", "Millennia", 0), ("z", "Zero to Heroes", 0)])
                 )
 
-            if st.button("Load Deep Dive", key="btn_dd"):
+            if load_button("Load Deep Dive", "btn_dd"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -3062,7 +3193,7 @@ with tab_challenges:
                 f"I will try to get the [b]{ex_level}[/b] level. Below are some of my owned expansions:",
             )
 
-            if st.button("Load Expansions", key="btn_ex"):
+            if load_button("Load Expansions", "btn_ex"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -3081,15 +3212,49 @@ with tab_challenges:
                         st.error(f"Couldn't load the expansions' base games: {e}")
                         links = None
                     if links is not None:
-                        ex = expansions_challenge(
-                            owned_exp, links, _ap, ex_set["start"], ex_set["end"], require_expansion_play=ex_require
-                        )
-                        ex = apply_exclusions(ex.rename(columns={"base_id": "objectid"}), ex_set["exclusions"])
-                        ex = filter_by_play_count(
-                            ex, counts_at(_ap), ex_set["min_plays"], ex_set["max_plays"], ex_set["include_unplayed"],
-                        )
                         names_ex = coll.drop_duplicates("objectid").set_index("objectid")["name"]
-                        ex["name"] = ex["objectid"].map(names_ex).fillna(ex["base_name"])
+
+                        def _ex_rows(unused):
+                            out = expansions_challenge(
+                                owned_exp, links, _ap, ex_set["start"], ex_set["end"],
+                                require_expansion_play=ex_require, unused_bases=unused,
+                            )
+                            out = apply_exclusions(out.rename(columns={"base_id": "objectid"}), ex_set["exclusions"])
+                            out = filter_by_play_count(
+                                out, counts_at(_ap), ex_set["min_plays"], ex_set["max_plays"],
+                                ex_set["include_unplayed"],
+                            )
+                            out["name"] = out["objectid"].map(names_ex).fillna(out["base_name"])
+                            return out
+
+                        # "Expansion used" per played base game (default ticked); kept across reruns
+                        ex_unused = set(st.session_state.get("ex_unused_bases", set()))
+                        ex = _ex_rows(ex_unused)
+                        ex_top = st.container()
+                        if not ex_require:
+                            _pl = ex[ex["base_plays"] > 0].sort_values("name", key=lambda c: c.str.lower())
+                            st.markdown(f"##### Base games played in the period ({len(_pl)})")
+                            st.caption("Untick **Expansion used** when you played the base game without its "
+                                       "expansions: then only the expansions' own logged plays count for it.")
+                            if not _pl.empty:
+                                _ed = st.data_editor(
+                                    pd.DataFrame({
+                                        "objectid": _pl["objectid"].astype(int).values,
+                                        "Base game": _pl["name"].values,
+                                        "Base plays in period": _pl["base_plays"].astype(int).values,
+                                        "Owned expansions": _pl["expansions"].values,
+                                        "Expansion used": ~_pl["objectid"].astype(int).isin(ex_unused).values,
+                                    }),
+                                    disabled=["objectid", "Base game", "Base plays in period", "Owned expansions"],
+                                    column_config={"objectid": None}, hide_index=True, width="stretch",
+                                    key=f"ex_used_{ex_set['start']}_{ex_set['end']}_{hash(tuple(_pl['objectid']))}",
+                                )
+                                _new = (ex_unused - set(_ed["objectid"].astype(int))) | set(
+                                    _ed.loc[~_ed["Expansion used"].astype(bool), "objectid"].astype(int))
+                                if _new != ex_unused:
+                                    ex_unused = _new
+                                    st.session_state["ex_unused_bases"] = ex_unused
+                                    ex = _ex_rows(ex_unused)
                         # distinct owned expansions (one can belong to several base games)
                         _exp_in_p = counts_in_period(_ap, ex_set["start"], ex_set["end"])
                         _linked = set(links["expansion_id"])
@@ -3097,31 +3262,33 @@ with tab_challenges:
                         n_exp_played = sum(1 for i in _linked if int(_exp_in_p.get(i, 0)) > 0)
                         no_base = sorted(set(owned_exp["objectid"]) - set(links["expansion_id"]))
 
-                        metric_cards([
-                            ("🧩 Base games with owned expansions", len(ex)),
-                            ("✅ Covered", f"{int(ex['covered'].sum())}/{len(ex)}"),
-                            ("🎲 Expansions played", f"{n_exp_played}/{n_exp_total}"),
-                        ])
-                        st.caption(
-                            f"Period: {ex_set['start']} → {ex_set['end']}. "
-                            + ("Covered = one of its owned expansions has its own logged play."
-                               if ex_require else "Covered = the base game was played.")
-                            + " BGG's play history does include expansion plays, logged under the expansion."
-                        )
-                        if no_base:
-                            st.caption(f"{len(no_base)} owned expansion(s) have no base game on BGG and are left out.")
-
                         # T46: expansions that count for the level, and the BGG post
                         ex_counted = expansions_played(
                             owned_exp, links, _ap, ex_set["start"], ex_set["end"], require_expansion_play=ex_require,
+                            unused_bases=() if ex_require else ex_unused,
                         )
                         ex_n = int(ex_counted["counted"].sum())
-                        st.markdown(
-                            f"**Level {ex_level}:** {ex_n} / {int(ex_target)} owned expansions played"
-                            + (" 🎉" if ex_n >= int(ex_target) else "")
-                            + (" (an expansion counts when it or its base game was played)." if not ex_require
-                               else " (an expansion counts when it has its own logged play).")
-                        )
+                        with ex_top:  # drawn above the "Expansion used" table
+                            metric_cards([
+                                ("🧩 Base games with owned expansions", len(ex)),
+                                ("✅ Covered", f"{int(ex['covered'].sum())}/{len(ex)}"),
+                                ("🎲 Expansions played", f"{n_exp_played}/{n_exp_total}"),
+                            ])
+                            st.caption(
+                                f"Period: {ex_set['start']} → {ex_set['end']}. "
+                                + ("Covered = one of its owned expansions has its own logged play."
+                                   if ex_require else "Covered = the base game was played with its expansions "
+                                                      "(Expansion used ticked), or an expansion has its own play.")
+                                + " BGG's play history does include expansion plays, logged under the expansion."
+                            )
+                            if no_base:
+                                st.caption(f"{len(no_base)} owned expansion(s) have no base game on BGG and are left out.")
+                            st.markdown(
+                                f"**Level {ex_level}:** {ex_n} / {int(ex_target)} owned expansions played"
+                                + (" 🎉" if ex_n >= int(ex_target) else "")
+                                + (" (an expansion counts when it or its base game was played with it)."
+                                   if not ex_require else " (an expansion counts when it has its own logged play).")
+                            )
 
                         def _table(df):
                             show = df.assign(bgg_url=bgg_url(df["objectid"]),
@@ -3155,7 +3322,8 @@ with tab_challenges:
                 "Three BGG geeklists with the same rules: play games from as many **families**, "
                 "**categories** or **mechanics** as you can this year. Each game counts for one "
                 "item only, and up to 3 games count per item. The level is the number of games "
-                "placed. Games are placed so that as many as possible count (a maximum matching)."
+                "placed. Games are placed so that as many as possible count (a maximum matching); "
+                "among those placements, a game goes to the item with the fewest owned games."
             )
             fcm_kind = st.radio("Type", list(FCM_KINDS), index=2, horizontal=True, key="fcm_kind")
             fcm_set = challenge_settings(
@@ -3176,7 +3344,7 @@ with tab_challenges:
                     help="Families about how the game is listed rather than the game: "
                          + ", ".join(FCM_META_FAMILIES) + " (e.g. \"Digital Implementations: Board Game Arena\").",
                 )
-            if st.button("Load Families / Categories / Mechanics", key="btn_fcm"):
+            if load_button("Load Families / Categories / Mechanics", "btn_fcm"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -3227,6 +3395,7 @@ with tab_challenges:
                                 for pl, pc in zip(fcm_items["played"], fcm_items["placed"])
                             ],
                             "Unplayed options": fcm_items["n_options"].astype(int),
+                            "Owned games": fcm_items["n_owned"].astype(int),
                             "Options in scope": fcm_items["option_names"].map(_names),
                         })
                         st.markdown(f"##### {_word.capitalize()} with games placed")
@@ -3238,6 +3407,16 @@ with tab_challenges:
                             fcm_tbl[fcm_tbl["Placed"] == 0].sort_values("Unplayed options", ascending=False),
                             width="stretch", hide_index=True,
                         )
+                        fcm_g = fcm_games(fcm_items, fcm_links, _ids_names.to_dict())
+                        st.markdown(f"##### Played games ({len(fcm_g)})")
+                        st.caption(f"Where each game was placed and its other {_word} (fewest owned games "
+                                   f"first). When a game fits several, it goes to the one with the fewest "
+                                   f"owned games (hardest to fill), as long as no other game loses its place.")
+                        st.dataframe(pd.DataFrame({
+                            "Game": fcm_g["name"],
+                            "Placed in": fcm_g["placed_in"].replace("", "— (not placed)"),
+                            f"Other possible {_word}": fcm_g["other_items"].map(lambda x: ", ".join(x) or "—"),
+                        }), width="stretch", hide_index=True)
 
         # ── THROUGH THE YEARS (T24) ────────────────────────────────────────────
         with sub_tty, tab_guard("Through the Years"):
@@ -3262,7 +3441,7 @@ with tab_challenges:
                 st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
                 tty_exp = st.checkbox("Count expansion plays", value=True, key="tty_exp")
             tty_intro = post_intro("tty")
-            if st.button("Load Through the Years", key="btn_tty"):
+            if load_button("Load Through the Years", "btn_tty"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -3330,7 +3509,7 @@ with tab_challenges:
                 "Cutoff year (games published before it count)", min_value=1800,
                 max_value=dt.date.today().year + 1, value=2000, step=1, key="obg_cut",
             )
-            if st.button("Load Old but Good", key="btn_obg"):
+            if load_button("Load Old but Good", "btn_obg"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -3396,7 +3575,7 @@ with tab_challenges:
                            + (" with all their owned games played." if fdz_mode == FDZ_ALL else " with x games each."))
 
             fdz_intro = post_intro("fdz")
-            if st.button("Load designers", key="btn_fdz"):
+            if load_button("Load designers", "btn_fdz"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
                 )
@@ -3408,70 +3587,61 @@ with tab_challenges:
                         games_in_scope(coll, _ap, fdz_set["scope"], need_details=True), fdz_set["exclusions"]
                     )
                     try:
-                        st.session_state["fdz_data"] = {
-                            "scope": _scope, "links": scope_links(_scope, "designers"),
-                            "settings": (fdz_set["start"], fdz_set["end"], fdz_set["scope"],
-                                         tuple(fdz_set["exclusions"])),
-                        }
+                        fdz_links = scope_links(_scope, "designers")
                     except BGGError as e:
                         st.error(f"Couldn't load game details from BGG: {e}")
-
-            fdz_data = st.session_state.get("fdz_data")
-            if fdz_data and "all_plays" in st.session_state:
-                _ap = st.session_state["all_plays"]
-                if fdz_data["settings"] != (fdz_set["start"], fdz_set["end"], fdz_set["scope"],
-                                            tuple(fdz_set["exclusions"])):
-                    st.caption("⚠️ Settings changed since the last load: click **Load designers** again.")
-                _owned_ids = coll.loc[coll["own"].fillna(False).astype(bool), "objectid"]
-                fdz_opts = designer_options(fdz_data["scope"], fdz_data["links"], _ap,
-                                            fdz_set["start"], fdz_set["end"], owned_ids=_owned_ids)
-                if fdz_opts.empty:
-                    st.info("No designers found for the games in this scope.")
-                else:
-                    _label = {r.designer: f"{r.designer} ({r.played} played, {r.owned} owned)"
-                              for r in fdz_opts.itertuples()}
-                    _default_n = (_need_all if fdz_mode == FDZ_ALL and _need_all else _need_each) or 1
-                    fdz_pick = st.multiselect(
-                        "Your designers", list(fdz_opts["designer"]),
-                        default=list(fdz_opts["designer"][:_default_n]), format_func=lambda d: _label[d],
-                        key="fdz_pick", help="Sorted by different games played in the period, then owned.",
-                    )
-                    fdz_targets = {}
-                    if fdz_mode == FDZ_EACH and fdz_pick:
-                        fdz_x = st.number_input("x games each", min_value=1, value=5, step=1, key="fdz_x")
-                        _ed = st.data_editor(
-                            pd.DataFrame({"Designer": fdz_pick, "Games": [int(fdz_x)] * len(fdz_pick)}),
-                            disabled=["Designer"], hide_index=True, key=f"fdz_targets_{int(fdz_x)}",
-                            column_config={"Games": st.column_config.NumberColumn(min_value=1, step=1)},
-                        )
-                        fdz_targets = dict(zip(_ed["Designer"], _ed["Games"].fillna(int(fdz_x)).astype(int)))
-                        st.caption("Change a designer's number for a bonus game, e.g. 5x5 + 1.")
-                    fdz_prog = designer_progress(
-                        fdz_pick, fdz_targets, fdz_data["scope"], fdz_data["links"], _ap,
-                        fdz_set["start"], fdz_set["end"], owned_ids=_owned_ids, mode=fdz_mode,
-                    )
-                    fdz_sum = designer_summary(fdz_prog, fdz_level, fdz_mode)
-                    if not fdz_prog.empty:
-                        metric_cards([
-                            ("Games counted", f"{fdz_sum['counted']} / {fdz_sum['needed']}"),
-                            ("Designers done", f"{fdz_sum['designers_done']} / {len(fdz_prog)}"),
-                            (f"Designers {fdz_level} needs", fdz_sum["level_need"] or "—"),
-                        ])
-                        if fdz_sum["level_done"]:
-                            st.success(f"🎉 {fdz_level} level reached.")
-                        square_rows([
-                            (f"{'✅ ' if r.done else ''}{r.designer}: {len(r.played)}/{r.target}",
-                             min(len(r.played), r.target), r.target)
-                            for r in fdz_prog.itertuples()
-                        ])
-                        st.markdown("")
-                        fdz_tbl = pd.DataFrame({
-                            "Designer": fdz_prog["designer"],
-                            "Played": [f"{len(p)}/{t}" for p, t in zip(fdz_prog["played"], fdz_prog["target"])],
-                            "Games played": fdz_prog["played_names"].map(lambda x: ", ".join(x) or "—"),
-                            "Owned, not played yet": fdz_prog["candidate_names"].map(lambda x: ", ".join(x) or "—"),
-                        })
-                        st.dataframe(fdz_tbl, width="stretch", hide_index=True)
-                        post_box(build_designer_post(fdz_prog, fdz_intro),
-                                 f"favorite_designer_{fdz_set['start'].year}.txt", "fdz_post")
+                        fdz_links = None
+                    if fdz_links is not None:
+                        _owned_ids = coll.loc[coll["own"].fillna(False).astype(bool), "objectid"]
+                        fdz_opts = designer_options(_scope, fdz_links, _ap,
+                                                    fdz_set["start"], fdz_set["end"], owned_ids=_owned_ids)
+                        if fdz_opts.empty:
+                            st.info("No designers found for the games in this scope.")
+                        else:
+                            _label = {r.designer: f"{r.designer} ({r.played} played, {r.owned} owned)"
+                                      for r in fdz_opts.itertuples()}
+                            _default_n = (_need_all if fdz_mode == FDZ_ALL and _need_all else _need_each) or 1
+                            fdz_pick = st.multiselect(
+                                "Your designers", list(fdz_opts["designer"]),
+                                default=list(fdz_opts["designer"][:_default_n]), format_func=lambda d: _label[d],
+                                key="fdz_pick", help="Sorted by different games played in the period, then owned.",
+                            )
+                            fdz_targets = {}
+                            if fdz_mode == FDZ_EACH and fdz_pick:
+                                fdz_x = st.number_input("x games each", min_value=1, value=5, step=1, key="fdz_x")
+                                _ed = st.data_editor(
+                                    pd.DataFrame({"Designer": fdz_pick, "Games": [int(fdz_x)] * len(fdz_pick)}),
+                                    disabled=["Designer"], hide_index=True, key=f"fdz_targets_{int(fdz_x)}",
+                                    column_config={"Games": st.column_config.NumberColumn(min_value=1, step=1)},
+                                )
+                                fdz_targets = dict(zip(_ed["Designer"], _ed["Games"].fillna(int(fdz_x)).astype(int)))
+                                st.caption("Change a designer's number for a bonus game, e.g. 5x5 + 1.")
+                            fdz_prog = designer_progress(
+                                fdz_pick, fdz_targets, _scope, fdz_links, _ap,
+                                fdz_set["start"], fdz_set["end"], owned_ids=_owned_ids, mode=fdz_mode,
+                            )
+                            fdz_sum = designer_summary(fdz_prog, fdz_level, fdz_mode)
+                            if not fdz_prog.empty:
+                                metric_cards([
+                                    ("Games counted", f"{fdz_sum['counted']} / {fdz_sum['needed']}"),
+                                    ("Designers done", f"{fdz_sum['designers_done']} / {len(fdz_prog)}"),
+                                    (f"Designers {fdz_level} needs", fdz_sum["level_need"] or "—"),
+                                ])
+                                if fdz_sum["level_done"]:
+                                    st.success(f"🎉 {fdz_level} level reached.")
+                                square_rows([
+                                    (f"{'✅ ' if r.done else ''}{r.designer}: {len(r.played)}/{r.target}",
+                                     min(len(r.played), r.target), r.target)
+                                    for r in fdz_prog.itertuples()
+                                ])
+                                st.markdown("")
+                                fdz_tbl = pd.DataFrame({
+                                    "Designer": fdz_prog["designer"],
+                                    "Played": [f"{len(p)}/{t}" for p, t in zip(fdz_prog["played"], fdz_prog["target"])],
+                                    "Games played": fdz_prog["played_names"].map(lambda x: ", ".join(x) or "—"),
+                                    "Owned, not played yet": fdz_prog["candidate_names"].map(lambda x: ", ".join(x) or "—"),
+                                })
+                                st.dataframe(fdz_tbl, width="stretch", hide_index=True)
+                                post_box(build_designer_post(fdz_prog, fdz_intro),
+                                         f"favorite_designer_{fdz_set['start'].year}.txt", "fdz_post")
 

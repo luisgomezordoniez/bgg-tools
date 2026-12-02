@@ -129,3 +129,54 @@ def test_drop_meta_families():
     links = {1: ("Digital Implementations: Board Game Arena", "Animals: Birds", "Crowdfunding: Kickstarter"),
              2: ("Players: Games with Solitaire Rules",), 3: ()}
     assert drop_meta_families(links) == {1: ("Animals: Birds",), 2: (), 3: ()}
+
+
+def test_place_games_ties_go_to_the_item_with_fewest_owned_games():
+    # one game, two items: it goes where the cost (owned games) is lowest
+    out = place_games({"Easy": [1], "Hard": [1]}, cap=1, item_cost={"Easy": 30, "Hard": 2})
+    assert out == {"Easy": [], "Hard": [1]}
+    # but never at the price of placing fewer games: 2 can only go to Hard
+    out = place_games({"Easy": [1], "Hard": [1, 2]}, cap=1, item_cost={"Easy": 30, "Hard": 2})
+    assert out == {"Easy": [1], "Hard": [2]}
+    # with cap 2 both fit in Hard
+    out = place_games({"Easy": [1], "Hard": [1, 2]}, cap=2, item_cost={"Easy": 30, "Hard": 2})
+    assert out == {"Easy": [], "Hard": [1, 2]}
+
+
+def test_place_games_tie_break_is_still_maximum_on_random_cases():
+    import random
+    rng = random.Random(11)
+    for _ in range(200):
+        n_games, n_items, cap = rng.randint(1, 20), rng.randint(1, 10), rng.randint(1, 3)
+        items = {}
+        for g in range(1, n_games + 1):
+            for i in rng.sample(range(n_items), rng.randint(1, min(4, n_items))):
+                items.setdefault(f"I{i}", []).append(g)
+        cost = {i: rng.randint(0, 50) for i in items}
+        out = place_games(items, cap=cap, item_cost=cost)
+        placed = [g for gs in out.values() for g in gs]
+        assert len(placed) == len(set(placed)) == _max_flow(items, cap)
+        # no single game could move to a cheaper item that still has room
+        for i, gs in out.items():
+            for g in gs:
+                for j in items:
+                    if g in items[j] and len(out[j]) < cap:
+                        assert cost[j] >= cost[i]
+
+
+def test_fcm_challenge_prefers_hardest_item_and_lists_other_items():
+    from bgg_logic import fcm_games
+    scope = pd.DataFrame({"objectid": [1, 2, 3, 4], "name": ["Azul", "Brass", "Cascadia", "Dune"],
+                          "own": [True, True, True, True]})
+    # Tiles has 3 owned games, Rare 1: Azul (played) goes to Rare
+    links = {1: ("Tiles", "Rare"), 2: ("Tiles",), 3: ("Tiles",), 4: ("Other",)}
+    p = plays([("2026-01-02", 1), ("2026-01-05", 4)])
+    items = fcm_challenge(scope, links, p, "2026-01-01", "2026-12-31").set_index("item")
+    assert items.loc["Rare", "placed"] == [1] and items.loc["Tiles", "placed"] == []
+    assert items.loc["Tiles", "n_owned"] == 3 and items.loc["Rare", "n_owned"] == 1
+    games = fcm_games(items.reset_index(), links, {1: "Azul", 4: "Dune"})
+    assert games.to_dict("records") == [
+        {"objectid": 1, "name": "Azul", "placed_in": "Rare", "other_items": ["Tiles"]},
+        {"objectid": 4, "name": "Dune", "placed_in": "Other", "other_items": []},
+    ]
+    assert fcm_games(items.iloc[0:0], links).empty

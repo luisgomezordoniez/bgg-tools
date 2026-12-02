@@ -1030,6 +1030,7 @@ def expansions_challenge(
     end=None,
     require_expansion_play: bool = False,
     include_incomplete: bool = True,
+    unused_bases=(),
 ) -> pd.DataFrame:
     """One row per base game that has at least one owned expansion.
 
@@ -1039,6 +1040,8 @@ def expansions_challenge(
       how many of its owned expansions have a play of their own in the period.
     * ``covered``: the base game was played in the period, or, with
       ``require_expansion_play``, at least one of its owned expansions was.
+      A base game in ``unused_bases`` (played without its expansions, the
+      "Expansion used" box unticked) is covered only by its expansions' own plays.
 
     Columns: ``base_id``, ``base_name``, ``expansions`` (names, "; "-joined),
     ``n_expansions``, ``base_plays``, ``expansions_played``, ``covered``.
@@ -1064,7 +1067,10 @@ def expansions_challenge(
     out["base_plays"] = map_counts(out["base_id"], counts)
     out["expansions_played"] = out["expansions_played"].astype("int64")
     out["n_expansions"] = out["n_expansions"].astype("int64")
-    out["covered"] = (out["expansions_played"] > 0) if require_expansion_play else (out["base_plays"] > 0)
+    unused = {int(b) for b in unused_bases}
+    base_counts = (out["base_plays"] > 0) & ~out["base_id"].astype(int).isin(unused)
+    out["covered"] = (out["expansions_played"] > 0) if require_expansion_play else (
+        base_counts | (out["expansions_played"] > 0) & out["base_id"].astype(int).isin(unused))
     return out[cols].sort_values(["covered", "base_name"], ascending=[False, True]).reset_index(drop=True)
 
 
@@ -1099,6 +1105,30 @@ def details_frame(things: list[dict]) -> pd.DataFrame:
     df["year_int"] = pd.to_numeric(df["year_int"], errors="coerce")
     df["rank"] = pd.to_numeric(df["rank"], errors="coerce").astype("Int64")
     return df
+
+
+def apply_thing_years(games: pd.DataFrame | None, details: pd.DataFrame | None) -> pd.DataFrame | None:
+    """``games`` with ``year`` / ``year_int`` taken from ``/thing`` (``details``).
+
+    BGG's collection ``<yearpublished>`` is the year of the *version* the user
+    picked for that copy (Ra with a 2015 edition says 2015; the game is from
+    1999). ``/thing`` gives the game's own first-published year, so it wins;
+    a game ``/thing`` didn't return keeps the collection's year.
+    """
+    if games is None or games.empty or details is None or details.empty or "year_int" not in details:
+        return games
+    per_game = details.dropna(subset=["year_int"]).drop_duplicates("objectid")
+    thing = pd.Series(per_game["year_int"].astype(int).values, index=per_game["objectid"].astype(int).values)
+    thing = thing[thing > 0]
+    out = games.copy()
+    new = map_ids(out["objectid"].astype(int), thing)
+    has = new.notna()
+    src = "year_int" if "year_int" in out else "year" if "year" in out else None
+    old = (pd.to_numeric(out[src], errors="coerce") if src
+           else pd.Series(float("nan"), index=out.index))
+    out["year_int"] = pd.to_numeric(new.where(has, old), errors="coerce")
+    out["year"] = out["year_int"].map(lambda y: str(int(y)) if pd.notna(y) else "")
+    return out
 
 
 def unowned_played_ids(plays: pd.DataFrame | None, *known: pd.DataFrame | None) -> tuple:
@@ -1336,17 +1366,25 @@ def game_links(*frames: pd.DataFrame | None, col: str) -> dict:
 
 
 def place_games(item_games: dict, cap: int = FCM_CAP, game_items: dict | None = None,
-                order: dict | None = None) -> dict:
-    """Place each game in at most one item, up to ``cap`` games per item, so that
-    as many games as possible are placed (a maximum capacity-``cap`` bipartite
-    matching, found with augmenting paths: a game takes a free slot, or moves an
-    already placed game to another item that still has room).
+                order: dict | None = None, item_cost: dict | None = None) -> dict:
+    """Place each game in at most one item, up to ``cap`` games per item.
 
-    Games are tried in ``order`` (e.g. first play date, then id), and each game
-    tries its items with the fewest games first, so the result is stable.
-    Returns ``item → [objectid, …]`` for every item, each list in ``order``.
+    1. As many games as possible are placed (a maximum capacity-``cap``
+       bipartite matching).
+    2. Among those placements, games go to the items with the lowest
+       ``item_cost`` (default: the item's number of games here). fcm_challenge
+       passes each item's owned games, so a game prefers the item that is
+       hardest to fill.
+    3. When not every game fits, earlier games in ``order`` (e.g. first play
+       date) are placed first.
+
+    A min-cost maximum flow (successive shortest paths, Dijkstra with
+    potentials): source → game (cost = the game's position in ``order``) →
+    item (cost = ``item_cost`` × a weight bigger than any order sum) → sink
+    (capacity ``cap``). Returns ``item → [objectid, …]`` for every item, each
+    list in ``order``.
     """
-    import sys
+    import heapq
 
     order = order or {}
     if game_items is None:
@@ -1361,66 +1399,66 @@ def place_games(item_games: dict, cap: int = FCM_CAP, game_items: dict | None = 
             for g in games:
                 if item not in game_items.setdefault(g, []):
                     game_items[g].append(item)
-    size = {i: len(gs) for i, gs in item_games.items()}
-    for g in game_items:
-        game_items[g] = sorted(set(game_items[g]), key=lambda i: (size.get(i, 0), str(i).lower()))
     placed = {i: [] for i in item_games}
-    where = {}
+    games = sorted((g for g in game_items if game_items[g]), key=lambda g: (order.get(g, 0), g))
+    if not games:
+        return placed
+    cost = item_cost if item_cost is not None else {i: len(gs) for i, gs in item_games.items()}
+    items = sorted(item_games, key=lambda i: (cost.get(i, 0), str(i).lower()))
+    rank = {g: k for k, g in enumerate(games)}
+    weight = len(games) * len(games) + 1  # item cost always beats any change in order
 
-    def augment(g, seen):
-        for item in game_items.get(g, ()):
-            if item in seen:
-                continue
-            seen.add(item)
-            if len(placed[item]) < cap:
-                placed[item].append(g)
-                where[g] = item
-                return True
-        for item in game_items.get(g, ()):
-            for other in list(placed[item]):
-                if ("g", other) in seen:
-                    continue
-                seen.add(("g", other))
-                if augment_from(other, item, seen):
-                    placed[item].append(g)
-                    where[g] = item
-                    return True
-        return False
+    # nodes: 0 = source, 1 = sink, games, items; edge = [to, cap, cost, reverse index]
+    S, T = 0, 1
+    gnode = {g: 2 + k for k, g in enumerate(games)}
+    inode = {i: 2 + len(games) + k for k, i in enumerate(items)}
+    adj = [[] for _ in range(2 + len(games) + len(items))]
 
-    def augment_from(g, current, seen):
-        """Move ``g`` out of ``current`` to another item (possibly moving others)."""
-        placed[current].remove(g)
-        del where[g]
-        for item in game_items.get(g, ()):
-            if item == current or item in seen:
-                continue
-            seen.add(item)
-            if len(placed[item]) < cap:
-                placed[item].append(g)
-                where[g] = item
-                return True
-        for item in game_items.get(g, ()):
-            if item == current:
-                continue
-            for other in list(placed[item]):
-                if ("g", other) in seen:
-                    continue
-                seen.add(("g", other))
-                if augment_from(other, item, seen):
-                    placed[item].append(g)
-                    where[g] = item
-                    return True
-        placed[current].append(g)  # couldn't move: put it back
-        where[g] = current
-        return False
+    def add(u, v, c, w):
+        adj[u].append([v, c, w, len(adj[v])])
+        adj[v].append([u, 0, -w, len(adj[u]) - 1])
+    for g in games:
+        add(S, gnode[g], 1, rank[g])
+        for i in sorted(set(game_items[g]), key=lambda i: (cost.get(i, 0), str(i).lower())):
+            add(gnode[g], inode[i], 1, int(cost.get(i, 0)) * weight)
+    for i in items:
+        add(inode[i], T, int(cap), 0)
 
-    limit = sys.getrecursionlimit()
-    sys.setrecursionlimit(max(limit, 10 * len(game_items) + 1000))
-    try:
-        for g in sorted(game_items, key=lambda g: (order.get(g, 0), g)):
-            augment(g, set())
-    finally:
-        sys.setrecursionlimit(limit)
+    pot = [0] * len(adj)
+    inf = float("inf")
+    while True:
+        dist = [inf] * len(adj)
+        prev = [None] * len(adj)
+        dist[S] = 0
+        heap = [(0, S)]
+        while heap:
+            d, u = heapq.heappop(heap)
+            if d > dist[u]:
+                continue
+            for k, (v, c, w, _) in enumerate(adj[u]):
+                if c > 0:
+                    nd = d + w + pot[u] - pot[v]
+                    if nd < dist[v]:
+                        dist[v] = nd
+                        prev[v] = (u, k)
+                        heapq.heappush(heap, (nd, v))
+        if dist[T] == inf:
+            break
+        for v in range(len(adj)):
+            if dist[v] < inf:
+                pot[v] += dist[v]
+        v = T
+        while v != S:
+            u, k = prev[v]
+            adj[u][k][1] -= 1
+            adj[v][adj[u][k][3]][1] += 1
+            v = u
+
+    inv = {n: i for i, n in inode.items()}
+    for g in games:
+        for v, c, w, _ in adj[gnode[g]]:
+            if v in inv and c == 0 and w >= 0:  # the forward edge was used
+                placed[inv[v]].append(g)
     return {i: sorted(gs, key=lambda g: (order.get(g, 0), g)) for i, gs in placed.items()}
 
 
@@ -1431,26 +1469,34 @@ def fcm_challenge(scope_games: pd.DataFrame, links: dict, plays: pd.DataFrame,
 
     ``links`` is ``game_links(..., col=…)`` (``objectid`` → item names). A game
     counts when it's in scope and has a play in the period; it's placed in one item
-    only (``place_games``, a maximum matching). Columns: ``item``, ``placed``, ``placed_names``,
+    only (``place_games``: a maximum matching; ties go to the item with the fewest
+    owned games, the hardest to fill). Columns: ``item``, ``placed``, ``placed_names``,
     ``n_placed``, ``played`` (all games played in the period in that item),
     ``n_played``, ``options`` (unplayed games in scope), ``option_names``,
-    ``n_options``. Sorted by placed games (most first), then item name.
+    ``n_options``, ``n_owned`` (owned games in scope with that item; every game
+    in scope when there's no ``own`` column). Sorted by placed games (most
+    first), then item name.
     """
     cols = ["item", "placed", "placed_names", "n_placed", "played", "n_played",
-            "options", "option_names", "n_options"]
+            "options", "option_names", "n_options", "n_owned"]
     if scope_games is None or scope_games.empty or not links:
         return pd.DataFrame(columns=cols)
     names = scope_games.drop_duplicates("objectid").set_index("objectid")["name"].astype(str).to_dict()
     first = first_play_dates(plays, start, end, include_incomplete) if plays is not None else pd.Series(dtype="datetime64[ns]")
     played = {int(g) for g in first.index} & set(names)
     order = {int(g): d.value for g, d in first.items()}
-    item_all, item_played = {}, {}
+    uniq = scope_games.drop_duplicates("objectid")
+    owned = (set(uniq.loc[uniq["own"].fillna(False).astype(bool), "objectid"].astype(int))
+             if "own" in uniq else set(names))
+    item_all, item_played, item_owned = {}, {}, {}
     for g in names:
         for item in links.get(g, ()):
             item_all.setdefault(item, []).append(g)
+            item_owned[item] = item_owned.get(item, 0) + (g in owned)
             if g in played:
                 item_played.setdefault(item, []).append(g)
-    placement = place_games(item_played, cap, {g: links.get(g, ()) for g in played}, order)
+    placement = place_games(item_played, cap, {g: links.get(g, ()) for g in played}, order,
+                            item_cost=item_owned)
     rows = []
     for item, games in item_all.items():
         pl = placement.get(item, [])
@@ -1460,9 +1506,32 @@ def fcm_challenge(scope_games: pd.DataFrame, links: dict, plays: pd.DataFrame,
             "item": item, "placed": pl, "placed_names": [names[g] for g in pl], "n_placed": len(pl),
             "played": pd_, "n_played": len(pd_), "options": opts,
             "option_names": [names[g] for g in opts], "n_options": len(opts),
+            "n_owned": item_owned.get(item, 0),
         })
     out = pd.DataFrame(rows, columns=cols)
     return out.sort_values(["n_placed", "item"], ascending=[False, True], kind="stable").reset_index(drop=True)
+
+
+def fcm_games(items: pd.DataFrame, links: dict, names: dict | None = None) -> pd.DataFrame:
+    """One row per game played in the period (from ``fcm_challenge`` output):
+    ``objectid``, ``name``, ``placed_in`` (its item, "" when it couldn't be placed)
+    and ``other_items`` (its other items, fewest owned games first). Sorted by
+    name."""
+    cols = ["objectid", "name", "placed_in", "other_items"]
+    if items is None or items.empty:
+        return pd.DataFrame(columns=cols)
+    names = names or {}
+    owned = dict(zip(items["item"], items["n_owned"])) if "n_owned" in items else {}
+    where = {g: it for it, pl in zip(items["item"], items["placed"]) for g in pl}
+    played = sorted({g for pl in items["played"] for g in pl})
+    rows = []
+    for g in played:
+        here = where.get(g, "")
+        others = sorted((i for i in set(links.get(g, ())) if i != here and i in owned),
+                        key=lambda i: (owned.get(i, 0), str(i).lower()))
+        rows.append({"objectid": g, "name": str(names.get(g, g)), "placed_in": here, "other_items": others})
+    out = pd.DataFrame(rows, columns=cols)
+    return out.sort_values("name", key=lambda c: c.str.lower(), kind="stable").reset_index(drop=True)
 
 
 def fcm_summary(items: pd.DataFrame, per_item: int = 1) -> dict:
@@ -1650,11 +1719,12 @@ EXPANSION_LEVELS = {"Easy": 12, "Normal": 25, "Hard": 50, "Extreme": 75, "Obsess
 
 def expansions_played(owned_expansions: pd.DataFrame, links: pd.DataFrame | None, plays: pd.DataFrame,
                       start=None, end=None, require_expansion_play: bool = False,
-                      include_incomplete: bool = True) -> pd.DataFrame:
+                      include_incomplete: bool = True, unused_bases=()) -> pd.DataFrame:
     """One row per owned expansion: does it count as played in the period?
 
     It counts when it has a logged play of its own in the period or, unless
-    ``require_expansion_play``, when one of its base games (``links``) was played.
+    ``require_expansion_play``, when one of its base games (``links``) was played
+    with the expansion (base games in ``unused_bases`` don't count).
     ``date`` = the first such play. Columns: ``objectid``, ``name``, ``counted``,
     ``date``; counted ones first by date, then the rest by name.
     """
@@ -1667,6 +1737,7 @@ def expansions_played(owned_expansions: pd.DataFrame, links: pd.DataFrame | None
     own = map_dates(out["objectid"], first)
     if not require_expansion_play and links is not None and not links.empty:
         lk = links[["expansion_id", "base_id"]].astype(int).copy()
+        lk = lk[~lk["base_id"].isin({int(b) for b in unused_bases})]
         lk["date"] = map_dates(lk["base_id"], first)
         base_first = lk.dropna(subset=["date"]).groupby("expansion_id")["date"].min()
         base = map_dates(out["objectid"], base_first)
@@ -1832,6 +1903,13 @@ def build_play_calendar_post(days: pd.DataFrame, target: int = 3, goal: int | No
 
 
 # ── Play Purge BGG post ────────────────────────────────────────────────────────
+def default_challenge_year(today=None) -> int:
+    """The challenge year a setting starts on: next year in December (people
+    prepare their lists then), otherwise this year."""
+    d = pd.Timestamp(today) if today is not None else pd.Timestamp.today()
+    return d.year + 1 if d.month == 12 else d.year
+
+
 def purge_cutoff(n_years: int, year: int) -> pd.Timestamp:
     """Cutoff for "not played in the last ``n_years`` years" before ``year``:
     Dec 31 of ``year - n_years - 1`` (n = 1 in 2026 → 2024-12-31)."""
@@ -1899,3 +1977,55 @@ def build_play_purge_post(lst: pd.DataFrame, goal: int, intro: str = "") -> str:
         lines.append(f"{STAR if r.played else NOSTAR}\t{r.name}")
     return "\n".join(lines) + "\n"
 
+
+
+# ── Played Each Year: streaks ──────────────────────────────────────────────────
+def play_streaks(plays: pd.DataFrame | None, end_year: int) -> pd.Series:
+    """``objectid`` → streak: consecutive calendar years with at least one play,
+    counting back from ``end_year`` (0 when the game wasn't played in
+    ``end_year``). Only games with a streak of 1+ are listed; int64."""
+    if plays is None or plays.empty:
+        return pd.Series(dtype="int64")
+    years = pd.to_datetime(plays["date"]).dt.year
+    per_game = pd.DataFrame({"objectid": plays["objectid"].astype(int), "year": years}).drop_duplicates()
+    sets = per_game.groupby("objectid")["year"].agg(set)
+    out = {}
+    end = int(end_year)
+    for g, ys in sets.items():
+        n = 0
+        while end - n in ys:
+            n += 1
+        if n:
+            out[int(g)] = n
+    return pd.Series(out, dtype="int64")
+
+
+# ── T27: Jan 1 ranking snapshot ────────────────────────────────────────────────
+RANKS_LIVE = "Live"
+RANKS_JAN1 = "Jan 1 snapshot"
+
+
+def snapshot_date(start) -> str:
+    """The snapshot a challenge uses: Jan 1 of its start year, as YYYY-01-01."""
+    return f"{pd.Timestamp(start).year}-01-01"
+
+
+def read_rank_snapshot(path_or_buffer) -> pd.Series:
+    """``objectid`` → overall rank (int64) from a data/ranks/*.csv file (ID, Rank)."""
+    df = pd.read_csv(path_or_buffer, dtype={"ID": "int64", "Rank": "int64"})
+    if df.empty:
+        return pd.Series(dtype="int64")
+    return pd.Series(df["Rank"].values, index=df["ID"].values, dtype="int64")
+
+
+def apply_rank_snapshot(games: pd.DataFrame | None, ranks: pd.Series | None) -> pd.DataFrame | None:
+    """``games`` with ``rank`` from the snapshot. A game missing from it wasn't
+    ranked that day, so its rank is empty (live ranks don't fill it in)."""
+    if games is None or ranks is None:
+        return games
+    out = games.copy()
+    if len(out):
+        out["rank"] = pd.to_numeric(map_ids(out["objectid"].astype(int), ranks), errors="coerce").astype("Int64")
+    else:
+        out["rank"] = pd.Series(dtype="Int64")
+    return out

@@ -6,6 +6,7 @@ No Streamlit in here, so it can be tested with a fake ``get`` function
 from __future__ import annotations
 
 import logging
+import threading
 import time
 import xml.etree.ElementTree as ET
 from typing import Callable
@@ -181,3 +182,53 @@ def parse_thing_details(root: ET.Element | None) -> list[dict]:
         out.append(row)
     return out
 
+
+
+# How long a game's /thing details are kept (per game id, shared across users).
+THING_TTL = 24 * 3600
+
+
+class ThingStore:
+    """``/thing`` details per game id, shared by every user and session.
+
+    ``{objectid: (fetched_at, details or None)}``; ``None`` means BGG answered
+    but didn't return that id (a bad or deleted id), so it isn't asked again
+    until it expires. Entries older than ``ttl`` seconds count as missing.
+    Thread-safe (Streamlit runs sessions in threads). No Streamlit in here.
+    """
+
+    def __init__(self, ttl: float = THING_TTL, clock: Callable[[], float] = time.time):
+        self.ttl = ttl
+        self.clock = clock
+        self._items: dict[int, tuple[float, dict | None]] = {}
+        self._lock = threading.Lock()
+
+    def lookup(self, ids) -> tuple[dict[int, dict | None], list[int]]:
+        """``(fresh, missing)``: fresh ``{id: details or None}`` and the sorted
+        ids that are missing or expired."""
+        now = self.clock()
+        fresh, missing = {}, []
+        with self._lock:
+            for i in sorted({int(i) for i in ids}):
+                hit = self._items.get(i)
+                if hit is not None and now - hit[0] < self.ttl:
+                    fresh[i] = hit[1]
+                else:
+                    missing.append(i)
+        return fresh, missing
+
+    def put(self, requested, items: list[dict]) -> None:
+        """Store one answered request: ``items`` from ``parse_thing_details``;
+        ids in ``requested`` that BGG didn't return are stored as ``None``."""
+        now = self.clock()
+        got = {int(it["objectid"]): it for it in items}
+        with self._lock:
+            for i in {int(i) for i in requested} | set(got):
+                self._items[i] = (now, got.get(i))
+
+    def clear(self) -> None:
+        with self._lock:
+            self._items.clear()
+
+    def __len__(self) -> int:
+        return len(self._items)
