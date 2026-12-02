@@ -3643,7 +3643,9 @@ with tab_challenges:
                                 fdz_set["start"], fdz_set["end"], owned_ids=_owned_ids, mode=fdz_mode,
                             )
                             fdz_sum = designer_summary(fdz_prog, fdz_level, fdz_mode)
-                            if not fdz_prog.empty:
+                            if fdz_prog.empty:
+                                st.info("Pick at least one designer to see your progress and the 📋 BGG post.")
+                            else:
                                 metric_cards([
                                     ("Games counted", f"{fdz_sum['counted']} / {fdz_sum['needed']}"),
                                     ("Designers done", f"{fdz_sum['designers_done']} / {len(fdz_prog)}"),

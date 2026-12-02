@@ -476,3 +476,25 @@ def test_post_intro_is_empty_by_default(monkeypatch, btn, key):
         assert placeholder not in post
     at.text_area(key=f"{key}_post_intro").set_value("ZZ my intro").run()
     assert "ZZ my intro" in [c.value for c in at.main.code][0]
+
+
+def _fdz_post(at):
+    posts = [c.value for c in at.main.code if "[b]Reiner Knizia[/b]" in c.value or "[b]Martin Wallace[/b]" in c.value]
+    return posts[0] if posts else None
+
+
+def test_favorite_designer_post_shows(app):
+    """T48: the 📋 BGG post is there after Load, in both goal modes and after a scope
+    change; with no designer picked a message says why it's missing."""
+    at = app
+    click(at, "btn_fdz")
+    assert any(e.label == "📋 BGG post" for e in at.main.expander)
+    post = _fdz_post(at)
+    assert post and post.startswith("[b]Progress:")
+    at.radio(key="fdz_mode").set_value("All owned games").run()
+    assert _fdz_post(at)
+    at.selectbox(key="fdz_set_scope").set_value("Owned only").run()
+    assert _fdz_post(at)
+    at.multiselect(key="fdz_pick").set_value([]).run()
+    assert _fdz_post(at) is None
+    assert any("Pick at least one designer" in i.value for i in at.main.info)
