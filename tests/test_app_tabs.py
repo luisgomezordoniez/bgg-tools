@@ -326,3 +326,80 @@ def test_magic_number_new_games_in_the_period(app):
     # Ra, Azul, Brass: first plays in 2026 (T&E was played in 2025)
     assert any(m.value == "##### New Games in the Period (3)" for m in at.main.markdown)
     assert any("Magic Number at the start: 3" in c.value for c in at.main.caption)
+
+
+# ── Every sub-tab: a setting changed after Load changes the output ────────────
+def main_output(at):
+    m = at.main
+    return ([x.value for x in m.markdown] + [d.value.to_csv() for d in m.dataframe] + [c.value for c in m.caption]
+            + [i.value for i in m.info] + [s.value for s in m.success] + [c.value for c in m.code]
+            + [w.value for w in m.warning])
+
+
+# button, widget kind, key, new value (one per Challenges sub-tab)
+SETTING_CHANGES = [
+    ("btn_calendar", "number_input", "calp_target", 1),
+    ("btn_centuries", "radio", "cen_kind", "Decades"),
+    ("btn_purge", "number_input", "purge_n", 2),
+    ("btn_fd", "selectbox", "fd_level", "Easy"),
+    ("btn_peryear", "number_input", "py_min_streak", 1),
+    ("btn_nxn", "number_input", "nxn_n", 3),
+    ("btn_sc", "number_input", "sc_n", 3),
+    ("btn_hi", "number_input", "hi_target", 3),
+    ("btn_dv", "date_input", "dv_set_start", dt.date(2025, 1, 1)),
+    ("btn_mn", "date_input", "mn_set_start", dt.date(2025, 1, 1)),
+    ("btn_dd", "selectbox", "dd_level", "Easy"),
+    ("btn_ex", "date_input", "ex_set_start", dt.date(2020, 1, 1)),
+    ("btn_fcm", "number_input", "fcm_per", 2),
+    ("btn_tty", "date_input", "tty_set_end", dt.date(2027, 12, 31)),
+    ("btn_obg", "number_input", "obg_cut", 2018),
+    ("btn_fdz", "selectbox", "fdz_level", "Easy"),
+]
+
+
+def test_setting_changes_cover_every_sub_tab():
+    assert [b for b, *_ in SETTING_CHANGES] == CHALLENGE_BUTTONS
+
+
+@pytest.mark.parametrize("btn,kind,key,value", SETTING_CHANGES, ids=[c[0] for c in SETTING_CHANGES])
+def test_setting_change_after_load_changes_output(monkeypatch, btn, kind, key, value):
+    monkeypatch.setattr(bgg_api, "get_xml", fake_with_expansion)
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT)
+    s = session()
+    s["expansions"] = pd.DataFrame({"objectid": [EXP_ID], "name": ["Ra: Exp"], "year": ["2001"],
+                                    "own": [True], "status": ["Owned"], "is_expansion": [True],
+                                    "rating": [None], "numplays": [0]})
+    for k, v in s.items():
+        at.session_state[k] = v
+    at.run()
+    if btn == "btn_ex":  # Ra (the expansion's base game) is played in 2026
+        at.date_input(key="ex_set_start").set_value(dt.date(2026, 1, 1)).run()
+    click(at, btn)
+    before = main_output(at)
+    widget = getattr(at, kind)(key=key)
+    assert widget.value != value
+    widget.set_value(value).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert main_output(at) != before, f"{key} = {value!r} didn't change {btn}'s output"
+
+
+def test_favorite_designer_picks_follow_the_level(app):
+    """Picks follow the level's designer count until the user picks by hand."""
+    at = app
+    click(at, "btn_fdz")
+    assert len(at.multiselect(key="fdz_pick").value) == 3  # Normal
+    at.selectbox(key="fdz_level").set_value("Easy").run()
+    assert len(at.multiselect(key="fdz_pick").value) == 1
+    at.multiselect(key="fdz_pick").set_value(["Martin Wallace", "Reiner Knizia"]).run()
+    at.selectbox(key="fdz_level").set_value("Hard").run()  # a hand pick stays
+    assert at.multiselect(key="fdz_pick").value == ["Martin Wallace", "Reiner Knizia"]
+
+
+def test_through_the_years_last_year_follows_end_date(app):
+    at = app
+    click(at, "btn_tty")
+    at.date_input(key="tty_set_end").set_value(dt.date(2028, 12, 31)).run()
+    assert at.number_input(key="tty_last").value == 2028
+    at.number_input(key="tty_last").set_value(2020).run()
+    at.date_input(key="tty_set_end").set_value(dt.date(2029, 12, 31)).run()
+    assert at.number_input(key="tty_last").value == 2020  # typed by hand: kept

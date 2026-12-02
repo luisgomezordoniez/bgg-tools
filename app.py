@@ -422,6 +422,29 @@ def tab_guard(name: str):
             st.exception(e)
 
 
+DEFAULT_PREFIX = "_default_"
+
+
+def follow_default(key: str, default, options=None) -> None:
+    """Keep a keyed widget's value in step with a default that depends on other settings.
+
+    Streamlit (1.4x+) identifies a widget with a ``key`` by that key alone, so a new
+    ``value=`` / ``default=`` is ignored once the widget exists: Favorite Designer's
+    picks stayed at the old level's count, Through the Years' last year at the old
+    end date. Call this before drawing the widget **without** value/default: the
+    value follows the default until the user changes it by hand. ``options`` (a
+    multiselect's) drops picks that are no longer offered."""
+    ss = st.session_state
+    last = ss.get(DEFAULT_PREFIX + key, None)
+    if key not in ss or (DEFAULT_PREFIX + key in ss and ss[key] == last and default != last):
+        ss[key] = default
+    if options is not None and isinstance(ss[key], list):
+        keep = [v for v in ss[key] if v in set(options)]
+        if keep != ss[key]:
+            ss[key] = keep
+    ss[DEFAULT_PREFIX + key] = default
+
+
 LOADED_PREFIX = "loaded_"
 
 
@@ -475,8 +498,9 @@ def rank_snapshot_for(ranking: str, start):
 
 def post_intro(key: str, default: str = "") -> str:
     """A text box for the lines the BGG post starts with (your own words)."""
+    follow_default(f"{key}_post_intro", default)
     return st.text_area(
-        "BGG post intro (optional)", value=default, key=f"{key}_post_intro", height=68,
+        "BGG post intro (optional)", key=f"{key}_post_intro", height=68,
         help="Written at the top of the 📋 BGG post, e.g. which level you're aiming for.",
     )
 
@@ -3451,8 +3475,9 @@ with tab_challenges:
                 tty_first = st.number_input("First year", min_value=1800, max_value=dt.date.today().year + 1,
                                             value=1995, step=1, key="tty_first")
             with c2:
+                follow_default("tty_last", tty_set["end"].year)
                 tty_last = st.number_input("Last year", min_value=1800, max_value=dt.date.today().year + 5,
-                                           value=tty_set["end"].year, step=1, key="tty_last")
+                                           step=1, key="tty_last")
             with c3:
                 st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
                 tty_exp = st.checkbox("Count expansion plays", value=True, key="tty_exp")
@@ -3617,9 +3642,10 @@ with tab_challenges:
                             _label = {r.designer: f"{r.designer} ({r.played} played, {r.owned} owned)"
                                       for r in fdz_opts.itertuples()}
                             _default_n = (_need_all if fdz_mode == FDZ_ALL and _need_all else _need_each) or 1
+                            follow_default("fdz_pick", list(fdz_opts["designer"][:_default_n]),
+                                           options=list(fdz_opts["designer"]))
                             fdz_pick = st.multiselect(
-                                "Your designers", list(fdz_opts["designer"]),
-                                default=list(fdz_opts["designer"][:_default_n]), format_func=lambda d: _label[d],
+                                "Your designers", list(fdz_opts["designer"]), format_func=lambda d: _label[d],
                                 key="fdz_pick", help="Sorted by different games played in the period, then owned.",
                             )
                             fdz_targets = {}
