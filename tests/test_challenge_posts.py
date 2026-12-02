@@ -33,3 +33,28 @@ def test_rows_names_and_header():
     assert post_lines("", 3, 10) == ["[b]Progress: 3/10[/b]", ""]
     assert post_lines(" Hi ", 3, 10) == ["Hi", "", "[b]Progress: 3/10[/b]", ""]
     assert post_text(["a", "", ""]) == "a\n"
+
+
+# ── NxN ───────────────────────────────────────────────────────────────────────
+from bgg_logic import nxn_progress, build_nxn_post  # noqa: E402
+
+
+def plays_of(rows):
+    df = pd.DataFrame([(d, g) for d, g, k in rows for _ in range(k)], columns=["date", "objectid"])
+    df["date"] = pd.to_datetime(df["date"])
+    return df
+
+
+def test_nxn_post():
+    plays = plays_of([("2026-01-02", 1, 3), ("2026-02-01", 2, 1), ("2025-05-01", 2, 4)])
+    prog = nxn_progress(plays, [1, 2, 3], "2026-01-01", "2026-12-31", n=3)
+    prog["name"] = prog["objectid"].map({1: "Azul", 2: "Brass", 3: "Catan"})
+    assert build_nxn_post(prog, 3) == (
+        "[b]Progress: 4/9[/b]\n\n"
+        ":star: :star: :star:\t3\tAzul\n"
+        ":star: :nostar: :nostar:\t1\tBrass\n"
+        ":nostar: :nostar: :nostar:\n"
+    )
+    linked = build_nxn_post(prog, 3, intro="My 3x3", links=True, star=1, nostar=2)
+    assert linked.startswith("My 3x3\n\n[b]Progress: 4/9[/b]\n\n")
+    assert "[microbadge=1] [microbadge=1] [microbadge=1]\t3\t[thing=1][/thing]" in linked

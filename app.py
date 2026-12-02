@@ -23,7 +23,7 @@ from bgg_logic import (
     milestones_in_period, closest_to_targets,
     FIVE_AND_DIME_LEVELS, FD_OBSESSED, FD_CUSTOM, five_and_dime_goal,
     FD_BADGES, FD_BADGE_LEGEND, build_five_and_dime_post,
-    NXN_AUTO, NXN_DECLARED, nxn_progress, nxn_summary,
+    NXN_AUTO, NXN_DECLARED, nxn_progress, nxn_summary, build_nxn_post,
     SC_MODES, SC_CASUAL, SC_INTERMEDIATE, SC_ANTITHETICAL,
     staircase_progress, staircase_summary, staircase_total, largest_staircase,
     h_index, h_index_plan,
@@ -2599,6 +2599,7 @@ with tab_challenges:
                     key="nxn_declared",
                 )
 
+            nxn_post = post_settings("nxn")
             if load_button("Load NxN", "btn_nxn"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2652,6 +2653,9 @@ with tab_challenges:
                             ),
                         },
                     )
+                    post_box(build_nxn_post(prog, nxn_n, nxn_post["intro"], nxn_post["links"],
+                                            nxn_post["star"], nxn_post["nostar"]),
+                             f"nxn_{nxn_n}x{nxn_n}_{nxn_set['start'].year}.txt", "nxn_post")
 
         # ── STAIRCASE (T14) ───────────────────────────────────────────────────
         with sub_stair, tab_guard("Staircase"):

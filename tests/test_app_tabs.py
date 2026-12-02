@@ -524,3 +524,19 @@ def test_play_count_filter_tabs_are_all_tested():
     import re
     with_filter = set(re.findall(r'challenge_settings\(\s*"(\w+)",\s*show=\[[^\]]*"play_count"', src))
     assert with_filter == {"purge", "fd", "hi", "ex"}
+
+
+def _post_with(at, text):
+    return [c.value for c in at.main.code if text in c.value]
+
+
+def test_nxn_post_settings(app):
+    at = app
+    at.number_input(key="nxn_n").set_value(3).run()
+    click(at, "btn_nxn")
+    post = _post_with(at, "[b]Progress:")[0]
+    assert "\tAzul" in post and "[thing=" not in post
+    at.checkbox(key="nxn_post_links").check().run()
+    at.text_area(key="nxn_post_intro").set_value("My 3x3").run()
+    post = _post_with(at, "[b]Progress:")[0]
+    assert post.startswith("My 3x3\n") and "[thing=230802][/thing]" in post

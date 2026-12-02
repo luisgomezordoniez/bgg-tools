@@ -361,6 +361,10 @@ def five_and_dime_goal(
 
 
 # ── BGG post export (BBCode microbadges) ──────────────────────────────────────
+STAR = ":star:"      # done (emoji code)
+NOSTAR = ":nostar:"  # still to do
+
+
 def microbadge(badge_id) -> str:
     """One BGG microbadge tag: ``[microbadge=ID]``."""
     return f"[microbadge={int(badge_id)}]"
@@ -627,6 +631,21 @@ def nxn_summary(progress: pd.DataFrame, n: int) -> dict:
         "pct": round(counted * 100 / total, 1) if total else 0.0,
         "complete": counted == total,
     }
+
+
+def build_nxn_post(progress: pd.DataFrame, n: int, intro: str = "", links: bool = False,
+                   star=STAR, nostar=NOSTAR) -> str:
+    """BGG post for NxN: ``[b]Progress: counted/N²[/b]``, then one row per game
+    (``nxn_progress`` + a ``name`` column): N stars (:star: per counted play) +
+    TAB + plays in the period + TAB + name. Games not picked yet are rows of
+    N :nostar: only."""
+    n = int(n)
+    s = nxn_summary(progress, n)
+    lines = post_lines(intro, s["counted"], s["total"])
+    for r in progress.itertuples():
+        lines.append(post_row(stars(r.counted, n, star, nostar), game_ref(r.objectid, r.name, links), r.plays))
+    lines += [stars(0, n, star, nostar)] * max(0, n - len(progress))
+    return post_text(lines)
 
 
 # ── T14: Staircase ────────────────────────────────────────────────────────────
@@ -1198,10 +1217,6 @@ def played_extra_games(ids, details: pd.DataFrame | None, plays: pd.DataFrame) -
 
 
 # ── Shared bits for the BGG post exports (Part C) ─────────────────────────────
-STAR = ":star:"
-NOSTAR = ":nostar:"
-
-
 def thing_tag(objectid) -> str:
     """BGG link to a game that shows its name: ``[thing=ID][/thing]``."""
     return f"[thing={int(objectid)}][/thing]"
