@@ -53,6 +53,8 @@ are `{prefix}_set_<name>`. The ranking snapshot only offers **Live ranks** until
   from the collection's `numplays`, so played games outside the collection work too.
   A game is kept when `min ≤ plays ≤ max`. Games with 0 plays are kept only if
   *Include unplayed* is on and the minimum is 0 (a minimum of 1+ means played games only).
+  With a minimum of 1+ the *Include unplayed* toggle is disabled, with the caption "Unplayed games are
+  excluded because Min lifetime plays is 1 or more."
 - *Used by:* Play Purge, Five and Dime, and H-Index once it's built.
 
 **Expansions filter** (forum request: TA MN).

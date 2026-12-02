@@ -396,9 +396,11 @@ def challenge_settings(
                 st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
                 out["include_unplayed"] = st.checkbox(
                     lab["include_unplayed"], value=bool(d["include_unplayed"]),
-                    key=k("include_unplayed"),
+                    key=k("include_unplayed"), disabled=out["min_plays"] >= 1,
                     help="Games with 0 lifetime plays. Only when Min lifetime plays is 0.",
                 )
+            if out["min_plays"] >= 1:
+                st.caption("Unplayed games are excluded because Min lifetime plays is 1 or more.")
             if out["max_plays"] is not None and out["max_plays"] < out["min_plays"]:
                 st.caption("⚠️ Max is below min, so no games will show.")
 
