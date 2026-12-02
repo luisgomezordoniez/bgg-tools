@@ -498,3 +498,29 @@ def test_favorite_designer_post_shows(app):
     at.multiselect(key="fdz_pick").set_value([]).run()
     assert _fdz_post(at) is None
     assert any("Pick at least one designer" in i.value for i in at.main.info)
+
+
+UNPLAYED_CAPTION = "Unplayed games are excluded because Min lifetime plays is 1 or more."
+
+
+@pytest.mark.parametrize("prefix", ["purge", "fd", "hi", "ex"])
+def test_include_unplayed_disabled_when_min_plays_is_one(app, prefix):
+    """Every tab with the play-count filter: Min lifetime plays >= 1 disables the
+    Include unplayed toggle and says why; back to 0 enables it again."""
+    at = app
+    box = at.checkbox(key=f"{prefix}_set_include_unplayed")
+    assert not box.disabled
+    assert UNPLAYED_CAPTION not in [c.value for c in at.main.caption]
+    at.number_input(key=f"{prefix}_set_min_plays").set_value(1).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.checkbox(key=f"{prefix}_set_include_unplayed").disabled
+    assert UNPLAYED_CAPTION in [c.value for c in at.main.caption]
+    at.number_input(key=f"{prefix}_set_min_plays").set_value(0).run()
+    assert not at.checkbox(key=f"{prefix}_set_include_unplayed").disabled
+
+
+def test_play_count_filter_tabs_are_all_tested():
+    src = open(os.path.join(ROOT, "app.py"), encoding="utf-8").read()
+    import re
+    with_filter = set(re.findall(r'challenge_settings\(\s*"(\w+)",\s*show=\[[^\]]*"play_count"', src))
+    assert with_filter == {"purge", "fd", "hi", "ex"}
