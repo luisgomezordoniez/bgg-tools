@@ -403,3 +403,20 @@ def test_through_the_years_last_year_follows_end_date(app):
     at.number_input(key="tty_last").set_value(2020).run()
     at.date_input(key="tty_set_end").set_value(dt.date(2029, 12, 31)).run()
     assert at.number_input(key="tty_last").value == 2020  # typed by hand: kept
+
+
+def _expander_of(at, key):
+    """Label of the expander that holds the widget with ``key``."""
+    for exp in at.main.expander:
+        if any(getattr(w, "key", None) == key for w in exp.number_input):
+            return exp.label
+    return None
+
+
+def test_no_date_without_play_plays_per_date_in_settings(app):
+    at = app
+    assert _expander_of(at, "calp_target") == "⚙️ Settings"
+    click(at, "btn_calendar")
+    post = [c.value for c in at.main.code][0]
+    assert "I'll try" not in post and "plays per date" not in post
+    assert post.startswith("Progress:")  # no intro line by default

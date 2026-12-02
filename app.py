@@ -254,6 +254,7 @@ def challenge_settings(
     games: pd.DataFrame | None = None,
     expanded: bool = True,
     typed_levels: list | None = None,
+    extra=None,
 ) -> dict:
     """Draw the shared settings panel for one challenge and return its values.
 
@@ -270,6 +271,8 @@ def challenge_settings(
     * ``games`` (objectid, name) is the list offered for exclusions.
     * ``typed_levels`` lists levels whose target the user types in (prefilled
       with the value from ``levels``), e.g. Diversity's Easy.
+    * ``extra`` draws a challenge's own settings at the end of the panel and
+      returns them as a dict, merged into the result.
 
     Widget keys are ``{prefix}_set_<name>`` so every challenge stays independent.
     """
@@ -397,6 +400,9 @@ def challenge_settings(
                 )
             if out["max_plays"] is not None and out["max_plays"] < out["min_plays"]:
                 st.caption("⚠️ Max is below min, so only unplayed games (if included) will show.")
+
+        if extra is not None:
+            out.update(extra() or {})
     return out
 
 
@@ -1869,7 +1875,12 @@ with tab_challenges:
                 "cal", show=["start", "end"],
                 defaults={"start": dt.date(2020, 1, 1), "end": dt.date.today()},
                 labels={"start": "Fetch plays from", "end": "Fetch plays until"},
+                extra=lambda: {"target": st.number_input(
+                    "Plays per date", min_value=1, max_value=10, value=3, step=1, key="calp_target",
+                    help="A missing date is completed once it has this many plays in the challenge.",
+                )},
             )
+            calp_target = cal_set["target"]
             with st.expander("📋 BGG post settings (No Date Without Play challenge)"):
                 st.caption(
                     "The post lists your **missing dates**: day-months with no play logged before the "
@@ -1877,7 +1888,7 @@ with tab_challenges:
                     "a date is completed when it reaches the plays per date."
                 )
                 _y = dt.date.today().year
-                c1, c2, c3, c4 = st.columns(4)
+                c1, c2, c3 = st.columns(3)
                 with c1:
                     calp_start = st.date_input("Challenge start", dt.date(_y, 1, 1), key="calp_start",
                                                min_value=CHALLENGE_MIN_DATE)
@@ -1885,15 +1896,9 @@ with tab_challenges:
                     calp_end = st.date_input("Challenge end", dt.date(_y, 12, 31), key="calp_end",
                                              min_value=CHALLENGE_MIN_DATE, max_value=dt.date(_y + 5, 12, 31))
                 with c3:
-                    calp_target = st.number_input("Plays per date", min_value=1, max_value=10, value=3,
-                                                  step=1, key="calp_target")
-                with c4:
                     calp_share = st.number_input("Goal: % of missing days", min_value=1, max_value=100,
                                                  value=50, step=5, key="calp_share")
-                calp_intro = post_intro(
-                    "calp", f"I'll try to get close to {int(calp_target)} plays per date on at least "
-                            f"{int(calp_share)}% of my missing days!",
-                )
+                calp_intro = post_intro("calp")
                 st.caption("Badges: " + " · ".join(f"{CAL_BADGE_LEGEND[k]} = {v}" for k, v in CAL_BADGES.items()))
                 c1, c2 = st.columns(2)
                 calp_badges = {}
