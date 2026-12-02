@@ -397,9 +397,10 @@ def challenge_settings(
                 out["include_unplayed"] = st.checkbox(
                     lab["include_unplayed"], value=bool(d["include_unplayed"]),
                     key=k("include_unplayed"),
+                    help="Games with 0 lifetime plays. Only when Min lifetime plays is 0.",
                 )
             if out["max_plays"] is not None and out["max_plays"] < out["min_plays"]:
-                st.caption("⚠️ Max is below min, so only unplayed games (if included) will show.")
+                st.caption("⚠️ Max is below min, so no games will show.")
 
         if extra is not None:
             out.update(extra() or {})
@@ -2166,40 +2167,25 @@ with tab_challenges:
                 else:
                     plays_purge = st.session_state["all_plays"].copy()
 
+                    # One list for the screen and the BGG post: the games in scope, filtered by
+                    # lifetime plays before the challenge starts, not played since the cutoff then.
                     owned_purge = apply_exclusions(
                         games_in_scope(coll, plays_purge, purge_set["scope"]), purge_set["exclusions"]
                     )[["objectid","name"]].copy()
                     owned_purge = filter_by_play_count(
-                        owned_purge, counts_at(plays_purge),
+                        owned_purge, counts_at(plays_purge, pd.Timestamp(pp_start) - pd.Timedelta(days=1)),
                         purge_set["min_plays"], purge_set["max_plays"], purge_set["include_unplayed"],
                     )[["objectid","name"]]
+                    pp_list = play_purge_list(owned_purge, plays_purge, purge_cutoff, pp_start, pp_end)
 
-                    if plays_purge.empty:
-                        last_played = pd.DataFrame(columns=["objectid","last_played"])
-                    else:
-                        last_played = (
-                            plays_purge.groupby("objectid")["date"]
-                            .max()
-                            .reset_index()
-                            .rename(columns={"date": "last_played"})
-                        )
-
-                    purge_df = owned_purge.merge(last_played, on="objectid", how="left")
-                    purge_df["last_played"] = pd.to_datetime(purge_df["last_played"])
-                    cutoff_dt = pd.Timestamp(purge_cutoff)
-                    purge_candidates = purge_df[
-                        purge_df["last_played"].isna() | (purge_df["last_played"] <= cutoff_dt)
-                    ].copy()
-                    # Never-played games first, then oldest last play
-                    purge_candidates["_n"] = purge_candidates["name"].astype(str).str.lower()
-                    purge_candidates = purge_candidates.sort_values(
-                        ["last_played", "_n"], na_position="first", kind="stable")
-                    purge_candidates["last_played"] = purge_candidates["last_played"].dt.strftime("%Y-%m-%d").fillna("Never")
-                    purge_candidates["bgg_url"] = "https://boardgamegeek.com/boardgame/" + purge_candidates["objectid"].astype(str)
-                    purge_candidates = purge_candidates[["bgg_url","name","last_played"]]
-                    purge_candidates.columns = ["BGG","Game","Last played"]
-
-                    st.markdown(f"**{len(purge_candidates)} games** not played since {purge_cutoff}:")
+                    purge_candidates = pd.DataFrame({
+                        "BGG": bgg_url(pp_list["objectid"]),
+                        "Game": pp_list["name"],
+                        "Last played": pp_list["last_play"].dt.strftime("%Y-%m-%d").fillna("Never"),
+                        "Played in the challenge": pp_list["played"].map({True: "✅", False: ""}),
+                    })
+                    st.markdown(f"**{len(purge_candidates)} games** not played since {purge_cutoff} "
+                                f"(as of the challenge start, {pp_start}):")
                     st.dataframe(
                         purge_candidates, width="stretch", hide_index=True,
                         column_config={
@@ -2207,8 +2193,7 @@ with tab_challenges:
                         },
                     )
 
-                    # BGG post: the list as it was when the challenge started
-                    pp_list = play_purge_list(owned_purge, plays_purge, purge_cutoff, pp_start, pp_end)
+                    # BGG post: the same list
                     _goal = int(pp_goal) or -(-len(pp_list) // 2)
                     _since = purge_since_text(purge_cutoff, pp_start.year)
                     _intro = pp_intro.strip() or (

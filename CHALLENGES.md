@@ -52,7 +52,7 @@ are `{prefix}_set_<name>`. The ranking snapshot only offers **Live ranks** until
 - *Calculation:* lifetime plays per game come from `all_plays` (`counts_at(today)`), not
   from the collection's `numplays`, so played games outside the collection work too.
   A game is kept when `min ≤ plays ≤ max`. Games with 0 plays are kept only if
-  *Include unplayed* is on, whatever the minimum.
+  *Include unplayed* is on and the minimum is 0 (a minimum of 1+ means played games only).
 - *Used by:* Play Purge, Five and Dime, and H-Index once it's built.
 
 **Expansions filter** (forum request: TA MN).
@@ -667,7 +667,8 @@ Supports the play-count filter (e.g. "not played since 2024 **and** under 5 life
 Cutoff: **Not played in the last N years** (default N = 1 → Dec 31 two years back, e.g. 2024-12-31 in 2026:
 games not played last year; `purge_cutoff()`) or a **custom date**.
 
-**BGG post** (like `docs/examples/play_purge_2026.txt`, set up in *📋 BGG post settings*): the games in scope that,
+**BGG post** (like `docs/examples/play_purge_2026.txt`, set up in *📋 BGG post settings*): exactly the list on
+screen, i.e. the games in scope that pass the play-count filter (lifetime plays before the challenge start) and,
 at the challenge start, haven't been played since the cutoff, grouped under the **year of their last play**
 (`[b]2023[/b]`; never-played games under `[b]Never played[/b]` first), each `:star:` (played in the challenge) or
 `:nostar:` + TAB + name. Header: intro (default "I own [b]N[/b] games that I didn't play in 2025. I will try to play at

@@ -196,9 +196,10 @@ def test_play_count_min_without_max(games, lifetime):
     assert ids(filter_by_play_count(games, lifetime, min_plays=5, include_unplayed=False)) == [3, 4]
 
 
-def test_play_count_unplayed_toggle_wins_over_min(games, lifetime):
-    # Include unplayed keeps 0-play games even when min > 0
-    assert ids(filter_by_play_count(games, lifetime, min_plays=5)) == [3, 4, 5]
+def test_play_count_min_one_leaves_unplayed_out(games, lifetime):
+    # A minimum of 1+ means played games only, even with Include unplayed on
+    assert ids(filter_by_play_count(games, lifetime, min_plays=5)) == [3, 4]
+    assert ids(filter_by_play_count(games, lifetime, min_plays=1)) == [1, 2, 3, 4]
     # and excluding them drops them even when min is 0
     assert ids(filter_by_play_count(games, lifetime, min_plays=0, include_unplayed=False)) == [1, 2, 3, 4]
 

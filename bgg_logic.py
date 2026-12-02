@@ -186,9 +186,10 @@ def filter_by_play_count(
     * ``lifetime_counts`` maps ``objectid`` → plays (e.g. ``counts_at(plays)``);
       games missing from it have 0 plays.
     * ``max_plays=None`` means no upper limit.
-    * Unplayed games (0 plays) are kept only when ``include_unplayed`` is True,
-      whatever ``min_plays`` says; they're dropped when it's False even if
-      ``min_plays`` is 0.
+    * Unplayed games (0 plays) are kept only when ``include_unplayed`` is True
+      and ``min_plays`` is 0: a minimum of 1+ leaves them out (Min lifetime
+      plays = 1 means "games I've played"). They're dropped when it's False even
+      if ``min_plays`` is 0.
 
     Returns a copy of ``games`` with a ``lifetime_plays`` column added.
     """
@@ -200,7 +201,7 @@ def filter_by_play_count(
     keep = played & (out["lifetime_plays"] >= lo)
     if max_plays is not None:
         keep &= out["lifetime_plays"] <= int(max_plays)
-    if include_unplayed:
+    if include_unplayed and lo == 0:
         keep |= ~played
     return out[keep].copy()
 

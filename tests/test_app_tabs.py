@@ -420,3 +420,31 @@ def test_no_date_without_play_plays_per_date_in_settings(app):
     post = [c.value for c in at.main.code][0]
     assert "I'll try" not in post and "plays per date" not in post
     assert post.startswith("Progress:")  # no intro line by default
+
+
+def _purge_screen_and_post(at):
+    tbl = [d.value for d in at.main.dataframe if "Last played" in d.value.columns][0]
+    post = [c.value for c in at.main.code if "Progress:" in c.value][0]
+    rows = [l.split("\t")[1] for l in post.splitlines() if l.startswith((":star:", ":nostar:"))]
+    return tbl, rows, post
+
+
+def test_play_purge_post_is_the_list_on_screen(app):
+    """The post lists exactly the on-screen games; Min lifetime plays = 1 leaves the
+    never-played games out of both, even with Include unplayed on."""
+    at = app
+    at.number_input(key="purge_year").set_value(2026).run()
+    click(at, "btn_purge")
+    tbl, rows, post = _purge_screen_and_post(at)
+    assert rows == tbl["Game"].tolist() and rows
+    at.radio(key="purge_mode").set_value("Custom date").run()
+    at.date_input(key="purge_cutoff_date_2026").set_value(dt.date(2025, 12, 31)).run()
+    at.checkbox(key="purge_set_include_unplayed").check().run()
+    # Ra, Azul and Brass have no play before 2026: "Never" on screen, "Never played" in the post
+    tbl, rows, post = _purge_screen_and_post(at)
+    assert rows == tbl["Game"].tolist()
+    assert "[b]Never played[/b]" in post and "Never" in set(tbl["Last played"])
+    at.number_input(key="purge_set_min_plays").set_value(1).run()
+    tbl, rows, post = _purge_screen_and_post(at)
+    assert rows == tbl["Game"].tolist() == ["Tigris & Euphrates"]
+    assert "Never played" not in post and "Never" not in set(tbl["Last played"])
