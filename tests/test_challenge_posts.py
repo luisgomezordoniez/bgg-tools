@@ -118,3 +118,24 @@ def test_h_index_post():
     short = h_index_plan(pd.Series({1: 5}), 2)
     short["name"] = "Azul"
     assert build_h_index_post(short, 2).endswith(":star: :star:\t5\tAzul\n:nostar: :nostar:\n")
+
+
+# ── Diversity ─────────────────────────────────────────────────────────────────
+from bgg_logic import diversity_games, build_diversity_post  # noqa: E402
+
+
+def test_diversity_post_tags_and_slots():
+    plays = plays_of([("2020-01-01", 2, 1), ("2025-06-01", 3, 1),
+                      ("2026-01-05", 1, 1), ("2026-02-01", 2, 2), ("2026-03-01", 3, 1)])
+    g = diversity_games(plays, "2026-01-01", "2026-12-31")
+    g["name"] = g["objectid"].map(NAMES)
+    assert build_diversity_post(g, 15, per_row=10) == (
+        "[b]Progress: 3/15[/b]\n\n"
+        ":star:\tNTM\tAzul\n"
+        ":star:\tDusty\tBrass\n"
+        ":star:\tCatan\n"
+        "\n[b]Slots left (12)[/b]\n"
+        + " ".join([":nostar:"] * 10) + "\n"
+        ":nostar: :nostar:\n"
+    )
+    assert "Slots left" not in build_diversity_post(g, 3)

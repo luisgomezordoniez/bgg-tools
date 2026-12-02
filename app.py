@@ -29,6 +29,7 @@ from bgg_logic import (
     build_staircase_post, lifetime_staircase, build_lifetime_staircase_post,
     h_index, h_index_plan, build_h_index_post,
     DIV_RESTRICTIONS, diversity_games, diversity_filter, cumulative_distinct, diversity_levels,
+    build_diversity_post,
     MN_ZERO, MN_FIXED, MN_CHECKPOINTS, magic_number, magic_checkpoint,
     DEEP_DIVE_LEVELS, DD_CUSTOM, deep_dive, deep_dive_totals, deep_dive_goal,
     expansion_base_links, expansions_challenge,
@@ -2986,6 +2987,7 @@ with tab_challenges:
                          "(standalone expansions can't be told apart yet).",
                 )
 
+            dv_post = post_settings("dv")
             if load_button("Load Diversity", "btn_dv"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -3055,6 +3057,9 @@ with tab_challenges:
                     show.columns = ["BGG", "Game", "First play in period", "Plays", "Tags"]
                     st.dataframe(show, width="stretch", hide_index=True,
                                  column_config={"BGG": LINK_COL})
+                    post_box(build_diversity_post(dv, target, dv_post["intro"], dv_post["links"],
+                                                  dv_post["star"], dv_post["nostar"]),
+                             f"diversity_{dv_set['start'].year}.txt", "dv_post")
 
         # ── MAGIC NUMBER (T17) ────────────────────────────────────────────────
         with sub_magic, tab_guard("Magic Number"):

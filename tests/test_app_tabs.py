@@ -563,3 +563,10 @@ def test_h_index_post(app):
     click(at, "btn_hi")
     post = _post_with(at, "[b]Progress:")[0]
     assert post.startswith("[b]Progress: 1/2[/b]") and ":star: :star:\t2\tAzul" in post
+
+
+def test_diversity_post(app):
+    at = app
+    click(at, "btn_dv")
+    post = _post_with(at, "Slots left")[0]
+    assert post.startswith("[b]Progress: 4/100[/b]") and ":star:\tNTM\tRa" in post

@@ -957,6 +957,24 @@ def diversity_levels(previous_count: int) -> dict:
     }
 
 
+def build_diversity_post(games: pd.DataFrame, target: int, intro: str = "", links: bool = False,
+                         star=STAR, nostar=NOSTAR, per_row: int = 10) -> str:
+    """BGG post for Diversity (``diversity_games`` after the restriction, + ``name``):
+    ``[b]Progress: games/target[/b]``, then one row per different game in order of
+    first play: :star: + TAB + its tag (NTM, Dusty or nothing) + TAB + name; then
+    ``[b]Slots left (n)[/b]`` with the slots as rows of ``per_row`` :nostar:."""
+    t = int(target)
+    lines = post_lines(intro, len(games), t)
+    for r in games.itertuples():
+        tag = "NTM" if r.ntm else ("Dusty" if r.dusty else "")
+        lines.append(post_row(badge(star), game_ref(r.objectid, r.name, links), tag))
+    left = max(0, t - len(games))
+    if left:
+        lines += ["", f"[b]Slots left ({left})[/b]"]
+        lines += [stars(0, min(per_row, left - i), star, nostar) for i in range(0, left, per_row)]
+    return post_text(lines)
+
+
 # ── T17: Magic Number ─────────────────────────────────────────────────────────
 MN_ZERO = "Reach 0"
 MN_FIXED = "Fixed number of games"
