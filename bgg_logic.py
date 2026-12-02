@@ -847,17 +847,31 @@ def h_index_plan(counts: pd.Series, target: int) -> pd.DataFrame:
     return df
 
 
+def missing_plays(n, missing_badge=None) -> str:
+    """How many plays a game still needs: ``[microbadge=ID] N`` when a microbadge
+    id is set, else ``N to go``."""
+    mb = str(missing_badge or "").strip()
+    return f"{badge(mb)} {int(n)}" if mb else f"{int(n)} to go"
+
+
 def build_h_index_post(plan: pd.DataFrame, target: int, intro: str = "", links: bool = False,
-                       star=STAR, nostar=NOSTAR) -> str:
+                       star=STAR, nostar=NOSTAR, missing_badge=None) -> str:
     """BGG post for H-Index (``h_index_plan`` + ``name``): ``[b]Progress: games at
-    target/target[/b]``, then the top-h games: h stars (:star: per play, up to h) +
-    TAB + plays + TAB + name; missing games are rows of h :nostar: only."""
+    target/target[/b]``, then the top-h games. Games below h first (fewest missing
+    plays first): to-do symbol + TAB + name + TAB + missing plays (``missing_plays``);
+    then the games already at h: done symbol + TAB + name. When fewer than h games
+    are in scope, each empty slot is a below-h row "(new game)" needing h plays."""
     t = int(target)
     done = int((plan["plays"] >= t).sum()) if len(plan) else 0
     lines = post_lines(intro, done, t)
-    for r in plan.itertuples():
-        lines.append(post_row(stars(min(r.plays, t), t, star, nostar), game_ref(r.objectid, r.name, links), r.plays))
-    lines += [stars(0, t, star, nostar)] * max(0, t - len(plan))
+    rows = [(int(r.needed), i, game_ref(r.objectid, r.name, links)) for i, r in enumerate(plan.itertuples())]
+    rows += [(t, len(rows) + k, "(new game)") for k in range(max(0, t - len(plan)))]
+    todo = sorted((r for r in rows if r[0] > 0), key=lambda r: (r[0], r[1]))
+    for n, _, name in todo:
+        lines.append(f"{badge(nostar)}\t{name}\t{missing_plays(n, missing_badge)}")
+    for n, _, name in rows:
+        if n == 0:
+            lines.append(f"{badge(star)}\t{name}")
     return post_text(lines)
 
 

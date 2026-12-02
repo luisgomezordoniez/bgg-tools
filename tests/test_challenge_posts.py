@@ -107,17 +107,40 @@ from bgg_logic import h_index_plan, build_h_index_post  # noqa: E402
 
 
 def test_h_index_post():
-    plan = h_index_plan(pd.Series({1: 5, 2: 2, 3: 0}), 3)
+    plan = h_index_plan(pd.Series({1: 5, 2: 2, 3: 0, 4: 3}), 3)
     plan["name"] = plan["objectid"].map(NAMES)
+    # below h first, fewest missing plays first; then the games already at h
     assert build_h_index_post(plan, 3) == (
-        "[b]Progress: 1/3[/b]\n\n"
-        ":star: :star: :star:\t5\tAzul\n"
-        ":star: :star: :nostar:\t2\tBrass\n"
-        ":nostar: :nostar: :nostar:\t0\tCatan\n"
+        "[b]Progress: 2/3[/b]\n\n"
+        ":nostar:\tBrass\t1 to go\n"
+        ":star:\tAzul\n"
+        ":star:\tDune\n"
     )
+    assert build_h_index_post(plan, 3, missing_badge="39147", star="39148", nostar=":x:") == (
+        "[b]Progress: 2/3[/b]\n\n"
+        ":x:\tBrass\t[microbadge=39147] 1\n"
+        "[microbadge=39148]\tAzul\n"
+        "[microbadge=39148]\tDune\n"
+    )
+
+
+def test_h_index_post_sorts_by_missing_plays():
+    plan = h_index_plan(pd.Series({1: 0, 2: 3, 3: 1}), 4)
+    plan["name"] = plan["objectid"].map(NAMES)
+    post = build_h_index_post(plan, 4, links=True)
+    assert post == (
+        "[b]Progress: 0/4[/b]\n\n"
+        ":nostar:\t[thing=2][/thing]\t1 to go\n"
+        ":nostar:\t[thing=3][/thing]\t3 to go\n"
+        ":nostar:\t[thing=1][/thing]\t4 to go\n"
+        ":nostar:\t(new game)\t4 to go\n"
+    )
+
+
+def test_h_index_post_short_plan():
     short = h_index_plan(pd.Series({1: 5}), 2)
     short["name"] = "Azul"
-    assert build_h_index_post(short, 2).endswith(":star: :star:\t5\tAzul\n:nostar: :nostar:\n")
+    assert build_h_index_post(short, 2) == "[b]Progress: 1/2[/b]\n\n:nostar:\t(new game)\t2 to go\n:star:\tAzul\n"
 
 
 # ── Diversity ─────────────────────────────────────────────────────────────────
