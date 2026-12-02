@@ -11,6 +11,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
+from apptest_timeout import APP_TIMEOUT  # noqa: E402
 import bgg_api  # noqa: E402
 from test_game_year import fake_get_xml  # noqa: E402
 
@@ -24,7 +25,7 @@ def test_load_everything_prefetches_details(monkeypatch):
 
     monkeypatch.setattr(bgg_api, "get_xml", counting)
     monkeypatch.setenv("BGG_TOKEN", "test-token")
-    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=60)
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT)
     at.run()
     at.text_input(key="sb_username").set_value("fixture_prefetch").run()
     [b for b in at.button if "Load everything" in b.label][0].click().run()
@@ -74,7 +75,7 @@ def test_slow_bgg_shows_a_clear_error(monkeypatch):
 
     monkeypatch.setattr(bgg_api, "get_xml", slow)
     monkeypatch.setenv("BGG_TOKEN", "test-token")
-    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=60)
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT)
     at.run()
     at.text_input(key="sb_username").set_value("fixture_slow").run()
     [b for b in at.button if "Load everything" in b.label][0].click().run()

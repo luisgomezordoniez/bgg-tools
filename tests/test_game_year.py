@@ -139,6 +139,7 @@ def test_ra_counts_for_1999_in_through_the_years_and_old_but_good():
 
 # ── Whole app: Load everything with a fake BGG ──────────────────────────────────
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
+from apptest_timeout import APP_TIMEOUT  # noqa: E402
 
 
 def fake_get_xml(url, params, token="", **kw):
@@ -168,7 +169,7 @@ def fake_get_xml(url, params, token="", **kw):
 def test_load_everything_uses_thing_year(monkeypatch):
     monkeypatch.setattr(bgg_api, "get_xml", fake_get_xml)
     monkeypatch.setenv("BGG_TOKEN", "test-token")
-    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=60)
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT)
     at.run()
     at.text_input(key="sb_username").set_value("fixture_game_year").run()
     at.session_state["loaded_btn_tty"] = True  # a challenge loaded for the previous user

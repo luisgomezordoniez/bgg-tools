@@ -17,6 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
+from apptest_timeout import APP_TIMEOUT  # noqa: E402
 import bgg_api  # noqa: E402
 
 # objectid: (name, year, rank, categories, mechanics, families, designers, owned)
@@ -76,7 +77,7 @@ def session():
 @pytest.fixture
 def app(monkeypatch):
     monkeypatch.setattr(bgg_api, "get_xml", fake_get_xml)
-    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=60)
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT)
     for k, v in session().items():
         at.session_state[k] = v
     at.run()
@@ -292,7 +293,7 @@ def fake_with_expansion(url, params, token="", **kw):
 
 def test_expansions_expansion_used_checkbox(monkeypatch):
     monkeypatch.setattr(bgg_api, "get_xml", fake_with_expansion)
-    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=60)
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT)
     s = session()
     s["expansions"] = pd.DataFrame({"objectid": [EXP_ID], "name": ["Ra: Exp"], "year": ["2001"],
                                     "own": [True], "status": ["Owned"], "is_expansion": [True],
