@@ -50,3 +50,33 @@ def test_load_everything_prefetches_details(monkeypatch):
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     assert [c for c in calls if c[0] == "thing"] == []
+
+
+def test_slow_bgg_shows_a_clear_error(monkeypatch):
+    """get_xml gave up (too slow): Load everything still finishes and says so in st.error."""
+    import xml.etree.ElementTree as ET
+
+    def slow(url, params, token="", **kw):
+        if url.endswith("/collection"):
+            if params.get("subtype") == "boardgameexpansion":
+                return ET.fromstring("<items/>")
+            return ET.fromstring(
+                '<items><item objecttype="thing" objectid="95001" subtype="boardgame" collid="1">'
+                '<name sortindex="1">Slowgame</name><yearpublished>2015</yearpublished>'
+                '<status own="1" prevowned="0" lastmodified="2024-01-01 00:00:00"/>'
+                '<numplays>0</numplays></item></items>')
+        if url.endswith("/plays"):
+            return ET.fromstring('<plays total="0" page="1"/>')
+        raise bgg_api.BGGError("BGG was too slow to answer thing: 3 tries of up to 60 s each failed.")
+
+    monkeypatch.setattr(bgg_api, "get_xml", slow)
+    monkeypatch.setenv("BGG_TOKEN", "test-token")
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=60)
+    at.run()
+    at.text_input(key="sb_username").set_value("fixture_slow").run()
+    [b for b in at.button if "Load everything" in b.label][0].click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    errors = [e.value for e in at.sidebar.error]
+    assert any("1 of 1 game-detail request(s) to BGG failed" in e and "too slow" in e for e in errors), errors
+    coll = at.session_state["collection"]
+    assert coll["year"].tolist() == ["2015"]  # kept the collection's year

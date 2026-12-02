@@ -20,8 +20,8 @@ def fake_get(*responses):
     calls = []
     seq = list(responses)
 
-    def get(url, params=None, headers=None, timeout=None):
-        calls.append({"url": url, "params": params, "headers": headers, "timeout": timeout})
+    def get(url, params=None, headers=None, timeout=None, **kw):
+        calls.append({"url": url, "params": params, "headers": headers, "timeout": timeout, **kw})
         item = seq.pop(0)
         if isinstance(item, Exception):
             raise item

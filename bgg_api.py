@@ -12,14 +12,20 @@ import xml.etree.ElementTree as ET
 from typing import Callable
 
 import requests
+import urllib3
 
 log = logging.getLogger("bgg_api")
 
 BGG_API = "https://boardgamegeek.com/xmlapi2"
 
-# (connect, read) seconds for every request
-TIMEOUT = (10, 30)
+# (connect, read) seconds for every request; the read timeout is the longest
+# wait for the next bytes, so it also bounds how far an attempt can overrun REQUEST_DEADLINE
+TIMEOUT = (10, 20)
 MAX_TRIES = 6
+# Overall seconds for one attempt (headers and the whole body)
+REQUEST_DEADLINE = 60
+# Attempts that run out of time / time out / can't connect: 1 + 2 retries
+SLOW_TRIES = 3
 # Statuses worth retrying: 202 = BGG queued the request, 429 = rate limited, 5xx = server trouble
 RETRY_STATUSES = {202, 429, 500, 502, 503, 504}
 # Statuses that just mean "nothing here" for this request (bad id in a batch, unknown user…)
@@ -32,6 +38,37 @@ class BGGError(RuntimeError):
 
 class BGGAuthError(BGGError):
     """BGG refused the request: the API token is missing, wrong or expired."""
+
+
+class TooSlow(Exception):
+    """One attempt went past REQUEST_DEADLINE (internal; get_xml retries it)."""
+
+
+def _read_body(resp, deadline_at: float, clock: Callable[[], float]) -> bytes:
+    """The response body, read as it arrives, giving up at ``deadline_at``.
+
+    Reads a streamed ``requests`` response piece by piece (``raw.read1``), so a
+    server that drips bytes can't keep us past the deadline (by more than one
+    read timeout). Plain stand-ins without ``raw`` just return ``content``."""
+    raw = getattr(resp, "raw", None)
+    if raw is None or not hasattr(raw, "read1"):
+        if clock() > deadline_at:
+            raise TooSlow()
+        return resp.content
+    buf = bytearray()
+    try:
+        while True:
+            if clock() > deadline_at:
+                raise TooSlow()
+            chunk = raw.read1(65536, decode_content=True)
+            if not chunk:
+                return bytes(buf)
+            buf += chunk
+    except (requests.exceptions.RequestException, urllib3.exceptions.HTTPError, OSError) as e:
+        # a read timeout or dropped connection mid-body: retried like any slow attempt
+        raise requests.exceptions.ConnectionError(str(e)) from e
+    finally:
+        resp.close()
 
 
 def backoff(attempt: int, status: int | None) -> float:
@@ -51,30 +88,51 @@ def get_xml(
     timeout=TIMEOUT,
     get: Callable = requests.get,
     sleep: Callable[[float], None] = time.sleep,
+    deadline: float = REQUEST_DEADLINE,
+    slow_tries: int = SLOW_TRIES,
+    clock: Callable[[], float] = time.monotonic,
 ) -> ET.Element | None:
     """GET a BGG XML API endpoint and return the parsed root element.
 
     * Returns ``None`` for 400/404 (callers treat it as "no data").
     * Raises ``BGGAuthError`` straight away on 401/403.
-    * Retries 202/429/5xx, timeouts and connection errors with backoff,
-      at most ``max_tries`` attempts in total, then raises ``BGGError``.
+    * Retries 202/429/5xx with backoff, at most ``max_tries`` attempts in total,
+      then raises ``BGGError``.
+    * Each attempt gets ``deadline`` seconds overall (connect, headers and the
+      whole body; the read timeout alone restarts with every byte, so a slow
+      drip could take many minutes). Attempts that run out of time, time out
+      or can't connect are retried with backoff, at most ``slow_tries`` in
+      total (1 + 2 retries), then ``BGGError`` says BGG is too slow.
     """
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     endpoint = url.rsplit("/", 1)[-1]
     last = "no response"
+    slow = 0
     for attempt in range(max_tries):
         status = None
+        started = clock()
         try:
-            resp = get(url, params=params, headers=headers, timeout=timeout)
+            resp = get(url, params=params, headers=headers, timeout=timeout, stream=True)
             status = resp.status_code
             log.info("GET %s %s -> %s (try %d/%d)", endpoint, params, status, attempt + 1, max_tries)
-        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as e:
-            last = f"{type(e).__name__}: {e}"
+            body = _read_body(resp, started + deadline, clock) if status == 200 else None
+            if status != 200 and hasattr(resp, "close"):
+                resp.close()
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout, TooSlow) as e:
+            slow += 1
+            status = None
+            last = (f"no full answer within {deadline:.0f} s" if isinstance(e, TooSlow)
+                    else f"{type(e).__name__}: {e}")
             log.warning("GET %s %s -> %s (try %d/%d)", endpoint, params, last, attempt + 1, max_tries)
+            if slow >= slow_tries:
+                raise BGGError(
+                    f"BGG was too slow to answer {endpoint}: {slow} tries of up to {deadline:.0f} s each "
+                    f"failed (last: {last}). BGG is probably overloaded: wait a few minutes and try again."
+                ) from e
         else:
             if status == 200:
                 try:
-                    return ET.fromstring(resp.content)
+                    return ET.fromstring(body)
                 except ET.ParseError as e:
                     raise BGGError(f"BGG sent a response that isn't valid XML ({e}).") from e
             if status in (401, 403):

@@ -788,17 +788,18 @@ def thing_store() -> ThingStore:
     return ThingStore()
 
 
-def _fetch_thing_batch(batch: tuple) -> tuple[list, bool]:
+def _fetch_thing_batch(batch: tuple) -> tuple[list, bool, str]:
     """One /thing?stats=1 request for up to THING_BATCH ids. Returns
-    ``(parsed items, ok)``; ok is False when BGG sent nothing."""
+    ``(parsed items, ok, error)``; ok is False when BGG sent nothing, and
+    ``error`` says why when the request failed (too slow, rate limited…)."""
     _NETWORK_CALLS["thing"] += 1
     try:
         root = _get_xml(f"{BGG_API}/thing", {"id": ",".join(map(str, batch)), "stats": 1})
     except BGGAuthError:
         raise
-    except BGGError:
-        root = None
-    return parse_thing_details(root), root is not None
+    except BGGError as e:
+        return [], False, str(e)
+    return parse_thing_details(root), root is not None, ""
 
 
 def fetch_game_details(game_ids, progress=None) -> pd.DataFrame:
@@ -815,19 +816,27 @@ def fetch_game_details(game_ids, progress=None) -> pd.DataFrame:
     store = thing_store()
     fresh, missing = store.lookup(ids)
     batches = [tuple(missing[i:i + THING_BATCH]) for i in range(0, len(missing), THING_BATCH)]
-    failed = 0
+    failed, errors = 0, []
     for k, batch in enumerate(batches, 1):
         if k > 1:
             time.sleep(1.5)  # be kind to the API
-        items, ok = _fetch_thing_batch(batch)
+        items, ok, error = _fetch_thing_batch(batch)
         if ok:
             store.put(batch, items)
         failed += not ok
+        if error:
+            errors.append(error)
         fresh.update({int(it["objectid"]): it for it in items})
         if progress:
             progress(k, len(batches))
     things = [fresh[i] for i in ids if fresh.get(i) is not None]
-    if batches and failed == len(batches):
+    if errors:
+        st.error(
+            f"⚠️ {len(errors)} of {len(batches)} game-detail request(s) to BGG failed, so some games "
+            f"have no year, rank, designers… for now. {errors[-1]} Loading again later only asks "
+            "for the missing games."
+        )
+    elif batches and failed == len(batches):
         st.warning(
             f"⚠️ BGG returned no data for all {len(batches)} request(s). "
             "This usually means rate limiting — wait 30 seconds and try again."
@@ -980,7 +989,7 @@ with st.sidebar:
             try:
                 df_exp = fetch_collection(username, expansions=True)
             except BGGError as e:
-                st.warning(f"⚠️ Expansions didn't load: {e}")
+                st.error(f"⚠️ Expansions didn't load: {e}")
         st.session_state["expansions"] = df_exp
         progress.progress(15, text="Fetching play history…")
 
@@ -992,7 +1001,7 @@ with st.sidebar:
                 st.session_state["all_plays"] = fetch_plays(username, progress=_plays_progress)
             except Exception as e:
                 # Leave all_plays unset so the Challenges tab says it failed, not "no plays"
-                st.warning(f"⚠️ Play history failed: {e} Challenges won't work until it loads.")
+                st.error(f"⚠️ Play history didn't load: {e} Challenges won't work until it loads.")
                 st.session_state["plays_error"] = str(e)
 
             # Step 3 — ids of played games that aren't in the collection (T20)
