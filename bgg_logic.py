@@ -1156,6 +1156,44 @@ def deep_dive_goal(level: str, totals: dict, custom: tuple | None = None) -> dic
     return {"need": need, "left": left, "done": not any(left.values())}
 
 
+
+DD_POST_KINDS = (  # (column, heading, date column)
+    ("quarters", "Quarters (25 plays)", "date_25"),
+    ("centuries", "Centuries (100 plays)", "date_100"),
+    ("millennia", "Millennia (1000 plays)", "date_1000"),
+    ("zero_to_hero", "Zero to Hero (first play and 100 plays in the period)", "date_100"),
+)
+
+
+def build_deep_dive_post(dd: pd.DataFrame, need: dict, intro: str = "", links: bool = False,
+                         star=STAR, nostar=NOSTAR) -> str:
+    """BGG post for Deep Dive (``deep_dive`` output with a ``name`` column; ``need`` from
+    ``deep_dive_goal``): ``[b]Progress: …[/b]`` with the count of each milestone kind
+    (``got/needed``, or just ``got`` when the level needs none), then one section per kind
+    the level needs or the period reached. A section lists the games that reached it,
+    in order of the date: :star: + TAB + date (or ``N×`` with several) + TAB + name,
+    then one :nostar: row per milestone still needed."""
+    totals = deep_dive_totals(dd)
+    parts, lines = [], [intro.strip(), ""] if intro and intro.strip() else []
+    kinds = [k for k in DD_POST_KINDS if need.get(k[0]) or totals[k[0]]]
+    for col, head, _ in kinds:
+        word = head.split(" (")[0]
+        parts.append(f"{totals[col]}/{need[col]} {word}" if need.get(col) else f"{totals[col]} {word}")
+    lines += [f"[b]Progress: {', '.join(parts) or '0'}[/b]", ""]
+    for col, head, date_col in kinds:
+        lines.append(f"[b]{head}[/b]")
+        got = dd[dd[col] > 0] if not dd.empty else dd
+        if not got.empty:
+            got = got.assign(reached=pd.to_datetime(got.get(date_col))).sort_values(["reached", "name"], na_position="last")
+        for r in got.itertuples():
+            n = int(getattr(r, col))
+            d = getattr(r, "reached", pd.NaT)
+            extra = f"{n}×" if n > 1 else ("" if pd.isna(d) else d.strftime("%Y-%m-%d"))
+            lines.append(post_row(badge(star), game_ref(r.objectid, r.name, links), extra))
+        lines += [badge(nostar)] * max(0, int(need.get(col) or 0) - totals[col])
+        lines.append("")
+    return post_text(lines)
+
 # ── T19: Expansions ───────────────────────────────────────────────────────────
 def expansion_base_links(things: list[dict], base_ids=None) -> pd.DataFrame:
     """Expansion → base game pairs from parsed ``/thing`` items (``bgg_api.parse_thing_links``).

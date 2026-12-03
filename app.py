@@ -34,7 +34,7 @@ from bgg_logic import (
     build_diversity_post,
     MN_ZERO, MN_FIXED, MN_CHECKPOINTS, magic_number, magic_checkpoint, build_magic_number_post,
     first_play_dates,
-    DEEP_DIVE_LEVELS, DD_CUSTOM, deep_dive, deep_dive_totals, deep_dive_goal,
+    DEEP_DIVE_LEVELS, DD_CUSTOM, deep_dive, deep_dive_totals, deep_dive_goal, build_deep_dive_post,
     expansion_base_links, expansions_challenge,
     details_frame, unowned_played_ids, played_extra_games, apply_thing_years,
     RANKS_LIVE, RANKS_JAN1, snapshot_date, read_rank_snapshot, apply_rank_snapshot,
@@ -3247,6 +3247,10 @@ with tab_challenges:
                         show.columns = ["BGG", "Game", "Plays now", "Next milestone", "Plays to go"]
                         st.dataframe(show, width="stretch", hide_index=True,
                                      column_config={"BGG": LINK_COL})
+                    post_box(lambda dd_post: build_deep_dive_post(
+                                 dd, nd, dd_post["intro"], dd_post["links"], dd_post["star"], dd_post["nostar"]),
+                             f"deep_dive_{dd_set['start'].year}.txt", "dd_post",
+                             settings=lambda: post_settings("dd"))
 
         # ── EXPANSIONS (T19) ──────────────────────────────────────────────────
         if ch == "expansions":
