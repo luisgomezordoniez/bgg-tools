@@ -518,9 +518,10 @@ def post_intro(key: str) -> str:
     )
 
 
-def post_settings(key: str) -> dict:
+def post_settings(key: str, missing: bool = False) -> dict:
     """The 📋 BGG post settings of the Part 2 posts: Intro, names or [thing] links,
-    and the done / to-do symbols (emoji codes like :star: or microbadge ids)."""
+    and the done / to-do symbols (emoji codes like :star: or microbadge ids).
+    ``missing`` adds the "Missing plays microbadge" id (empty = "N to go")."""
     with st.expander("📋 BGG post settings"):
         intro = post_intro(key)
         c1, c2, c3 = st.columns(3)
@@ -532,7 +533,13 @@ def post_settings(key: str) -> dict:
                                  help="An emoji code such as :star:, or a microbadge id such as 39148.")
         with c3:
             nostar = st.text_input("To-do symbol", value=NOSTAR, key=f"{key}_post_nostar")
-    return {"intro": intro, "links": links, "star": star.strip() or STAR, "nostar": nostar.strip() or NOSTAR}
+        miss = ""
+        if missing:
+            miss = st.text_input("Missing plays microbadge", value="", key=f"{key}_post_missing",
+                                 help="A microbadge id such as 39147, shown before the plays still "
+                                      "missing. Empty: just the number, e.g. \"3 to go\".")
+    return {"intro": intro, "links": links, "star": star.strip() or STAR, "nostar": nostar.strip() or NOSTAR,
+            "missing": miss.strip()}
 
 
 LINK_COL = st.column_config.LinkColumn("BGG", display_text="🔗", width="small")
@@ -2866,7 +2873,7 @@ with tab_challenges:
                 "Target h (0 = next level)", min_value=0, value=0, step=1, key="hi_target"
             ))
 
-            hi_post = post_settings("hi")
+            hi_post = post_settings("hi", missing=True)
             if load_button("Load H-Index", "btn_hi"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2959,7 +2966,7 @@ with tab_challenges:
                     _chart_axes(fig_hi)
                     st.plotly_chart(fig_hi, width="stretch")
                     post_box(build_h_index_post(plan, hi_target, hi_post["intro"], hi_post["links"],
-                                                hi_post["star"], hi_post["nostar"]),
+                                                hi_post["star"], hi_post["nostar"], hi_post["missing"]),
                              f"h_index_{hi_target}_{hi_set['end'].year}.txt", "hi_post")
 
         # ── DIVERSITY (T16) ───────────────────────────────────────────────────

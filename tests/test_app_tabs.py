@@ -562,7 +562,12 @@ def test_h_index_post(app):
     at.number_input(key="hi_target").set_value(2).run()
     click(at, "btn_hi")
     post = _post_with(at, "[b]Progress:")[0]
-    assert post.startswith("[b]Progress: 1/2[/b]") and ":star: :star:\t2\tAzul" in post
+    assert post.startswith("[b]Progress: 1/2[/b]") and post.endswith(":star:\tAzul")
+    assert "\t1 to go\n" in post
+    at.text_input(key="hi_post_missing").set_value("39147").run()
+    post = _post_with(at, "[b]Progress:")[0]
+    assert "\t[microbadge=39147] 1\n" in post and "to go" not in post
+    assert post.index(":nostar:") < post.index(":star:\tAzul")
 
 
 def test_diversity_post(app):

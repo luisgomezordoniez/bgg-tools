@@ -694,17 +694,17 @@ Every one has a **📋 BGG post** under its results and a **📋 BGG post settin
 default: no intro line), *Game names as BGG links* (off = plain names, on = `[thing=ID][/thing]`), and the
 *Done* / *To-do* symbols (`:star:` / `:nostar:` by default; an emoji code or a microbadge id). Shape: optional
 Intro, `[b]Progress: x/y[/b]`, then one row per game = symbols + TAB + extra info + TAB + name; sections in
-`[b]…[/b]`. Builders in `bgg_logic.py` (pure, tested in `tests/test_challenge_posts.py`):
+`[b]…[/b]`. Progress always shows the real count, even past the target (e.g. `[b]Progress: 21/18[/b]`). Builders in `bgg_logic.py` (pure, tested in `tests/test_challenge_posts.py`):
 
 | Challenge | Rows (symbols · extra · name) | Progress | Builder |
 |---|---|---|---|
 | NxN | N stars · plays · game; unpicked games = N to-do | counted plays / N² | `build_nxn_post` |
 | Staircase | s stars · `step s` · game, from the top | counted / N(N+1)/2 | `build_staircase_post` |
 | Lifetime Staircase | one symbol · `step s (p plays[, n to go])` · game (italics on a gap) | steps filled / top step | `build_lifetime_staircase_post` |
-| H-Index | h stars · plays · game, top-h games | games at h / h | `build_h_index_post` |
+| H-Index | top-h games, below h first (fewest missing plays first): to-do · game · missing plays (`[microbadge=ID] N` with the *Missing plays microbadge* setting, else `N to go`); then done · game for the games at h | games at h / h | `build_h_index_post` |
 | Diversity | done · NTM / Dusty / nothing · game, by first play; *Slots left* in rows of 10 | games / target | `build_diversity_post` |
 | Magic Number | done · first play · game, then to-do · game for the still unplayed | first plays / start − checkpoint | `build_magic_number_post` |
-| Old but Good | done · year · game, then a to-do row per open slot | games (up to target) / target | `build_old_but_good_post` |
+| Old but Good | done · year · game, then a to-do row per open slot | games / target | `build_old_but_good_post` |
 | Families / Categories / Mechanics | `[b]item[/b]` sections: done · game, to-do slots up to games per item; the first lists up to 3 options in italics | games placed / level | `build_fcm_post` |
 | Played Each Year | `[b]k years (from–to)[/b]` sections, longest streak first: done / to-do · game | played this year / M (or all) | `build_played_each_year_post` |
 
