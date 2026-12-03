@@ -130,6 +130,14 @@ RANKS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "ra
 CHALLENGE_MIN_DATE = dt.date(2000, 1, 1)
 
 
+_SETTINGS_BOXES: dict = {}
+
+
+def settings_box(prefix: str):
+    """The ⚙️ Settings expander challenge_settings(prefix) drew this run, to draw more into."""
+    return _SETTINGS_BOXES[prefix]
+
+
 def challenge_settings(
     prefix: str,
     show: list,
@@ -162,6 +170,9 @@ def challenge_settings(
       returns them as a dict, merged into the result.
     * ``note`` is the challenge's full rules, shown at the top of the panel
       ("How it's counted"); the title only carries the one-line rule.
+
+    The panel stays open for more: ``with settings_box(prefix):`` draws a
+    challenge's own settings into it, so every setting lives in ⚙️ Settings.
 
     Widget keys are ``{prefix}_set_<name>`` so every challenge stays independent.
     """
@@ -196,7 +207,8 @@ def challenge_settings(
     out = dict(d)
     k = lambda name: f"{prefix}_set_{name}"  # noqa: E731
 
-    with st.expander("⚙️ Settings", expanded=expanded):
+    box = _SETTINGS_BOXES[prefix] = st.expander("⚙️ Settings", expanded=expanded)
+    with box:
         if note:
             st.markdown(f"**How it's counted.** {note}")
         date_names = [n for n in ("start", "end") if n in show]
@@ -414,9 +426,17 @@ def keep_challenge_state(picked: str | None) -> None:
 
 
 # ── Shared challenge output helpers (CHALLENGES.md §6) ──────────────────────────
-def post_box(text: str, file_name: str, key: str) -> None:
-    """The 📋 BGG post expander: BBCode with a copy button and a .txt download."""
+def post_box(text, file_name: str, key: str, settings=None) -> None:
+    """The 📋 BGG post expander, the last part of every challenge: the post's own
+    settings (``settings()`` draws them and returns their values), then the BBCode
+    with a copy button and a .txt download. ``text`` is the post, or a function
+    that builds it from the settings' values."""
     with st.expander("📋 BGG post"):
+        cfg = settings() if settings else None
+        if callable(text):
+            text = text(cfg)
+        if settings:
+            st.divider()
         st.caption(
             "Geeklist / forum text (BBCode). Copy it with the button in the box's "
             "corner, paste it on BGG, then keep it up to date by hand."
@@ -460,25 +480,25 @@ def post_intro(key: str) -> str:
 
 
 def post_settings(key: str, missing: bool = False) -> dict:
-    """The 📋 BGG post settings of the Part 2 posts: Intro, names or [thing] links,
-    and the done / to-do symbols (emoji codes like :star: or microbadge ids).
+    """The post settings of the Part 2 posts, drawn inside 📋 BGG post (pass it as
+    ``post_box(..., settings=lambda: post_settings(key))``): Intro, names or [thing]
+    links, and the done / to-do symbols (emoji codes like :star: or microbadge ids).
     ``missing`` adds the "Missing plays microbadge" id (empty = "N to go")."""
-    with st.expander("📋 BGG post settings"):
-        intro = post_intro(key)
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            links = st.checkbox("Game names as BGG links", value=False, key=f"{key}_post_links",
-                                help="Off: plain names. On: [thing=ID][/thing], which BGG shows as a link.")
-        with c2:
-            star = st.text_input("Done symbol", value=STAR, key=f"{key}_post_star",
-                                 help="An emoji code such as :star:, or a microbadge id such as 39148.")
-        with c3:
-            nostar = st.text_input("To-do symbol", value=NOSTAR, key=f"{key}_post_nostar")
-        miss = ""
-        if missing:
-            miss = st.text_input("Missing plays microbadge", value="", key=f"{key}_post_missing",
-                                 help="A microbadge id such as 39147, shown before the plays still "
-                                      "missing. Empty: just the number, e.g. \"3 to go\".")
+    intro = post_intro(key)
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        links = st.checkbox("Game names as BGG links", value=False, key=f"{key}_post_links",
+                            help="Off: plain names. On: [thing=ID][/thing], which BGG shows as a link.")
+    with c2:
+        star = st.text_input("Done symbol", value=STAR, key=f"{key}_post_star",
+                             help="An emoji code such as :star:, or a microbadge id such as 39148.")
+    with c3:
+        nostar = st.text_input("To-do symbol", value=NOSTAR, key=f"{key}_post_nostar")
+    miss = ""
+    if missing:
+        miss = st.text_input("Missing plays microbadge", value="", key=f"{key}_post_missing",
+                             help="A microbadge id such as 39147, shown before the plays still "
+                                  "missing. Empty: just the number, e.g. \"3 to go\".")
     return {"intro": intro, "links": links, "star": star.strip() or STAR, "nostar": nostar.strip() or NOSTAR,
             "missing": miss.strip()}
 
@@ -1858,12 +1878,12 @@ with tab_challenges:
                 note="Track which **day-month combinations** you've ever logged a play on, "
                 "across all years. The goal: cover every day of the calendar (366 combinations).",
             )
-            calp_target = cal_set["target"]
-            with st.expander("📋 BGG post settings (No Date Without Play challenge)"):
+            with settings_box("cal"):
+                calp_target = cal_set["target"]
+                st.markdown("**The challenge**")
                 st.caption(
-                    "The post lists your **missing dates**: day-months with no play logged before the "
-                    "challenge start, any year (Feb 29 included). ⭐ = a play on that date in the challenge; "
-                    "a date is completed when it reaches the plays per date."
+                    "Missing dates are the day-months with no play logged before the challenge start, any "
+                    "year (Feb 29 included). A date is completed when it reaches the plays per date."
                 )
                 _y = dt.date.today().year
                 c1, c2, c3 = st.columns(3)
@@ -1876,14 +1896,16 @@ with tab_challenges:
                 with c3:
                     calp_share = st.number_input("Goal: % of missing days", min_value=1, max_value=100,
                                                  value=50, step=5, key="calp_share")
-                calp_intro = post_intro("calp")
-                st.caption("Badges: " + " · ".join(f"{CAL_BADGE_LEGEND[k]} = {v}" for k, v in CAL_BADGES.items()))
-                c1, c2 = st.columns(2)
-                calp_badges = {}
-                for col, k in zip((c1, c2), CAL_BADGES):
-                    with col:
-                        calp_badges[k] = st.number_input(CAL_BADGE_LEGEND[k], min_value=1, value=CAL_BADGES[k],
-                                                         step=1, key=f"calp_badge_{k}")
+
+                def _calp_post_settings():
+                    intro = post_intro("calp")
+                    st.caption("Badges: " + " · ".join(f"{CAL_BADGE_LEGEND[k]} = {v}" for k, v in CAL_BADGES.items()))
+                    badges = {}
+                    for col, k in zip(st.columns(2), CAL_BADGES):
+                        with col:
+                            badges[k] = st.number_input(CAL_BADGE_LEGEND[k], min_value=1, value=CAL_BADGES[k],
+                                                        step=1, key=f"calp_badge_{k}")
+                    return {"intro": intro, "badges": badges}
             if load_button("Load No Date Without Play", "btn_calendar"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -1981,8 +2003,10 @@ with tab_challenges:
                         f"({len(calp_days)} missing dates at the start)."
                     )
                     post_box(
-                        build_play_calendar_post(calp_days, int(calp_target), calp_goal, calp_intro, calp_badges),
+                        lambda cfg: build_play_calendar_post(calp_days, int(calp_target), calp_goal,
+                                                             cfg["intro"], cfg["badges"]),
                         f"play_calendar_{calp_start.year}.txt", "calp_post",
+                        settings=_calp_post_settings,
                     )
 
         # ── CENTURIES (Decades / Centuries / Millennia = Archaeologist), T26 ─────
@@ -1997,26 +2021,26 @@ with tab_challenges:
                 "deeper: the 🏺 Archaeologist challenge). Every band is listed, even with no "
                 "games in your scope. Played games you don't own count too.",
             )
-            c1, c2, c3 = st.columns(3)
-            with c1:
-                cen_kind = st.radio(
-                    "Bands", list(BAND_KINDS), index=1, horizontal=True, key="cen_kind",
-                    help="Millennia is the Archaeologist challenge.",
-                )
-            with c2:
-                cen_last = st.number_input(
-                    "Down to rank", min_value=BAND_KINDS[cen_kind][0] * 2, step=BAND_KINDS[cen_kind][0],
-                    value=BAND_KINDS[cen_kind][2], key=f"cen_last_{cen_kind}",
-                    help="Last band's lowest rank. Millennia adds one open band for every game below it.",
-                )
-            with c3:
-                cen_per = st.number_input(
-                    "Games per band", min_value=1, max_value=5, step=1,
-                    value=2 if cen_kind == BAND_MILLENNIA else 1, key=f"cen_per_{cen_kind}",
-                    help="e.g. 2 for the Junior Archaeologist (2 games from each millennium).",
-                )
-            cen_snap = rank_snapshot_for(cen_set["ranking"], cen_set["start"])
-            cen_intro = post_intro("cen")
+            with settings_box("cen"):
+                c1, c2, c3 = st.columns(3)
+                with c1:
+                    cen_kind = st.radio(
+                        "Bands", list(BAND_KINDS), index=1, horizontal=True, key="cen_kind",
+                        help="Millennia is the Archaeologist challenge.",
+                    )
+                with c2:
+                    cen_last = st.number_input(
+                        "Down to rank", min_value=BAND_KINDS[cen_kind][0] * 2, step=BAND_KINDS[cen_kind][0],
+                        value=BAND_KINDS[cen_kind][2], key=f"cen_last_{cen_kind}",
+                        help="Last band's lowest rank. Millennia adds one open band for every game below it.",
+                    )
+                with c3:
+                    cen_per = st.number_input(
+                        "Games per band", min_value=1, max_value=5, step=1,
+                        value=2 if cen_kind == BAND_MILLENNIA else 1, key=f"cen_per_{cen_kind}",
+                        help="e.g. 2 for the Junior Archaeologist (2 games from each millennium).",
+                    )
+                cen_snap = rank_snapshot_for(cen_set["ranking"], cen_set["start"])
             if load_button("Load Centuries", "btn_centuries"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2066,9 +2090,10 @@ with tab_challenges:
                     st.plotly_chart(fig_cent, width="stretch")
                     st.dataframe(cen_tbl, width="stretch", hide_index=True)
                     post_box(
-                        build_centuries_post(cen_prog, cen_kind, int(cen_per), cen_intro),
+                        lambda cen_intro: build_centuries_post(cen_prog, cen_kind, int(cen_per), cen_intro),
                         f"{'archaeologist' if cen_kind == BAND_MILLENNIA else cen_kind.lower()}"
                         f"_{cen_set['start'].year}.txt", "cen_post",
+                        settings=lambda: post_intro("cen"),
                     )
         # ── PLAY PURGE ────────────────────────────────────────────────────────
         if ch == "purge":
@@ -2078,33 +2103,33 @@ with tab_challenges:
                 note="Find owned games not played since a cutoff date — "
                 "candidates to play again or to sell. Fetches your full play history.",
             )
-            c0, c1, c2 = st.columns(3)
-            with c0:
-                purge_year = int(st.number_input(
-                    "Challenge year", min_value=2001, max_value=dt.date.today().year + 5,
-                    value=default_challenge_year(dt.date.today()), step=1, key="purge_year",
-                    help="Next year in December (to prepare the list), otherwise this year.",
-                ))
-            with c1:
-                purge_mode = st.radio("Cutoff", ["Not played in the last N years", "Custom date"],
-                                      horizontal=True, key="purge_mode")
-            with c2:
-                if purge_mode == "Custom date":
-                    purge_cutoff = st.date_input(
-                        "Not played since (cutoff)", dt.date(purge_year - 2, 12, 31),
-                        key=f"purge_cutoff_date_{purge_year}", min_value=CHALLENGE_MIN_DATE,
-                    )
-                else:
-                    purge_n = st.number_input("N years", min_value=1, max_value=30, value=1, step=1,
-                                              key="purge_n",
-                                              help=f"Last play on or before Dec 31 of (challenge year − N − 1): "
-                                                   f"1 = not played in {purge_year - 1}.")
-                    purge_cutoff = purge_cutoff_date(int(purge_n), purge_year).date()
-                    st.caption(f"Cutoff: {purge_cutoff} (no plays since then).")
-            with st.expander("📋 BGG post settings (Play or Purge challenge)"):
+            with settings_box("purge"):
+                c0, c1, c2 = st.columns(3)
+                with c0:
+                    purge_year = int(st.number_input(
+                        "Challenge year", min_value=2001, max_value=dt.date.today().year + 5,
+                        value=default_challenge_year(dt.date.today()), step=1, key="purge_year",
+                        help="Next year in December (to prepare the list), otherwise this year.",
+                    ))
+                with c1:
+                    purge_mode = st.radio("Cutoff", ["Not played in the last N years", "Custom date"],
+                                          horizontal=True, key="purge_mode")
+                with c2:
+                    if purge_mode == "Custom date":
+                        purge_cutoff = st.date_input(
+                            "Not played since (cutoff)", dt.date(purge_year - 2, 12, 31),
+                            key=f"purge_cutoff_date_{purge_year}", min_value=CHALLENGE_MIN_DATE,
+                        )
+                    else:
+                        purge_n = st.number_input("N years", min_value=1, max_value=30, value=1, step=1,
+                                                  key="purge_n",
+                                                  help=f"Last play on or before Dec 31 of (challenge year − N − 1): "
+                                                       f"1 = not played in {purge_year - 1}.")
+                        purge_cutoff = purge_cutoff_date(int(purge_n), purge_year).date()
+                        st.caption(f"Cutoff: {purge_cutoff} (no plays since then).")
                 st.caption(
-                    "The post lists the games in scope that, when the challenge starts, haven't been "
-                    "played since the cutoff, grouped by the year of their last play. ⭐ = played in the challenge."
+                    "The list (and its post) holds the games in scope that, when the challenge starts, haven't "
+                    "been played since the cutoff, grouped by the year of their last play."
                 )
                 _y = purge_year
                 c1, c2, c3 = st.columns(3)
@@ -2117,7 +2142,6 @@ with tab_challenges:
                 with c3:
                     pp_goal = st.number_input("Goal (games to play, 0 = half the list)", min_value=0,
                                               value=0, step=1, key="pp_goal")
-                pp_intro = post_intro("pp")
 
             if load_button("Run Play Purge", "btn_purge"):
                 _problem = plays_problem(
@@ -2163,9 +2187,9 @@ with tab_challenges:
                     )
 
                     # BGG post: the same list
-                    _intro = pp_intro
-                    post_box(build_play_purge_post(pp_list, _goal, _intro),
-                             f"play_purge_{pp_start.year}.txt", "pp_post")
+                    post_box(lambda pp_intro: build_play_purge_post(pp_list, _goal, pp_intro),
+                             f"play_purge_{pp_start.year}.txt", "pp_post",
+                             settings=lambda: post_intro("pp"))
 
         # ── FIVE AND DIME (T11, T12) ─────────────────────────────────────────
         if ch == "fivedimes":
@@ -2180,58 +2204,58 @@ with tab_challenges:
                 "**Historical on:** shows which games *reached* 5 or 10 lifetime plays "
                 "during the period (games already there before the start don't count again).",
             )
-            fd_targets = sorted(st.multiselect(
-                "Targets", [5, 10], default=[5, 10], key="fd_targets",
-                help="Lifetime play counts to look for when historical plays are on.",
-            ))
-            if not fd_set["historical"]:
-                fd_target = st.number_input(
-                    "Play target per game", min_value=1, value=5, step=1, key="fd_target"
-                )
-
-            # T12: level presets (games that reached 5 and 10 plays)
-            fd_level_names = list(FIVE_AND_DIME_LEVELS) + [FD_OBSESSED, FD_CUSTOM]
-            lc1, lc2, lc3 = st.columns(3)
-            with lc1:
-                fd_level = st.selectbox(
-                    "Level", fd_level_names, index=1, key="fd_level",
-                    help="Easy: 5 games to 5 or 10 plays · Normal: 5 to 5 and 5 to 10 · "
-                         "Hard: 10 to 5 or 10 · Extreme: 10 to 5 and 10 to 10 · "
-                         "Obsessed: your own number of games to 5, or every played game to 5.",
-                )
-            fd_custom_count, fd_custom_mode, fd_obsessed_all = None, "or", False
-            if fd_level == FD_OBSESSED:
-                with lc2:
-                    fd_obsessed_all = st.radio(
-                        "Obsessed goal", ["A number of games to 5", "All played games to 5"],
-                        key="fd_obsessed_goal",
-                    ) == "All played games to 5"
-                if not fd_obsessed_all:
-                    with lc3:
-                        fd_custom_count = st.number_input(
-                            "Games to 5 plays", min_value=1, value=20, step=1, key="fd_obsessed_count"
-                        )
-            elif fd_level == FD_CUSTOM:
-                with lc2:
-                    fd_custom_count = st.number_input(
-                        "Games per target", min_value=1, value=5, step=1, key="fd_custom_count"
+            with settings_box("fd"):
+                fd_targets = sorted(st.multiselect(
+                    "Targets", [5, 10], default=[5, 10], key="fd_targets",
+                    help="Lifetime play counts to look for when historical plays are on.",
+                ))
+                if not fd_set["historical"]:
+                    fd_target = st.number_input(
+                        "Play target per game", min_value=1, value=5, step=1, key="fd_target"
                     )
-                with lc3:
-                    fd_custom_mode = "and" if st.radio(
-                        "Need", ["5 plays or 10 plays", "5 plays and 10 plays"], key="fd_custom_mode",
-                    ).endswith("and 10 plays") else "or"
 
-            with st.expander("🏷️ BGG post badges"):
-                st.caption("Microbadge IDs used in the 📋 BGG post.")
-                _bc = st.columns(4)
-                fd_badges = {}
-                for _col, (_bk, _bl) in zip(_bc, FD_BADGE_LEGEND.items()):
-                    with _col:
-                        fd_badges[_bk] = int(st.number_input(
-                            _bl, min_value=1, step=1, value=FD_BADGES[_bk], key=f"fd_badge_{_bk}"
-                        ))
+                # T12: level presets (games that reached 5 and 10 plays)
+                fd_level_names = list(FIVE_AND_DIME_LEVELS) + [FD_OBSESSED, FD_CUSTOM]
+                lc1, lc2, lc3 = st.columns(3)
+                with lc1:
+                    fd_level = st.selectbox(
+                        "Level", fd_level_names, index=1, key="fd_level",
+                        help="Easy: 5 games to 5 or 10 plays · Normal: 5 to 5 and 5 to 10 · "
+                             "Hard: 10 to 5 or 10 · Extreme: 10 to 5 and 10 to 10 · "
+                             "Obsessed: your own number of games to 5, or every played game to 5.",
+                    )
+                fd_custom_count, fd_custom_mode, fd_obsessed_all = None, "or", False
+                if fd_level == FD_OBSESSED:
+                    with lc2:
+                        fd_obsessed_all = st.radio(
+                            "Obsessed goal", ["A number of games to 5", "All played games to 5"],
+                            key="fd_obsessed_goal",
+                        ) == "All played games to 5"
+                    if not fd_obsessed_all:
+                        with lc3:
+                            fd_custom_count = st.number_input(
+                                "Games to 5 plays", min_value=1, value=20, step=1, key="fd_obsessed_count"
+                            )
+                elif fd_level == FD_CUSTOM:
+                    with lc2:
+                        fd_custom_count = st.number_input(
+                            "Games per target", min_value=1, value=5, step=1, key="fd_custom_count"
+                        )
+                    with lc3:
+                        fd_custom_mode = "and" if st.radio(
+                            "Need", ["5 plays or 10 plays", "5 plays and 10 plays"], key="fd_custom_mode",
+                        ).endswith("and 10 plays") else "or"
 
-            fd_intro = post_intro("fd")
+                def _fd_post_settings():
+                    intro = post_intro("fd")
+                    st.caption("Microbadge IDs used in the post.")
+                    badges = {}
+                    for _col, (_bk, _bl) in zip(st.columns(4), FD_BADGE_LEGEND.items()):
+                        with _col:
+                            badges[_bk] = int(st.number_input(
+                                _bl, min_value=1, step=1, value=FD_BADGES[_bk], key=f"fd_badge_{_bk}"
+                            ))
+                    return {"intro": intro, "badges": badges}
             if load_button("Load Five and Dime", "btn_fd"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2364,25 +2388,18 @@ with tab_challenges:
                         _ap, owned_fd["objectid"], fd_set["start"], fd_set["end"], [5, 10]
                     )
                     ms_post["name"] = ms_post["objectid"].map(names_fd)
-                    fd_post = build_five_and_dime_post(
-                        ms_post, fd_level, fd_targets or [5, 10], badges=fd_badges,
-                        custom_count=fd_custom_count, custom_mode=fd_custom_mode,
-                        obsessed_all=fd_obsessed_all, intro=fd_intro,
-                        year=(fd_set["start"].year
-                              if (fd_set["start"].month, fd_set["start"].day) == (1, 1)
-                              and fd_set["end"] == dt.date(fd_set["start"].year, 12, 31) else None),
+                    post_box(
+                        lambda cfg: build_five_and_dime_post(
+                            ms_post, fd_level, fd_targets or [5, 10], badges=cfg["badges"],
+                            custom_count=fd_custom_count, custom_mode=fd_custom_mode,
+                            obsessed_all=fd_obsessed_all, intro=cfg["intro"],
+                            year=(fd_set["start"].year
+                                  if (fd_set["start"].month, fd_set["start"].day) == (1, 1)
+                                  and fd_set["end"] == dt.date(fd_set["start"].year, 12, 31) else None),
+                        ),
+                        f"five_and_dime_{fd_set['start'].year}.txt", "fd_post",
+                        settings=_fd_post_settings,
                     )
-                    with st.expander("📋 BGG post"):
-                        st.caption(
-                            "Geeklist / forum text (BBCode). Copy it with the button in the box's "
-                            "corner, paste it on BGG, then keep it up to date by hand."
-                        )
-                        st.code(fd_post, language=None)
-                        st.download_button(
-                            "⬇️ Download .txt", fd_post,
-                            file_name=f"five_and_dime_{fd_set['start'].year}.txt",
-                            mime="text/plain", key="fd_post_download", on_click="ignore",
-                        )
 
         # ── PLAYED EACH YEAR ─────────────────────────────────────────────────
         if ch == "byyear":
@@ -2395,36 +2412,37 @@ with tab_challenges:
                 games=coll,
                 note="How many times did you play each game, year by year?",
             )
-            c1, c2, c3 = st.columns(3)
-            with c1:
-                py_year = int(st.number_input(
-                    "Challenge year", min_value=2001, max_value=dt.date.today().year + 5,
-                    value=default_challenge_year(dt.date.today()), step=1, key="py_year",
-                    help="Streak = consecutive years with a play, ending the year before (all your "
-                         "plays, not only the dates above). Default: next year in December, else this year.",
-                ))
-            with c2:
-                py_min_streak = int(st.number_input(
-                    f"Streak ≥ (years up to {py_year - 1})", min_value=0, value=0, step=1, key="py_min_streak",
-                    help="0 = every game.",
-                ))
-            with c3:
-                st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
-                py_not_yet = st.checkbox(f"Only games not played yet in {py_year}", value=False,
-                                         key="py_not_yet")
+            with settings_box("py"):
+                c1, c2, c3 = st.columns(3)
+                with c1:
+                    py_year = int(st.number_input(
+                        "Challenge year", min_value=2001, max_value=dt.date.today().year + 5,
+                        value=default_challenge_year(dt.date.today()), step=1, key="py_year",
+                        help="Streak = consecutive years with a play, ending the year before (all your "
+                             "plays, not only the dates above). Default: next year in December, else this year.",
+                    ))
+                with c2:
+                    py_min_streak = int(st.number_input(
+                        f"Streak ≥ (years up to {py_year - 1})", min_value=0, value=0, step=1, key="py_min_streak",
+                        help="0 = every game.",
+                    ))
+                with c3:
+                    st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
+                    py_not_yet = st.checkbox(f"Only games not played yet in {py_year}", value=False,
+                                             key="py_not_yet")
 
-            c1, c2 = st.columns(2)
-            with c1:
-                py_post_n = int(st.number_input(
-                    "BGG post: streak of N years", min_value=1, value=4, step=1, key="py_post_n",
-                    help=f"The post lists the games played every year for N+ years up to {py_year - 1}.",
-                ))
-            with c2:
-                py_post_m = int(st.number_input(
-                    "BGG post: at least M games (0 = all of them)", min_value=0, value=0, step=1,
-                    key="py_post_m",
-                ))
-            py_post = post_settings("py")
+                def _py_post_settings():
+                    c1, c2 = st.columns(2)
+                    with c1:
+                        n = int(st.number_input(
+                            "Streak of N years", min_value=1, value=4, step=1, key="py_post_n",
+                            help=f"The post lists the games played every year for N+ years up to {py_year - 1}.",
+                        ))
+                    with c2:
+                        m = int(st.number_input(
+                            "At least M games (0 = all of them)", min_value=0, value=0, step=1, key="py_post_m",
+                        ))
+                    return {"n": n, "m": m, **post_settings("py")}
             if load_button("Load year breakdown", "btn_peryear"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2534,10 +2552,10 @@ with tab_challenges:
                         _chart_axes(fig_py)
                         st.plotly_chart(fig_py, width="stretch")
                         _py_names = dict(zip(owned_py["objectid"].astype(int), owned_py["name"]))
-                        post_box(build_played_each_year_post(
-                            _streaks, _this_year, _py_names, py_year, py_post_n, py_post_m or None,
-                            py_post["intro"], py_post["links"], py_post["star"], py_post["nostar"]),
-                            f"played_each_year_{py_year}.txt", "py_post")
+                        post_box(lambda cfg: build_played_each_year_post(
+                            _streaks, _this_year, _py_names, py_year, cfg["n"], cfg["m"] or None,
+                            cfg["intro"], cfg["links"], cfg["star"], cfg["nostar"]),
+                            f"played_each_year_{py_year}.txt", "py_post", settings=_py_post_settings)
 
         # ── NxN (T13) ─────────────────────────────────────────────────────────
         if ch == "nxn":
@@ -2548,29 +2566,29 @@ with tab_challenges:
                 note="Play **N different games N times each** during the period "
                 "(the classic 10x10 is 100 plays). Only plays between the start and end dates count.",
             )
-            nc1, nc2 = st.columns(2)
-            with nc1:
-                nxn_n = int(st.number_input("N", min_value=1, max_value=50, value=10, step=1, key="nxn_n"))
-            with nc2:
-                nxn_mode = st.radio(
-                    "Games", [NXN_AUTO, NXN_DECLARED], horizontal=True, key="nxn_mode",
-                    help="Auto: your N most-played games in the period. Declared: you pick the N games.",
-                )
-            _nxn_pool = None
-            nxn_declared = None
-            if nxn_mode == NXN_DECLARED:
-                _ap_n = st.session_state.get("all_plays")
-                _nxn_pool = apply_exclusions(
-                    games_in_scope(coll, _ap_n, nxn_set["scope"]), nxn_set["exclusions"]
-                )
-                _nxn_names = _nxn_pool.drop_duplicates("objectid").set_index("objectid")["name"].to_dict()
-                nxn_declared = st.multiselect(
-                    f"Your {nxn_n} games", sorted(_nxn_names, key=lambda i: str(_nxn_names[i]).lower()),
-                    format_func=lambda i: _nxn_names.get(i, str(i)), max_selections=nxn_n,
-                    key="nxn_declared",
-                )
+            with settings_box("nxn"):
+                nc1, nc2 = st.columns(2)
+                with nc1:
+                    nxn_n = int(st.number_input("N", min_value=1, max_value=50, value=10, step=1, key="nxn_n"))
+                with nc2:
+                    nxn_mode = st.radio(
+                        "Games", [NXN_AUTO, NXN_DECLARED], horizontal=True, key="nxn_mode",
+                        help="Auto: your N most-played games in the period. Declared: you pick the N games.",
+                    )
+                _nxn_pool = None
+                nxn_declared = None
+                if nxn_mode == NXN_DECLARED:
+                    _ap_n = st.session_state.get("all_plays")
+                    _nxn_pool = apply_exclusions(
+                        games_in_scope(coll, _ap_n, nxn_set["scope"]), nxn_set["exclusions"]
+                    )
+                    _nxn_names = _nxn_pool.drop_duplicates("objectid").set_index("objectid")["name"].to_dict()
+                    nxn_declared = st.multiselect(
+                        f"Your {nxn_n} games", sorted(_nxn_names, key=lambda i: str(_nxn_names[i]).lower()),
+                        format_func=lambda i: _nxn_names.get(i, str(i)), max_selections=nxn_n,
+                        key="nxn_declared",
+                    )
 
-            nxn_post = post_settings("nxn")
             if load_button("Load NxN", "btn_nxn"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2624,9 +2642,10 @@ with tab_challenges:
                             ),
                         },
                     )
-                    post_box(build_nxn_post(prog, nxn_n, nxn_post["intro"], nxn_post["links"],
-                                            nxn_post["star"], nxn_post["nostar"]),
-                             f"nxn_{nxn_n}x{nxn_n}_{nxn_set['start'].year}.txt", "nxn_post")
+                    post_box(lambda nxn_post: build_nxn_post(prog, nxn_n, nxn_post["intro"], nxn_post["links"],
+                                                             nxn_post["star"], nxn_post["nostar"]),
+                             f"nxn_{nxn_n}x{nxn_n}_{nxn_set['start'].year}.txt", "nxn_post",
+                             settings=lambda: post_settings("nxn"))
 
         # ── STAIRCASE (T14) ───────────────────────────────────────────────────
         if ch == "stair":
@@ -2640,77 +2659,77 @@ with tab_challenges:
                 "Created by Keith Koskie; see the "
                 "[post generator](https://github.com/vkkoskie/staircase-challenge).",
             )
-            sc_life = bool(sc_set["historical"])
-            c1, c2 = st.columns(2)
-            with c1:
-                sc_n = int(st.number_input("Size N", min_value=1, max_value=40, value=10, step=1, key="sc_n"))
-            with c2:
-                sc_mode = st.selectbox(
-                    "Mode", SC_MODES, key="sc_mode",
-                    help="Casual: your most-played games fill the steps. Intermediate: declared games, "
-                         "each counting from the day you declared it. Hardcore: declared games, reordered "
-                         "by plays. Antithetical: declared games stay on the step you give them.",
-                )
-            if sc_life:
-                _ap_l = st.session_state.get("all_plays")
-                _pool_l = apply_exclusions(games_in_scope(coll, _ap_l, sc_set["scope"]), sc_set["exclusions"])
-                _life_c = (counts_at(_ap_l, sc_set["end"]) if _ap_l is not None and not _ap_l.empty
-                           else pd.Series(dtype="int64"))
-                _life_c = _life_c[_life_c.index.isin(_pool_l["objectid"])]
-                follow_default("sc_top", int(_life_c.max()) if len(_life_c) else 1)
-                sc_top = int(st.number_input(
-                    "Top step to aim for", min_value=1, step=1, key="sc_top",
-                    help="Starts at your most-played game's lifetime plays. Type a higher number to aim "
-                         "for a taller staircase.",
-                ))
-                st.caption("Lifetime Staircase: games by lifetime plays (up to the end date), most-played "
-                           "on the top step. Size and mode don't apply.")
-            elif sc_n < 10:
-                st.caption("ℹ️ Your first staircase must be at least 10 steps; extra ones can be smaller.")
-
-            sc_declared, sc_dates, sc_steps = None, None, None
-            sc_valid = True
-            if sc_mode != SC_CASUAL:
-                _sc_pool = apply_exclusions(
-                    games_in_scope(coll, st.session_state.get("all_plays"), sc_set["scope"]),
-                    sc_set["exclusions"],
-                )
-                _sc_names = _sc_pool.drop_duplicates("objectid").set_index("objectid")["name"].to_dict()
-                sc_declared = st.multiselect(
-                    f"Your {sc_n} declared games", sorted(_sc_names, key=lambda i: str(_sc_names[i]).lower()),
-                    format_func=lambda i: _sc_names.get(i, str(i)), max_selections=sc_n, key="sc_declared",
-                )
-                if sc_declared and sc_mode == SC_INTERMEDIATE:
-                    _ed = st.data_editor(
-                        pd.DataFrame({"objectid": sc_declared,
-                                      "Game": [_sc_names.get(i, str(i)) for i in sc_declared],
-                                      "Declared on": [sc_set["start"]] * len(sc_declared)}),
-                        column_config={
-                            "objectid": None,
-                            "Game": st.column_config.TextColumn(disabled=True),
-                            "Declared on": st.column_config.DateColumn(required=True),
-                        },
-                        hide_index=True, width="stretch", key="sc_dates_editor",
+            with settings_box("sc"):
+                sc_life = bool(sc_set["historical"])
+                c1, c2 = st.columns(2)
+                with c1:
+                    sc_n = int(st.number_input("Size N", min_value=1, max_value=40, value=10, step=1, key="sc_n"))
+                with c2:
+                    sc_mode = st.selectbox(
+                        "Mode", SC_MODES, key="sc_mode",
+                        help="Casual: your most-played games fill the steps. Intermediate: declared games, "
+                             "each counting from the day you declared it. Hardcore: declared games, reordered "
+                             "by plays. Antithetical: declared games stay on the step you give them.",
                     )
-                    sc_dates = dict(zip(_ed["objectid"], _ed["Declared on"]))
-                if sc_declared and sc_mode == SC_ANTITHETICAL:
-                    _ed = st.data_editor(
-                        pd.DataFrame({"objectid": sc_declared,
-                                      "Game": [_sc_names.get(i, str(i)) for i in sc_declared],
-                                      "Step": list(range(sc_n, sc_n - len(sc_declared), -1))}),
-                        column_config={
-                            "objectid": None,
-                            "Game": st.column_config.TextColumn(disabled=True),
-                            "Step": st.column_config.NumberColumn(min_value=1, max_value=sc_n, step=1, required=True),
-                        },
-                        hide_index=True, width="stretch", key="sc_steps_editor",
-                    )
-                    sc_steps = dict(zip(_ed["objectid"], _ed["Step"].astype(int)))
-                    if len(set(sc_steps.values())) < len(sc_steps):
-                        sc_valid = False
-                        st.warning("Two games are on the same step: give each game its own step.")
+                if sc_life:
+                    _ap_l = st.session_state.get("all_plays")
+                    _pool_l = apply_exclusions(games_in_scope(coll, _ap_l, sc_set["scope"]), sc_set["exclusions"])
+                    _life_c = (counts_at(_ap_l, sc_set["end"]) if _ap_l is not None and not _ap_l.empty
+                               else pd.Series(dtype="int64"))
+                    _life_c = _life_c[_life_c.index.isin(_pool_l["objectid"])]
+                    follow_default("sc_top", int(_life_c.max()) if len(_life_c) else 1)
+                    sc_top = int(st.number_input(
+                        "Top step to aim for", min_value=1, step=1, key="sc_top",
+                        help="Starts at your most-played game's lifetime plays. Type a higher number to aim "
+                             "for a taller staircase.",
+                    ))
+                    st.caption("Lifetime Staircase: games by lifetime plays (up to the end date), most-played "
+                               "on the top step. Size and mode don't apply.")
+                elif sc_n < 10:
+                    st.caption("ℹ️ Your first staircase must be at least 10 steps; extra ones can be smaller.")
 
-            sc_post = post_settings("sc")
+                sc_declared, sc_dates, sc_steps = None, None, None
+                sc_valid = True
+                if sc_mode != SC_CASUAL:
+                    _sc_pool = apply_exclusions(
+                        games_in_scope(coll, st.session_state.get("all_plays"), sc_set["scope"]),
+                        sc_set["exclusions"],
+                    )
+                    _sc_names = _sc_pool.drop_duplicates("objectid").set_index("objectid")["name"].to_dict()
+                    sc_declared = st.multiselect(
+                        f"Your {sc_n} declared games", sorted(_sc_names, key=lambda i: str(_sc_names[i]).lower()),
+                        format_func=lambda i: _sc_names.get(i, str(i)), max_selections=sc_n, key="sc_declared",
+                    )
+                    if sc_declared and sc_mode == SC_INTERMEDIATE:
+                        _ed = st.data_editor(
+                            pd.DataFrame({"objectid": sc_declared,
+                                          "Game": [_sc_names.get(i, str(i)) for i in sc_declared],
+                                          "Declared on": [sc_set["start"]] * len(sc_declared)}),
+                            column_config={
+                                "objectid": None,
+                                "Game": st.column_config.TextColumn(disabled=True),
+                                "Declared on": st.column_config.DateColumn(required=True),
+                            },
+                            hide_index=True, width="stretch", key="sc_dates_editor",
+                        )
+                        sc_dates = dict(zip(_ed["objectid"], _ed["Declared on"]))
+                    if sc_declared and sc_mode == SC_ANTITHETICAL:
+                        _ed = st.data_editor(
+                            pd.DataFrame({"objectid": sc_declared,
+                                          "Game": [_sc_names.get(i, str(i)) for i in sc_declared],
+                                          "Step": list(range(sc_n, sc_n - len(sc_declared), -1))}),
+                            column_config={
+                                "objectid": None,
+                                "Game": st.column_config.TextColumn(disabled=True),
+                                "Step": st.column_config.NumberColumn(min_value=1, max_value=sc_n, step=1, required=True),
+                            },
+                            hide_index=True, width="stretch", key="sc_steps_editor",
+                        )
+                        sc_steps = dict(zip(_ed["objectid"], _ed["Step"].astype(int)))
+                        if len(set(sc_steps.values())) < len(sc_steps):
+                            sc_valid = False
+                            st.warning("Two games are on the same step: give each game its own step.")
+
             if load_button("Load Staircase", "btn_sc"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2735,9 +2754,10 @@ with tab_challenges:
                         ["step", "ok", "bgg_url", "name", "plays", "needed"]]
                     show.columns = ["Step", "Filled", "BGG", "Game", "Lifetime plays", "Plays to go"]
                     st.dataframe(show, width="stretch", hide_index=True, column_config={"BGG": LINK_COL})
-                    post_box(build_lifetime_staircase_post(life, sc_post["intro"], sc_post["links"],
-                                                           sc_post["star"], sc_post["nostar"]),
-                             f"lifetime_staircase_{sc_set['end'].year}.txt", "sc_life_post")
+                    post_box(lambda sc_post: build_lifetime_staircase_post(
+                                 life, sc_post["intro"], sc_post["links"], sc_post["star"], sc_post["nostar"]),
+                             f"lifetime_staircase_{sc_set['end'].year}.txt", "sc_life_post",
+                             settings=lambda: post_settings("sc"))
                 elif sc_mode != SC_CASUAL and not sc_declared:
                     st.warning("Declare your games first.")
                 elif not sc_valid:
@@ -2792,9 +2812,10 @@ with tab_challenges:
                     show.columns = ["Step", "BGG", "Game", "Plays", "Needed"]
                     st.dataframe(show, width="stretch", hide_index=True,
                                  column_config={"BGG": LINK_COL})
-                    post_box(build_staircase_post(prog, sc_n, sc_post["intro"], sc_post["links"],
-                                                  sc_post["star"], sc_post["nostar"]),
-                             f"staircase_{sc_n}_{sc_set['start'].year}.txt", "sc_post")
+                    post_box(lambda sc_post: build_staircase_post(
+                                 prog, sc_n, sc_post["intro"], sc_post["links"], sc_post["star"], sc_post["nostar"]),
+                             f"staircase_{sc_n}_{sc_set['start'].year}.txt", "sc_post",
+                             settings=lambda: post_settings("sc"))
 
         # ── H-INDEX (T15) ─────────────────────────────────────────────────────
         if ch == "hindex":
@@ -2808,11 +2829,11 @@ with tab_challenges:
                 note="Your h-index is the largest **h** where your h-th most-played game has at least "
                 "**h** plays (23, 21, 18, 9, 3 → h = 4). Lifetime plays count by default.",
             )
-            hi_target_in = int(st.number_input(
-                "Target h (0 = next level)", min_value=0, value=0, step=1, key="hi_target"
-            ))
+            with settings_box("hi"):
+                hi_target_in = int(st.number_input(
+                    "Target h (0 = next level)", min_value=0, value=0, step=1, key="hi_target"
+                ))
 
-            hi_post = post_settings("hi", missing=True)
             if load_button("Load H-Index", "btn_hi"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -2902,9 +2923,11 @@ with tab_challenges:
                     )
                     _chart_axes(fig_hi)
                     st.plotly_chart(fig_hi, width="stretch")
-                    post_box(build_h_index_post(plan, hi_target, hi_post["intro"], hi_post["links"],
-                                                hi_post["star"], hi_post["nostar"], hi_post["missing"]),
-                             f"h_index_{hi_target}_{hi_set['end'].year}.txt", "hi_post")
+                    post_box(lambda hi_post: build_h_index_post(
+                                 plan, hi_target, hi_post["intro"], hi_post["links"],
+                                 hi_post["star"], hi_post["nostar"], hi_post["missing"]),
+                             f"h_index_{hi_target}_{hi_set['end'].year}.txt", "hi_post",
+                             settings=lambda: post_settings("hi", missing=True))
 
         # ── DIVERSITY (T16) ───────────────────────────────────────────────────
         if ch == "diversity":
@@ -2930,25 +2953,25 @@ with tab_challenges:
                 "**NTM** = new to me (first-ever play in the period), **Dusty** = not played in "
                 "the 3 years before the start.",
             )
-            if dv_set["difficulty"] == "Easy":
-                st.caption("Easy is 'as many as you can, plus 3': type your own target. Suggestion: "
-                           f"the {_dv_prev} different games you played in the previous period, + 3 = "
-                           f"{_dv_prev + 3}.")
-            c1, c2 = st.columns(2)
-            with c1:
-                dv_restriction = st.selectbox(
-                    "Count", DIV_RESTRICTIONS, key="dv_restriction",
-                    help="Optional restriction: only count owned, NTM or Dusty games.",
-                )
-            with c2:
-                st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
-                dv_exp = st.checkbox(
-                    "Count expansion plays", value=False, key="dv_expansions",
-                    help="Off: plays logged against an expansion are left out "
-                         "(standalone expansions can't be told apart yet).",
-                )
+            with settings_box("dv"):
+                if dv_set["difficulty"] == "Easy":
+                    st.caption("Easy is 'as many as you can, plus 3': type your own target. Suggestion: "
+                               f"the {_dv_prev} different games you played in the previous period, + 3 = "
+                               f"{_dv_prev + 3}.")
+                c1, c2 = st.columns(2)
+                with c1:
+                    dv_restriction = st.selectbox(
+                        "Count", DIV_RESTRICTIONS, key="dv_restriction",
+                        help="Optional restriction: only count owned, NTM or Dusty games.",
+                    )
+                with c2:
+                    st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
+                    dv_exp = st.checkbox(
+                        "Count expansion plays", value=False, key="dv_expansions",
+                        help="Off: plays logged against an expansion are left out "
+                             "(standalone expansions can't be told apart yet).",
+                    )
 
-            dv_post = post_settings("dv")
             if load_button("Load Diversity", "btn_dv"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -3018,9 +3041,10 @@ with tab_challenges:
                     show.columns = ["BGG", "Game", "First play in period", "Plays", "Tags"]
                     st.dataframe(show, width="stretch", hide_index=True,
                                  column_config={"BGG": LINK_COL})
-                    post_box(build_diversity_post(dv, target, dv_post["intro"], dv_post["links"],
-                                                  dv_post["star"], dv_post["nostar"]),
-                             f"diversity_{dv_set['start'].year}.txt", "dv_post")
+                    post_box(lambda dv_post: build_diversity_post(
+                                 dv, target, dv_post["intro"], dv_post["links"], dv_post["star"], dv_post["nostar"]),
+                             f"diversity_{dv_set['start'].year}.txt", "dv_post",
+                             settings=lambda: post_settings("dv"))
 
         # ── MAGIC NUMBER (T17) ────────────────────────────────────────────────
         if ch == "magic":
@@ -3033,24 +3057,24 @@ with tab_challenges:
                 "The goal is to reach 0 at some point in the year, cut it by a checkpoint, "
                 "or play every game on a priority list. Expansions are left out.",
             )
-            c1, c2 = st.columns(2)
-            with c1:
-                mn_cp = st.selectbox(
-                    "Checkpoint", [MN_ZERO, *MN_CHECKPOINTS, MN_FIXED], key="mn_checkpoint",
+            with settings_box("mn"):
+                c1, c2 = st.columns(2)
+                with c1:
+                    mn_cp = st.selectbox(
+                        "Checkpoint", [MN_ZERO, *MN_CHECKPOINTS, MN_FIXED], key="mn_checkpoint",
+                    )
+                mn_fixed = None
+                if mn_cp == MN_FIXED:
+                    with c2:
+                        mn_fixed = int(st.number_input("Cut it by (games)", min_value=1, value=10, step=1,
+                                                       key="mn_fixed"))
+                _mn_names = owned_mn.set_index("objectid")["name"].to_dict()
+                mn_priority = st.multiselect(
+                    "Priority list (optional): games you'll play this year",
+                    sorted(_mn_names, key=lambda i: str(_mn_names[i]).lower()),
+                    format_func=lambda i: _mn_names.get(i, str(i)), key="mn_priority",
                 )
-            mn_fixed = None
-            if mn_cp == MN_FIXED:
-                with c2:
-                    mn_fixed = int(st.number_input("Cut it by (games)", min_value=1, value=10, step=1,
-                                                   key="mn_fixed"))
-            _mn_names = owned_mn.set_index("objectid")["name"].to_dict()
-            mn_priority = st.multiselect(
-                "Priority list (optional): games you'll play this year",
-                sorted(_mn_names, key=lambda i: str(_mn_names[i]).lower()),
-                format_func=lambda i: _mn_names.get(i, str(i)), key="mn_priority",
-            )
 
-            mn_post = post_settings("mn")
             if load_button("Load Magic Number", "btn_mn"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -3113,10 +3137,11 @@ with tab_challenges:
                         show.columns = ["BGG", "Game"]
                         st.dataframe(show, width="stretch", hide_index=True,
                                      column_config={"BGG": LINK_COL})
-                    post_box(build_magic_number_post(
+                    post_box(lambda mn_post: build_magic_number_post(
                         mn, cp["target"], _mn_names, first_play_dates(_ap, mn_set["start"], mn_set["end"]),
                         mn_post["intro"], mn_post["links"], mn_post["star"], mn_post["nostar"]),
-                        f"magic_number_{mn_set['start'].year}.txt", "mn_post")
+                        f"magic_number_{mn_set['start'].year}.txt", "mn_post",
+                        settings=lambda: post_settings("mn"))
 
         # ── DEEP DIVE (T18) ───────────────────────────────────────────────────
         if ch == "deepdive":
@@ -3129,28 +3154,29 @@ with tab_challenges:
                 "most plays came earlier. **Zero to Hero** = reaching 100 plays in the same period "
                 "as the game's first-ever play (it's also a Quarter and a Century).",
             )
-            c1, c2 = st.columns(2)
-            with c1:
-                dd_level = st.selectbox(
-                    "Level", list(DEEP_DIVE_LEVELS) + [DD_CUSTOM], index=1, key="dd_level",
-                    help="Easy 3 Q + 1 C · Normal 5 Q + 2 C · Hard 10 Q + 3 C (one Zero to Hero) · "
-                         "Ultimate 15 Q + 5 C (one Zero to Hero) + 1 M.",
-                )
-            with c2:
-                st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
-                dd_every = st.checkbox(
-                    "Count every 25 / 100 plays", value=False, key="dd_every",
-                    help="Custom option: 50, 75, … each count as another Quarter, "
-                         "and 200, 300, … as another Century.",
-                )
-            dd_custom = None
-            if dd_level == DD_CUSTOM:
-                cc = st.columns(4)
-                dd_custom = tuple(
-                    int(col.number_input(lbl, min_value=0, value=v, step=1, key=f"dd_custom_{k}"))
-                    for col, (k, lbl, v) in zip(cc, [("q", "Quarters", 5), ("c", "Centuries", 2),
-                                                     ("m", "Millennia", 0), ("z", "Zero to Heroes", 0)])
-                )
+            with settings_box("dd"):
+                c1, c2 = st.columns(2)
+                with c1:
+                    dd_level = st.selectbox(
+                        "Level", list(DEEP_DIVE_LEVELS) + [DD_CUSTOM], index=1, key="dd_level",
+                        help="Easy 3 Q + 1 C · Normal 5 Q + 2 C · Hard 10 Q + 3 C (one Zero to Hero) · "
+                             "Ultimate 15 Q + 5 C (one Zero to Hero) + 1 M.",
+                    )
+                with c2:
+                    st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
+                    dd_every = st.checkbox(
+                        "Count every 25 / 100 plays", value=False, key="dd_every",
+                        help="Custom option: 50, 75, … each count as another Quarter, "
+                             "and 200, 300, … as another Century.",
+                    )
+                dd_custom = None
+                if dd_level == DD_CUSTOM:
+                    cc = st.columns(4)
+                    dd_custom = tuple(
+                        int(col.number_input(lbl, min_value=0, value=v, step=1, key=f"dd_custom_{k}"))
+                        for col, (k, lbl, v) in zip(cc, [("q", "Quarters", 5), ("c", "Centuries", 2),
+                                                         ("m", "Millennia", 0), ("z", "Zero to Heroes", 0)])
+                    )
 
             if load_button("Load Deep Dive", "btn_dd"):
                 _problem = plays_problem(
@@ -3231,22 +3257,22 @@ with tab_challenges:
                 "one expansion you own** during the period. The first load asks BGG which base game "
                 "each expansion belongs to (cached for an hour).",
             )
-            ex_require = st.checkbox(
-                "Only count a logged play of the expansion itself", value=False, key="ex_require",
-                help="Off: a play of the base game covers it. On: at least one of its owned "
-                     "expansions needs its own logged play in the period.",
-            )
-            c1, c2 = st.columns(2)
-            with c1:
-                ex_level = st.selectbox(
-                    "Level (expansions played)", list(EXPANSION_LEVELS) + ["Custom"], index=2,
-                    format_func=lambda l: f"{l} ({EXPANSION_LEVELS[l]})" if l in EXPANSION_LEVELS else l,
-                    key="ex_level",
+            with settings_box("ex"):
+                ex_require = st.checkbox(
+                    "Only count a logged play of the expansion itself", value=False, key="ex_require",
+                    help="Off: a play of the base game covers it. On: at least one of its owned "
+                         "expansions needs its own logged play in the period.",
                 )
-            with c2:
-                ex_target = (st.number_input("Custom target", min_value=1, value=50, step=1, key="ex_target")
-                             if ex_level == "Custom" else EXPANSION_LEVELS[ex_level])
-            ex_intro = post_intro("ex")
+                c1, c2 = st.columns(2)
+                with c1:
+                    ex_level = st.selectbox(
+                        "Level (expansions played)", list(EXPANSION_LEVELS) + ["Custom"], index=2,
+                        format_func=lambda l: f"{l} ({EXPANSION_LEVELS[l]})" if l in EXPANSION_LEVELS else l,
+                        key="ex_level",
+                    )
+                with c2:
+                    ex_target = (st.number_input("Custom target", min_value=1, value=50, step=1, key="ex_target")
+                                 if ex_level == "Custom" else EXPANSION_LEVELS[ex_level])
 
             if load_button("Load Expansions", "btn_ex"):
                 _problem = plays_problem(
@@ -3366,14 +3392,15 @@ with tab_challenges:
                         else:
                             _table(todo)
                         post_box(
-                            build_expansions_post(ex_counted, ex_level, ex_intro, target=int(ex_target)),
+                            lambda ex_intro: build_expansions_post(ex_counted, ex_level, ex_intro,
+                                                                   target=int(ex_target)),
                             f"expansions_{ex_set['start'].year}.txt", "ex_post",
+                            settings=lambda: post_intro("ex"),
                         )
 
         # ── FAMILIES / CATEGORIES / MECHANICS (T22) ───────────────────────────
         if ch == "fcm":
             challenge_header(ch)
-            fcm_kind = st.radio("Type", list(FCM_KINDS), index=2, horizontal=True, key="fcm_kind")
             fcm_set = challenge_settings(
                 "fcm", show=["start", "end", "scope", "difficulty", "exclusions"],
                 defaults={"scope": SCOPE_OWNED}, levels=FCM_LEVELS,
@@ -3384,20 +3411,21 @@ with tab_challenges:
                 "placed. Games are placed so that as many as possible count (a maximum matching); "
                 "among those placements, a game goes to the item with the fewest owned games.",
             )
-            c1, c2 = st.columns(2)
-            with c1:
-                fcm_per = st.number_input(
-                    "Games per item you're aiming for", min_value=1, max_value=FCM_CAP, value=1, step=1,
-                    key="fcm_per", help="An item is filled when it has this many games placed (the cap is 3).",
-                )
-            with c2:
-                fcm_meta = st.checkbox(
-                    "Leave out listing families", value=False, key="fcm_meta",
-                    disabled=fcm_kind != "Family",
-                    help="Families about how the game is listed rather than the game: "
-                         + ", ".join(FCM_META_FAMILIES) + " (e.g. \"Digital Implementations: Board Game Arena\").",
-                )
-            fcm_post = post_settings("fcm")
+            with settings_box("fcm"):
+                fcm_kind = st.radio("Type", list(FCM_KINDS), index=2, horizontal=True, key="fcm_kind")
+                c1, c2 = st.columns(2)
+                with c1:
+                    fcm_per = st.number_input(
+                        "Games per item you're aiming for", min_value=1, max_value=FCM_CAP, value=1, step=1,
+                        key="fcm_per", help="An item is filled when it has this many games placed (the cap is 3).",
+                    )
+                with c2:
+                    fcm_meta = st.checkbox(
+                        "Leave out listing families", value=False, key="fcm_meta",
+                        disabled=fcm_kind != "Family",
+                        help="Families about how the game is listed rather than the game: "
+                             + ", ".join(FCM_META_FAMILIES) + " (e.g. \"Digital Implementations: Board Game Arena\").",
+                    )
             if load_button("Load Families / Categories / Mechanics", "btn_fcm"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -3471,9 +3499,11 @@ with tab_challenges:
                             "Placed in": fcm_g["placed_in"].replace("", "— (not placed)"),
                             f"Other possible {_word}": fcm_g["other_items"].map(lambda x: ", ".join(x) or "—"),
                         }), width="stretch", hide_index=True)
-                        post_box(build_fcm_post(fcm_items, int(fcm_per), fcm_target, fcm_post["intro"],
-                                                fcm_post["links"], fcm_post["star"], fcm_post["nostar"]),
-                                 f"{_word}_{fcm_set['start'].year}.txt", "fcm_post")
+                        post_box(lambda fcm_post: build_fcm_post(
+                                     fcm_items, int(fcm_per), fcm_target, fcm_post["intro"],
+                                     fcm_post["links"], fcm_post["star"], fcm_post["nostar"]),
+                                 f"{_word}_{fcm_set['start'].year}.txt", "fcm_post",
+                                 settings=lambda: post_settings("fcm"))
 
         # ── THROUGH THE YEARS (T24) ────────────────────────────────────────────
         if ch == "tty":
@@ -3485,18 +3515,18 @@ with tab_challenges:
                 "count with their own year. A game counts with the year BGG lists for it (e.g. Ra: "
                 "1999). Played games you don't own count too.",
             )
-            c1, c2, c3 = st.columns(3)
-            with c1:
-                tty_first = st.number_input("First year", min_value=1800, max_value=dt.date.today().year + 1,
-                                            value=1995, step=1, key="tty_first")
-            with c2:
-                follow_default("tty_last", tty_set["end"].year)
-                tty_last = st.number_input("Last year", min_value=1800, max_value=dt.date.today().year + 5,
-                                           step=1, key="tty_last")
-            with c3:
-                st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
-                tty_exp = st.checkbox("Count expansion plays", value=True, key="tty_exp")
-            tty_intro = post_intro("tty")
+            with settings_box("tty"):
+                c1, c2, c3 = st.columns(3)
+                with c1:
+                    tty_first = st.number_input("First year", min_value=1800, max_value=dt.date.today().year + 1,
+                                                value=1995, step=1, key="tty_first")
+                with c2:
+                    follow_default("tty_last", tty_set["end"].year)
+                    tty_last = st.number_input("Last year", min_value=1800, max_value=dt.date.today().year + 5,
+                                               step=1, key="tty_last")
+                with c3:
+                    st.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)
+                    tty_exp = st.checkbox("Count expansion plays", value=True, key="tty_exp")
             if load_button("Load Through the Years", "btn_tty"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -3546,8 +3576,9 @@ with tab_challenges:
                         st.caption("None. 🎉")
                     else:
                         st.dataframe(missing[["Year", "Owned candidates"]], width="stretch", hide_index=True)
-                    post_box(build_through_the_years_post(tty, tty_intro),
-                             f"through_the_years_{tty_set['start'].year}.txt", "tty_post")
+                    post_box(lambda tty_intro: build_through_the_years_post(tty, tty_intro),
+                             f"through_the_years_{tty_set['start'].year}.txt", "tty_post",
+                             settings=lambda: post_intro("tty"))
 
         # ── OLD BUT GOOD (T25) ─────────────────────────────────────────────────
         if ch == "obg":
@@ -3559,11 +3590,11 @@ with tab_challenges:
                 note="Pick a cutoff year and play **different games published before it** during the "
                 "period. Digital plays count. Played games you don't own count too.",
             )
-            obg_cut = st.number_input(
-                "Cutoff year (games published before it count)", min_value=1800,
-                max_value=dt.date.today().year + 1, value=2000, step=1, key="obg_cut",
-            )
-            obg_post = post_settings("obg")
+            with settings_box("obg"):
+                obg_cut = st.number_input(
+                    "Cutoff year (games published before it count)", min_value=1800,
+                    max_value=dt.date.today().year + 1, value=2000, step=1, key="obg_cut",
+                )
             if load_button("Load Old but Good", "btn_obg"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -3601,9 +3632,11 @@ with tab_challenges:
                         _un = _un[["bgg_url", "name", "year"]]
                         _un.columns = ["BGG", "Game", "Year"]
                         st.dataframe(_un, width="stretch", hide_index=True, column_config={"BGG": LINK_COL})
-                    post_box(build_old_but_good_post(obg, obg_target, obg_post["intro"], obg_post["links"],
-                                                     obg_post["star"], obg_post["nostar"]),
-                             f"old_but_good_{obg_set['start'].year}.txt", "obg_post")
+                    post_box(lambda obg_post: build_old_but_good_post(
+                                 obg, obg_target, obg_post["intro"], obg_post["links"],
+                                 obg_post["star"], obg_post["nostar"]),
+                             f"old_but_good_{obg_set['start'].year}.txt", "obg_post",
+                             settings=lambda: post_settings("obg"))
 
         # ── FAVORITE DESIGNER (T23) ───────────────────────────────────────────
         if ch == "fdz":
@@ -3616,21 +3649,21 @@ with tab_challenges:
                 "or all the games you own by them. Click **Load designers** first: it reads the "
                 "designers of the games in your scope from BGG.",
             )
-            c1, c2 = st.columns(2)
-            with c1:
-                fdz_level = st.selectbox("Level", list(DESIGNER_LEVELS), index=1, key="fdz_level")
-            with c2:
-                fdz_mode = st.radio("Goal", [FDZ_EACH, FDZ_ALL], horizontal=True, key="fdz_mode")
-            _need_each, _need_all = DESIGNER_LEVELS[fdz_level]
-            if fdz_mode == FDZ_ALL and _need_all is None:
-                st.caption(f"{fdz_level} has no 'all owned games' option; it needs "
-                           f"{_need_each} designer(s) with x games each.")
-            else:
-                _n = _need_all if fdz_mode == FDZ_ALL else _need_each
-                st.caption(f"{fdz_level}: {_n} designer(s)"
-                           + (" with all their owned games played." if fdz_mode == FDZ_ALL else " with x games each."))
+            with settings_box("fdz"):
+                c1, c2 = st.columns(2)
+                with c1:
+                    fdz_level = st.selectbox("Level", list(DESIGNER_LEVELS), index=1, key="fdz_level")
+                with c2:
+                    fdz_mode = st.radio("Goal", [FDZ_EACH, FDZ_ALL], horizontal=True, key="fdz_mode")
+                _need_each, _need_all = DESIGNER_LEVELS[fdz_level]
+                if fdz_mode == FDZ_ALL and _need_all is None:
+                    st.caption(f"{fdz_level} has no 'all owned games' option; it needs "
+                               f"{_need_each} designer(s) with x games each.")
+                else:
+                    _n = _need_all if fdz_mode == FDZ_ALL else _need_each
+                    st.caption(f"{fdz_level}: {_n} designer(s)"
+                               + (" with all their owned games played." if fdz_mode == FDZ_ALL else " with x games each."))
 
-            fdz_intro = post_intro("fdz")
             if load_button("Load designers", "btn_fdz"):
                 _problem = plays_problem(
                     st.session_state.get("all_plays"), st.session_state.get("plays_error")
@@ -3701,6 +3734,7 @@ with tab_challenges:
                                     "Owned, not played yet": fdz_prog["candidate_names"].map(lambda x: ", ".join(x) or "—"),
                                 })
                                 st.dataframe(fdz_tbl, width="stretch", hide_index=True)
-                                post_box(build_designer_post(fdz_prog, fdz_intro),
-                                         f"favorite_designer_{fdz_set['start'].year}.txt", "fdz_post")
+                                post_box(lambda fdz_intro: build_designer_post(fdz_prog, fdz_intro),
+                                         f"favorite_designer_{fdz_set['start'].year}.txt", "fdz_post",
+                                         settings=lambda: post_intro("fdz"))
 
