@@ -226,14 +226,14 @@ def test_centuries_jan1_snapshot_and_live(app):
     click(at, "btn_centuries")
     jan1 = _cen_bands(at)
     assert any("Ra" in v for k, v in jan1.items() if k.startswith("101"))
-    assert any("Ranks as of 2026-01-01" in c.value for c in at.main.caption)
+    assert any("Ranks as of 2026/01/01" in c.value for c in at.main.caption)
     at.radio(key="cen_set_ranking").set_value("Live").run()
     live = _cen_bands(at)
     assert any("Ra" in v for k, v in live.items() if k.startswith("201"))
     at.radio(key="cen_set_ranking").set_value("Jan 1 snapshot").run()
     at.date_input(key="cen_set_start").set_value(dt.date(2030, 1, 1)).run()
     assert not at.exception
-    assert any("No ranking snapshot for 2030-01-01" in i.value for i in at.main.info)
+    assert any("No ranking snapshot for 2030/01/01" in i.value for i in at.main.info)
 
 
 def test_play_purge_challenge_year(app):
@@ -244,11 +244,11 @@ def test_play_purge_challenge_year(app):
     assert at.number_input(key="purge_year").value == default_challenge_year(dt.date.today())
     at.number_input(key="purge_year").set_value(2027).run()
     click(at, "btn_purge")
-    assert any("Cutoff: 2025-12-31" in c.value for c in at.main.caption)
+    assert any("Cutoff: 2025/12/31" in c.value for c in at.main.caption)
     games = [d.value for d in at.main.dataframe if "Last played" in d.value.columns][0]
     assert games["Game"].tolist() == ["Tigris & Euphrates"]  # last play 2025-06-01
     at.number_input(key="purge_n").set_value(2).run()
-    assert any("Cutoff: 2024-12-31" in c.value for c in at.main.caption)
+    assert any("Cutoff: 2024/12/31" in c.value for c in at.main.caption)
     games = [d.value for d in at.main.dataframe if "Last played" in d.value.columns][0]
     assert games.empty
 
@@ -836,3 +836,18 @@ def test_bgg_post_has_copy_button_then_secondary_download(app):
     assert types.index("bidi_component") < types.index("download_button")
     dl = [e for e in _walk(post) if getattr(e, "type", "") == "download_button"]
     assert dl and all(d.proto.type == "secondary" for d in dl)
+
+
+def test_dates_read_year_month_day_with_slashes(app):
+    """Every date picker shows YYYY/MM/DD, and so does the Old but Good table."""
+    at = app
+    seen = 0
+    for cid in CHALLENGES:
+        click(at, LOAD_BUTTONS[cid])
+        for d in at.date_input:
+            assert d.proto.format == "YYYY/MM/DD", (cid, d.label)
+            seen += 1
+    assert seen
+    click(at, LOAD_BUTTONS["obg"])
+    df = next(d.value for d in at.dataframe if "First play" in d.value.columns)
+    assert df["First play"].str.match(r"^\d{4}/\d{2}/\d{2}$").all()

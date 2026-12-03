@@ -251,6 +251,7 @@ def challenge_settings(
                     out[name] = st.date_input(
                         lab[name], value=d[name], key=k(name),
                         min_value=CHALLENGE_MIN_DATE, max_value=dt.date(today.year + 5, 12, 31),
+                        format="YYYY/MM/DD",
                     )
 
         if "historical" in show:
@@ -508,10 +509,10 @@ def rank_snapshot_for(ranking: str, start):
     date = snapshot_date(start)
     ranks = load_rank_snapshot(date)
     if ranks is None:
-        st.info(f"ℹ️ No ranking snapshot for {date} yet (data/ranks/{date}.csv): using live ranks. "
+        st.info(f"No ranking snapshot for {date.replace('-', '/')} yet (data/ranks/{date}.csv): using live ranks. "
                 "It's added on Jan 1 with scripts/fetch_rank_snapshot.py.")
     else:
-        st.caption(f"Ranks as of {date} ({len(ranks):,} ranked games); games unranked that day have no rank.")
+        st.caption(f"Ranks as of {date.replace('-', '/')} ({len(ranks):,} ranked games); games unranked that day have no rank.")
     return ranks
 
 
@@ -573,7 +574,8 @@ def metric_cards(items: list, small: bool = False) -> None:
         cls = "value" + (" small" if small or len(str(val)) > 9 else "")
         if colour is None and any(w in str(label).lower() for w in _NEED_WORDS):
             cls += " need"
-        style = f' style="color:{colour}"' if colour else ""
+        # --len lets the CSS shrink a long number to fit its cell instead of wrapping it
+        style = f' style="--len:{max(len(str(val)), 3)};{f"color:{colour}" if colour else ""}"'
         cells.append(f'<div class="cell"><div class="label">{label}</div>'
                      f'<div class="{cls}"{style}>{val}</div></div>')
     st.markdown(f'<div class="score-strip" style="--n:{len(items)}">{"".join(cells)}</div>',
@@ -1202,7 +1204,7 @@ with st.sidebar:
 
 # ── Tabs ───────────────────────────────────────────────────────────────────────
 tab_collection, tab_compat, tab_mechanics, tab_challenges = st.tabs(
-    ["Collection", "Compatibility", "Mechanics explorer", "Challenges"]
+    ["Collection", "Compare", "Mechanics", "Challenges"]
 )
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1919,10 +1921,11 @@ with tab_challenges:
                 c1, c2, c3 = st.columns(3)
                 with c1:
                     calp_start = st.date_input("Challenge start", dt.date(_y, 1, 1), key="calp_start",
-                                               min_value=CHALLENGE_MIN_DATE)
+                                               min_value=CHALLENGE_MIN_DATE, format="YYYY/MM/DD")
                 with c2:
                     calp_end = st.date_input("Challenge end", dt.date(_y, 12, 31), key="calp_end",
-                                             min_value=CHALLENGE_MIN_DATE, max_value=dt.date(_y + 5, 12, 31))
+                                             min_value=CHALLENGE_MIN_DATE, max_value=dt.date(_y + 5, 12, 31),
+                                             format="YYYY/MM/DD")
                 with c3:
                     calp_share = st.number_input("Goal: % of missing days", min_value=1, max_value=100,
                                                  value=50, step=5, key="calp_share")
@@ -2149,6 +2152,7 @@ with tab_challenges:
                         purge_cutoff = st.date_input(
                             "Not played since (cutoff)", dt.date(purge_year - 2, 12, 31),
                             key=f"purge_cutoff_date_{purge_year}", min_value=CHALLENGE_MIN_DATE,
+                            format="YYYY/MM/DD",
                         )
                     else:
                         purge_n = st.number_input("N years", min_value=1, max_value=30, value=1, step=1,
@@ -2156,7 +2160,7 @@ with tab_challenges:
                                                   help=f"Last play on or before Dec 31 of (challenge year − N − 1): "
                                                        f"1 = not played in {purge_year - 1}.")
                         purge_cutoff = purge_cutoff_date(int(purge_n), purge_year).date()
-                        st.caption(f"Cutoff: {purge_cutoff} (no plays since then).")
+                        st.caption(f"Cutoff: {purge_cutoff:%Y/%m/%d} (no plays since then).")
                 st.caption(
                     "The list (and its post) holds the games in scope that, when the challenge starts, haven't "
                     "been played since the cutoff, grouped by the year of their last play."
@@ -2165,10 +2169,11 @@ with tab_challenges:
                 c1, c2, c3 = st.columns(3)
                 with c1:
                     pp_start = st.date_input("Challenge start", dt.date(_y, 1, 1), key=f"pp_start_{_y}",
-                                             min_value=CHALLENGE_MIN_DATE)
+                                             min_value=CHALLENGE_MIN_DATE, format="YYYY/MM/DD")
                 with c2:
                     pp_end = st.date_input("Challenge end", dt.date(_y, 12, 31), key=f"pp_end_{_y}",
-                                           min_value=CHALLENGE_MIN_DATE, max_value=dt.date(_y + 5, 12, 31))
+                                           min_value=CHALLENGE_MIN_DATE, max_value=dt.date(_y + 5, 12, 31),
+                                           format="YYYY/MM/DD")
                 with c3:
                     pp_goal = st.number_input("Goal (games to play, 0 = half the list)", min_value=0,
                                               value=0, step=1, key="pp_goal")
@@ -2196,7 +2201,7 @@ with tab_challenges:
                     purge_candidates = pd.DataFrame({
                         "BGG": bgg_url(pp_list["objectid"]),
                         "Game": pp_list["name"],
-                        "Last played": pp_list["last_play"].dt.strftime("%Y-%m-%d").fillna("Never"),
+                        "Last played": pp_list["last_play"].dt.strftime("%Y/%m/%d").fillna("Never"),
                         "Played in the challenge": pp_list["played"].map({True: "Yes", False: ""}),
                     })
                     _goal = int(pp_goal) or -(-len(pp_list) // 2)
@@ -2337,7 +2342,7 @@ with tab_challenges:
                                 st.caption(f"No game reached {t} lifetime plays in this period.")
                                 continue
                             show = hit[["bgg_url","name","plays_before","plays_at_end",f"date_{t}"]].copy()
-                            show[f"date_{t}"] = show[f"date_{t}"].dt.strftime("%Y-%m-%d")
+                            show[f"date_{t}"] = show[f"date_{t}"].dt.strftime("%Y/%m/%d")
                             show.columns = ["BGG","Game","Plays before","Plays at end",f"Date of play {t}"]
                             st.dataframe(show, width="stretch", hide_index=True,
                                          column_config={"BGG": LINK_COL})
@@ -2716,7 +2721,7 @@ with tab_challenges:
                     st.caption("Lifetime Staircase: games by lifetime plays (up to the end date), most-played "
                                "on the top step. Size and mode don't apply.")
                 elif sc_n < 10:
-                    st.caption("ℹ️ Your first staircase must be at least 10 steps; extra ones can be smaller.")
+                    st.caption("Your first staircase must be at least 10 steps; extra ones can be smaller.")
 
                 sc_declared, sc_dates, sc_steps = None, None, None
                 sc_valid = True
@@ -2739,7 +2744,7 @@ with tab_challenges:
                             column_config={
                                 "objectid": None,
                                 "Game": st.column_config.TextColumn(disabled=True),
-                                "Declared on": st.column_config.DateColumn(required=True),
+                                "Declared on": st.column_config.DateColumn(required=True, format="YYYY/MM/DD"),
                             },
                             hide_index=True, width="stretch", key="sc_dates_editor",
                         )
@@ -3066,7 +3071,7 @@ with tab_challenges:
                     ) if not dv.empty else pd.Series(dtype=str)
                     show = dv.assign(
                         bgg_url=bgg_url(dv["objectid"]) if not dv.empty else pd.Series(dtype=str),
-                        first=dv["first_play"].dt.strftime("%Y-%m-%d") if not dv.empty else pd.Series(dtype=str),
+                        first=dv["first_play"].dt.strftime("%Y/%m/%d") if not dv.empty else pd.Series(dtype=str),
                         tags=tags,
                     )[["bgg_url", "name", "first", "plays", "tags"]]
                     show.columns = ["BGG", "Game", "First play in period", "Plays", "Tags"]
@@ -3659,7 +3664,8 @@ with tab_challenges:
                         st.caption("No games published before the cutoff played yet.")
                     else:
                         _pl = obg["played"].assign(bgg_url=lambda d: bgg_url(d["objectid"]))
-                        _pl = _pl[["bgg_url", "name", "year", "first_play", "plays"]]
+                        _pl = _pl[["bgg_url", "name", "year", "first_play", "plays"]].assign(
+                            first_play=lambda d: pd.to_datetime(d["first_play"]).dt.strftime("%Y/%m/%d"))
                         _pl.columns = ["BGG", "Game", "Year", "First play", "Plays in period"]
                         st.dataframe(_pl, width="stretch", hide_index=True, column_config={"BGG": LINK_COL})
                     st.markdown(f"##### Owned old games not played yet ({len(obg['unplayed_owned'])})")

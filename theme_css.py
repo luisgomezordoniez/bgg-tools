@@ -65,6 +65,11 @@ def theme_css(t: dict) -> str:
     background: {t["panel"]}; border-color: {t["accent_hover"]}; color: {t["accent_hover"]};
   }}
 
+  /* The top tabs fit a 375px phone on one row: a tighter gap below 640px. */
+  @media (max-width: 640px) {{
+    .stApp .stTabs [role="tablist"] {{ gap: 0.5rem; }}
+  }}
+
   /* Tabs inside a tab (Compatibility's charts) read as pills; the active one is filled. */
   .stTabs .stTabs [role="tablist"] {{
     gap: 0.45rem; padding: 0.15rem 0 0.6rem; flex-wrap: wrap !important; overflow: visible !important;
@@ -131,24 +136,34 @@ def theme_css(t: dict) -> str:
     display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr));
     border: 2px solid {t["rule"]}; border-radius: 4px; margin: 0.6rem 0 1.2rem; overflow: hidden;
   }}
-  .score-strip .cell {{ border-left: 2px solid {t["rule"]}; text-align: center; min-width: 0; }}
+  .score-strip .cell {{
+    border-left: 2px solid {t["rule"]}; text-align: center; min-width: 0; container-type: inline-size;
+  }}
   .score-strip .cell:first-child {{ border-left: 0; }}
   .score-strip .label {{
     background: {t["head"]}; border-bottom: 2px solid {t["rule"]}; padding: 0.4rem 0.6rem;
     font-size: 0.85rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
     color: {t["text"]}; overflow-wrap: anywhere;
   }}
+  /* A number never wraps ("2,810" stays one line): it steps down to fit its cell,
+     from its --len (characters; set in metric_cards) and the cell's width. */
   .score-strip .value {{
-    font-size: 3.3rem; font-weight: 700; line-height: 1.1; padding: 0.4rem 0.5rem 0.5rem;
-    color: {t["text"]}; overflow-wrap: anywhere;
+    --big: 3.3rem;
+    font-size: min(var(--big), calc((100cqi - 1rem) / (var(--len, 4) * 0.62)));
+    font-weight: 700; line-height: 1.1; padding: 0.4rem 0.5rem 0.5rem;
+    color: {t["text"]}; white-space: nowrap; overflow-wrap: normal;
   }}
-  .score-strip .value.small {{ font-size: 1.35rem; padding: 0.9rem 0.5rem; }}
+  .score-strip .value.small {{
+    font-size: 1.35rem; padding: 0.9rem 0.5rem; white-space: normal; overflow-wrap: anywhere;
+  }}
   .score-strip .value.need {{ color: {t["need"]}; }}
   @media (max-width: 640px) {{
     .score-strip {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
     .score-strip .cell:nth-child(odd) {{ border-left: 0; }}
     .score-strip .cell:nth-child(n+3) {{ border-top: 2px solid {t["rule"]}; }}
-    .score-strip .value {{ font-size: 2.4rem; }}
+    /* an odd last cell takes the whole row, so the strip has no empty corner */
+    .score-strip .cell:last-child:nth-child(odd) {{ grid-column: 1 / -1; }}
+    .score-strip .value {{ --big: 2.4rem; }}
   }}
 
   /* Short play-next lists: ruled score-pad columns, needed plays circled. */

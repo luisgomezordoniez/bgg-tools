@@ -14,7 +14,7 @@ Streamlit (Python), deployed on Streamlit Community Cloud (Python 3.14). Confirm
 
 BoardGameGeek users who plan and track yearly play challenges (Five and Dime, Centuries, Families / Categories / Mechanics, H-Index, NxN, Staircase and the rest listed in `README.md`), many of them active in the BGG Challenges Guild and its forum threads. They are hobbyists of all ages; some have mentioned their "aging eyes". They use it mostly on desktop, sometimes on a phone.
 
-Secondary use: the utility tabs, comparing ratings and plays with a friend (Compatibility) and finding games in your collection that share mechanics (Mechanics Explorer), plus browsing collection stats.
+Secondary use: the utility tabs, comparing ratings and plays with a friend (Compare) and finding games in your collection that share mechanics (Mechanics), plus browsing collection stats.
 
 ## Product Purpose
 
@@ -34,7 +34,7 @@ Computes community-challenge progress directly from the user's own BGG logged pl
 
 ## Capabilities and Constraints
 
-- Tabs: Collection, Compatibility, Mechanics Explorer, Challenges (one sub-tab per challenge, each with a ⚙️ Settings panel built by `challenge_settings()` and a post builder).
+- Tabs: Collection, Compare, Mechanics, Challenges (one sub-tab per challenge, each with a ⚙️ Settings panel built by `challenge_settings()` and a post builder).
 - Shared settings vocabulary: Start date, End date, Count historical plays, Game scope (Owned only · All in collection · All played games · All rated games), Ranking snapshot (Live ranks · Jan 1 snapshot), Difficulty levels + Custom, Exclusions, Play-count filter, Include expansions (Collection tab only).
 - Streamlit limits what can be restyled: widgets are Streamlit/BaseWeb components, layout is top-to-bottom reruns, custom HTML goes through `st.markdown(..., unsafe_allow_html=True)`.
 
