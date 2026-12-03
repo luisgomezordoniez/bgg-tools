@@ -80,11 +80,11 @@ def taste_label(r: float | None) -> tuple[str, str]:
     Thresholds calibrated on 297 real BGG user pairs: median r = 0.16, p90 = 0.35,
     max observed = 0.59. An undefined r (None or NaN) gets no taste label."""
     if r is None or not math.isfinite(r): return NO_VARIETY,              "subtext"
-    if r < 0.00:                        return "🔴 Very different taste", "bad"
-    if r < 0.15:                        return "🟠 Little overlap",       "warn"
-    if r < 0.30:                        return "🟡 Some common taste",    "text"
-    if r < 0.45:                        return "🟢 Similar taste",        "good"
-    return                                     "🌟 Very similar taste",   "good"
+    if r < 0.00:                        return "Very different taste", "bad"
+    if r < 0.15:                        return "Little overlap",       "warn"
+    if r < 0.30:                        return "Some common taste",    "text"
+    if r < 0.45:                        return "Similar taste",        "good"
+    return                                     "Very similar taste",   "good"
 
 
 def top_per_group(df: pd.DataFrame, by: str, col: str, n: int, largest: bool = False) -> pd.DataFrame:
@@ -247,7 +247,7 @@ def filter_by_play_count(
 
 # ── Play-history guard ─────────────────────────────────────────────────────────
 NO_PLAYS_MESSAGE = "No plays logged on BGG for this user."
-NOT_LOADED_MESSAGE = "Click **🎲 Load everything** in the sidebar first."
+NOT_LOADED_MESSAGE = "Click **Load everything** in the sidebar first."
 
 
 def plays_problem(all_plays: pd.DataFrame | None, error: str | None = None):
@@ -258,8 +258,8 @@ def plays_problem(all_plays: pd.DataFrame | None, error: str | None = None):
     * loaded, but the user has 0 plays → ("info", NO_PLAYS_MESSAGE)
     """
     if error:
-        return ("warning", f"⚠️ Play history didn't load: {error} "
-                           "Click **🎲 Load everything** to try again.")
+        return ("warning", f"Play history didn't load: {error} "
+                           "Click **Load everything** to try again.")
     if all_plays is None:
         return ("warning", NOT_LOADED_MESSAGE)
     if all_plays.empty:

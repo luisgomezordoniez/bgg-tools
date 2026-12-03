@@ -235,6 +235,8 @@ Streamlit draws control text at 0.875 of the base; `theme_css.py` lifts it to 1r
 ### Named Rules
 **The One Face Rule.** Fira Sans everywhere, headings to captions and the post box. No display face, no second family, no monospace: columns line up through `tnum`, not a mono font.
 
+**The Cards Only Rule.** Emoji appear only on the challenge cards in the picker, where they help people recognise a challenge at a glance. Tabs, headings, the heading above a challenge, score-strip labels, buttons, expanders, alerts, the status note and table cells use words ("Yes", "Done", "Open", a play count). The favicon keeps its die.
+
 **The No Small Print Rule.** Nothing the user needs to read goes below 1rem except the 0.85rem bold uppercase column labels and the 0.95rem card rules.
 
 ## Layout
