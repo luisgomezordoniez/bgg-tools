@@ -70,19 +70,23 @@ def fake_get_xml(url, params, token="", **kw):
     return None
 
 
-@pytest.fixture
-def app(monkeypatch):
+def start(monkeypatch, ratings=(6.5, 8.0, 7.0, 9.0)):
     monkeypatch.setattr(bgg_api, "get_xml", fake_get_xml)
     at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT)
     state = session()
     coll = state["collection"]
-    coll["rating"] = [6.5, 8.0, 7.0, 9.0]  # varied, so the correlations are defined
+    coll["rating"] = list(ratings)  # varied by default, so the correlations are defined
     coll["numplays"] = [3, 1, 6, 2]
     for k, v in state.items():
         at.session_state[k] = v
     at.run()
     assert not at.exception
     return at
+
+
+@pytest.fixture
+def app(monkeypatch):
+    return start(monkeypatch)
 
 
 def ok(at):
@@ -138,6 +142,42 @@ def test_compatibility_with_a_friend(app):
     assert "Games in common" in text or "GAMES IN COMMON" in text.upper()
     at.run()
     ok(at)
+
+
+def compatibility_cards(at):
+    widget(at.text_input, "Friend's BGG username").set_value("friend")
+    widget(at.button, "Calculate compatibility").click().run()
+    ok(at)
+    return " ".join(m.value for m in at.markdown if "score-strip" in m.value)
+
+
+def test_compatibility_varied_ratings_get_a_taste_label(app):
+    cards = compatibility_cards(app)
+    assert any(lbl in cards for lbl in ("taste", "overlap")), cards
+    assert bgg_logic.NO_VARIETY not in cards
+
+
+def test_compatibility_constant_ratings_get_no_taste_label(monkeypatch):
+    """Every game of mine rated 8: r is undefined, so no taste label (it used to say
+    "🌟 Very similar taste", since NaN fails every threshold)."""
+    cards = compatibility_cards(start(monkeypatch, ratings=(8.0,) * 4))
+    assert bgg_logic.NO_VARIETY in cards
+    assert "taste" not in cards.replace(bgg_logic.NO_VARIETY, "")
+    assert "N/A" in cards  # the Rating correlation card
+
+
+def test_safe_corr_and_taste_label():
+    s = pd.Series
+    assert bgg_logic.safe_corr(s([8, 8, 8]), s([6, 7, 9])) is None      # one side constant
+    assert bgg_logic.safe_corr(s([6, 7, 9]), s([8, 8, 8])) is None
+    assert bgg_logic.safe_corr(s([7.0, None]), s([6.0, 8.0])) is None   # one shared rated game
+    assert bgg_logic.safe_corr(s([], dtype=float), s([], dtype=float)) is None
+    assert bgg_logic.safe_corr(s([1, 2, 3]), s([2, 4, 7])) == pytest.approx(0.9934, abs=1e-4)
+    for r in (None, float("nan")):
+        assert bgg_logic.taste_label(r) == (bgg_logic.NO_VARIETY, "subtext")
+    assert bgg_logic.taste_label(-0.2)[0] == "🔴 Very different taste"
+    assert bgg_logic.taste_label(0.2)[0] == "🟡 Some common taste"
+    assert bgg_logic.taste_label(0.5)[0] == "🌟 Very similar taste"
 
 
 def test_compatibility_needs_a_username(app):

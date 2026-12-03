@@ -6,7 +6,6 @@ import xml.etree.ElementTree as ET
 import pandas as pd
 import time
 import os
-from scipy.stats import pearsonr
 import plotly.express as px
 import plotly.graph_objects as go
 import datetime as dt
@@ -20,6 +19,7 @@ from bgg_api import (
 from bgg_logic import (
     SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_PLAYED, SCOPE_RATED,
     plays_in_period, counts_in_period, counts_at, apply_exclusions, top_per_group,
+    safe_corr, taste_label,
     games_in_scope as _games_in_scope,
     filter_by_play_count, plays_problem, map_counts,
     milestones_in_period, closest_to_targets,
@@ -1382,26 +1382,14 @@ with tab_compat:
                 both_owned = inner[(inner["own_a"]) & (inner["own_b"])]
 
                 # ── Correlation metrics ──
-                full_rated = full.dropna(subset=["rating_a","rating_b"])
-                r_corr = pearsonr(full_rated["rating_a"], full_rated["rating_b"])[0] if len(full_rated) >= 2 else None
+                r_corr = safe_corr(full["rating_a"], full["rating_b"])  # None: not enough variety
 
                 full_played = full[(full["numplays_a"] > 0) & (full["numplays_b"] > 0)]
-                p_corr = pearsonr(full_played["numplays_a"], full_played["numplays_b"])[0] if len(full_played) >= 2 else None
+                p_corr = safe_corr(full_played["numplays_a"], full_played["numplays_b"])
                 show_plays = full["numplays_a"].fillna(0).sum() > 0 and full["numplays_b"].fillna(0).sum() > 0
 
-                def corr_label(r):
-                    """
-                    Thresholds calibrated on 297 real BGG user pairs:
-                      median r = 0.16, p90 = 0.35, max observed = 0.59
-                    """
-                    if r is None:       return "N/A", INK["subtext"]
-                    if r < 0.00:        return "🔴 Very different taste",  INK["bad"]
-                    if r < 0.15:        return "🟠 Little overlap",         INK["warn"]
-                    if r < 0.30:        return "🟡 Some common taste",      INK["text"]
-                    if r < 0.45:        return "🟢 Similar taste",          INK["good"]
-                    return              "🌟 Very similar taste",            INK["good"]
-
-                r_label, r_color = corr_label(r_corr)
+                r_label, r_key = taste_label(r_corr)
+                r_color = INK[r_key]
                 r_display = f"{r_corr:.2f}" if r_corr is not None else "N/A"
                 p_display = f"{p_corr:.2f}" if p_corr is not None else "N/A"
 
