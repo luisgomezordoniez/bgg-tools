@@ -14,6 +14,7 @@ AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 from apptest_timeout import APP_TIMEOUT  # noqa: E402
 import bgg_api  # noqa: E402
 from test_game_year import fake_get_xml  # noqa: E402
+from challenge_nav import show  # noqa: E402
 
 
 def test_load_everything_prefetches_details(monkeypatch):
@@ -47,6 +48,7 @@ def test_load_everything_prefetches_details(monkeypatch):
 
     calls.clear()
     for btn in ["btn_fdz", "btn_fcm", "btn_centuries", "btn_tty", "btn_obg"]:
+        show(at, btn)
         at.selectbox(key=f"{btn[4:] if btn != 'btn_centuries' else 'cen'}_set_scope").set_value(
             "All played games").run()
         at.button(key=btn).click().run()

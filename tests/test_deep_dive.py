@@ -98,3 +98,34 @@ def test_custom_level_and_left():
     assert not g["done"] and g["left"]["quarters"] == 3
     with pytest.raises(ValueError):
         deep_dive_goal("Mythic", {})
+
+
+# ── 📋 BGG post ───────────────────────────────────────────────────────────────
+from bgg_logic import build_deep_dive_post  # noqa: E402
+
+
+def test_deep_dive_post_lists_milestones_and_open_slots():
+    plays = make([("2025-06-01", 1, 20), ("2026-03-01", 1, 10),   # 1: Quarter on 2026-03-01
+                  ("2026-02-01", 2, 30),                          # 2: Quarter on 2026-02-01
+                  ("2025-01-01", 3, 99), ("2026-05-05", 3, 1)])   # 3: Century (and a Quarter before)
+    dd = deep_dive(plays, [1, 2, 3], START, END)
+    dd["name"] = dd["objectid"].map({1: "Alpha", 2: "Beta", 3: "Gamma"})
+    need = deep_dive_goal("Normal", deep_dive_totals(dd))["need"]  # 5 Q + 2 C
+    post = build_deep_dive_post(dd, need, intro="My dive")
+    lines = post.splitlines()
+    assert lines[:3] == ["My dive", "", "[b]Progress: 2/5 Quarters, 1/2 Centuries[/b]"]
+    q = lines.index("[b]Quarters (25 plays)[/b]")
+    assert lines[q + 1:q + 3] == [":star:\t2026-02-01\tBeta", ":star:\t2026-03-01\tAlpha"]
+    assert lines[q + 3:q + 6] == [":nostar:"] * 3
+    c = lines.index("[b]Centuries (100 plays)[/b]")
+    assert lines[c + 1:c + 3] == [":star:\t2026-05-05\tGamma", ":nostar:"]
+    assert "Millennia" not in post and "Zero to Hero" not in post  # not needed, not reached
+
+
+def test_deep_dive_post_links_and_symbols():
+    dd = deep_dive(make([("2026-02-01", 7, 25)]), [7], START, END)
+    dd["name"] = "Seven"
+    post = build_deep_dive_post(dd, {"quarters": 1, "centuries": 0, "millennia": 0, "zero_to_hero": 0},
+                                links=True, star="39148")
+    assert post.startswith("[b]Progress: 1/1 Quarters[/b]")
+    assert "[microbadge=39148]\t2026-02-01\t[thing=7][/thing]" in post

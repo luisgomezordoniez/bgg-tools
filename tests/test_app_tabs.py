@@ -18,6 +18,7 @@ sys.path.insert(0, ROOT)
 
 AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 from apptest_timeout import APP_TIMEOUT  # noqa: E402
+from challenge_nav import open_challenge, show  # noqa: E402,F401
 import bgg_api  # noqa: E402
 
 # objectid: (name, year, rank, categories, mechanics, families, designers, owned)
@@ -86,6 +87,7 @@ def app(monkeypatch):
 
 
 def click(at, key):
+    show(at, key)
     at.button(key=key).click().run()
     assert not at.exception, [e.value for e in at.exception]
     assert not at.error, [e.value for e in at.error]
@@ -99,6 +101,7 @@ SCOPES = ["Owned only", "All played games"]
 def test_details_tabs_survive_cache_hits(app, btn, prefix):
     at = app
     for scope in SCOPES:
+        show(at, f"{prefix}_set_scope")
         at.selectbox(key=f"{prefix}_set_scope").set_value(scope).run()
         click(at, btn)
         at.run()  # plain rerun (everything cached now)
@@ -109,6 +112,7 @@ def test_details_tabs_survive_cache_hits(app, btn, prefix):
 def test_fcm_kinds(app):
     at = app
     for kind in ["Family", "Category", "Mechanic"]:
+        show(at, "fcm_kind")
         at.radio(key="fcm_kind").set_value(kind).run()
         click(at, "btn_fcm")
     assert any("Games placed" in m.value for m in at.markdown)
@@ -124,22 +128,23 @@ def test_rerun_after_all_tabs_loaded(app):
 
 
 def test_error_in_one_tab_stays_in_that_tab(monkeypatch, app):
-    """tab_guard: a crash in Old but Good shows st.error there; the script goes on."""
+    """tab_guard: a crash in Old but Good shows st.error in its place, not a raw traceback."""
     import bgg_logic
 
     def boom(*a, **k):
         raise KeyError("boom")
     monkeypatch.setattr(bgg_logic, "old_but_good", boom)
     at = app
+    show(at, "btn_obg")
     at.button(key="btn_obg").click().run()
     assert any("Old but Good hit an error" in e.value for e in at.error)
     # the only exception element is the one shown in the tab's Details expander
     assert [e.message for e in at.exception] == ["'boom'"]
-    # the script went on past that tab: the last sub-tab was drawn
-    assert any("Favorite Designer" in m.value for m in at.markdown)
+    # the page around it still works: the challenge picker is drawn
+    assert at.selectbox(key="ch_pick").value == "obg"
     monkeypatch.undo()
     monkeypatch.setattr(bgg_api, "get_xml", fake_get_xml)
-    click(at, "btn_tty")  # another tab works on the next run
+    click(at, "btn_tty")  # another challenge works on the next run
 
 
 # ── Load buttons only gate the first run (settings recompute afterwards) ──────
@@ -178,6 +183,7 @@ def test_play_calendar_target_changes_after_load(app):
 
 def test_favorite_designer_scope_changes_after_load(app):
     at = app
+    show(at, "fdz_set_scope")
     at.selectbox(key="fdz_set_scope").set_value("Owned only").run()
     click(at, "btn_fdz")
     owned = at.multiselect(key="fdz_pick").options
@@ -190,10 +196,12 @@ def test_favorite_designer_scope_changes_after_load(app):
 
 
 def test_no_date_without_play_tab(app):
-    """The Play Calendar sub-tab is called No Date Without Play; the export keeps its file name."""
+    """Play Calendar is called No Date Without Play; the export keeps its file name."""
     at = app
-    assert any(t.label == "📅 No Date Without Play" for t in at.tabs)
-    assert not any(t.label == "📅 Play Calendar" for t in at.tabs)
+    show(at, "btn_calendar")
+    labels = at.selectbox(key="ch_pick").options
+    assert any(o.startswith("📅 No Date Without Play") for o in labels)
+    assert not any("Play Calendar" in o for o in labels)
     click(at, "btn_calendar")
     assert any(m.value == "#### 📅 No Date Without Play" for m in at.markdown)
     assert at.get("download_button")  # the BGG post is there
@@ -211,6 +219,7 @@ def test_centuries_jan1_snapshot_and_live(app):
     """T27: Ranks = Jan 1 snapshot reads data/ranks/2026-01-01.csv (Ra 118 there);
     Live uses the fixture's rank (Ra 250); a year without a file falls back to live."""
     at = app
+    show(at, "cen_set_start")
     at.date_input(key="cen_set_start").set_value(dt.date(2026, 1, 1)).run()
     at.date_input(key="cen_set_end").set_value(dt.date(2026, 12, 31)).run()
     assert at.radio(key="cen_set_ranking").value == "Jan 1 snapshot"
@@ -231,6 +240,7 @@ def test_play_purge_challenge_year(app):
     """Cutoff = Dec 31 of (challenge year − N − 1); the year defaults to next year in December."""
     from bgg_logic import default_challenge_year
     at = app
+    show(at, "purge_year")
     assert at.number_input(key="purge_year").value == default_challenge_year(dt.date.today())
     at.number_input(key="purge_year").set_value(2027).run()
     click(at, "btn_purge")
@@ -249,6 +259,7 @@ def _py_table(at):
 
 def test_played_each_year_streak_filters(app):
     at = app
+    show(at, "py_year")
     at.number_input(key="py_year").set_value(2026).run()
     click(at, "btn_peryear")
     tbl = _py_table(at)
@@ -264,6 +275,7 @@ def test_played_each_year_streak_filters(app):
 
 def test_fcm_played_games_table(app):
     at = app
+    show(at, "fcm_kind")
     at.radio(key="fcm_kind").set_value("Mechanic").run()
     at.selectbox(key="fcm_set_scope").set_value("All played games").run()
     click(at, "btn_fcm")
@@ -301,6 +313,7 @@ def test_expansions_expansion_used_checkbox(monkeypatch):
     for k, v in s.items():
         at.session_state[k] = v
     at.run()
+    show(at, "ex_set_start")
     at.date_input(key="ex_set_start").set_value(dt.date(2026, 1, 1)).run()
     at.date_input(key="ex_set_end").set_value(dt.date(2026, 12, 31)).run()
     click(at, "btn_ex")
@@ -319,6 +332,7 @@ def test_expansions_expansion_used_checkbox(monkeypatch):
 
 def test_magic_number_new_games_in_the_period(app):
     at = app
+    show(at, "mn_set_start")
     at.date_input(key="mn_set_start").set_value(dt.date(2026, 1, 1)).run()
     click(at, "btn_mn")
     html = " ".join(m.value for m in at.main.markdown)
@@ -373,6 +387,7 @@ def test_setting_change_after_load_changes_output(monkeypatch, btn, kind, key, v
         at.session_state[k] = v
     at.run()
     if btn == "btn_ex":  # Ra (the expansion's base game) is played in 2026
+        show(at, "ex_set_start")
         at.date_input(key="ex_set_start").set_value(dt.date(2026, 1, 1)).run()
     click(at, btn)
     before = main_output(at)
@@ -415,6 +430,7 @@ def _expander_of(at, key):
 
 def test_no_date_without_play_plays_per_date_in_settings(app):
     at = app
+    show(at, "calp_target")
     assert _expander_of(at, "calp_target") == "⚙️ Settings"
     click(at, "btn_calendar")
     post = [c.value for c in at.main.code][0]
@@ -433,6 +449,7 @@ def test_play_purge_post_is_the_list_on_screen(app):
     """The post lists exactly the on-screen games; Min lifetime plays = 1 leaves the
     never-played games out of both, even with Include unplayed on."""
     at = app
+    show(at, "purge_year")
     at.number_input(key="purge_year").set_value(2026).run()
     click(at, "btn_purge")
     tbl, rows, post = _purge_screen_and_post(at)
@@ -468,12 +485,16 @@ def test_post_intro_is_empty_by_default(monkeypatch, btn, key):
     for k, v in s.items():
         at.session_state[k] = v
     at.run()
+    click(at, btn)
     box = at.text_area(key=f"{key}_post_intro")
     assert box.label == "Intro" and box.value == ""
-    click(at, btn)
+    # the post's own settings sit in the 📋 BGG post box, above the post
+    assert any(any(t.key == f"{key}_post_intro" for t in e.text_area) and e.code
+               for e in at.main.expander if e.label == "📋 BGG post")
     post = [c.value for c in at.main.code][0]
     for placeholder in ("I'll use the rankings", "I will try to get", "I will aim", "I own [b]", "I'll try"):
         assert placeholder not in post
+    show(at, f"{key}_post_intro")
     at.text_area(key=f"{key}_post_intro").set_value("ZZ my intro").run()
     assert "ZZ my intro" in [c.value for c in at.main.code][0]
 
@@ -508,14 +529,19 @@ def test_include_unplayed_disabled_when_min_plays_is_one(app, prefix):
     """Every tab with the play-count filter: Min lifetime plays >= 1 disables the
     Include unplayed toggle and says why; back to 0 enables it again."""
     at = app
+    show(at, f"{prefix}_set_include_unplayed")
     box = at.checkbox(key=f"{prefix}_set_include_unplayed")
     assert not box.disabled
     assert UNPLAYED_CAPTION not in [c.value for c in at.main.caption]
+    show(at, f"{prefix}_set_min_plays")
     at.number_input(key=f"{prefix}_set_min_plays").set_value(1).run()
     assert not at.exception, [e.value for e in at.exception]
+    show(at, f"{prefix}_set_include_unplayed")
     assert at.checkbox(key=f"{prefix}_set_include_unplayed").disabled
     assert UNPLAYED_CAPTION in [c.value for c in at.main.caption]
+    show(at, f"{prefix}_set_min_plays")
     at.number_input(key=f"{prefix}_set_min_plays").set_value(0).run()
+    show(at, f"{prefix}_set_include_unplayed")
     assert not at.checkbox(key=f"{prefix}_set_include_unplayed").disabled
 
 
@@ -532,6 +558,7 @@ def _post_with(at, text):
 
 def test_nxn_post_settings(app):
     at = app
+    show(at, "nxn_n")
     at.number_input(key="nxn_n").set_value(3).run()
     click(at, "btn_nxn")
     post = _post_with(at, "[b]Progress:")[0]
@@ -544,6 +571,7 @@ def test_nxn_post_settings(app):
 
 def test_staircase_posts_and_lifetime_toggle(app):
     at = app
+    show(at, "sc_n")
     at.number_input(key="sc_n").set_value(2).run()
     click(at, "btn_sc")
     assert _post_with(at, "\tstep 2\t")
@@ -559,6 +587,7 @@ def test_staircase_posts_and_lifetime_toggle(app):
 
 def test_h_index_post(app):
     at = app
+    show(at, "hi_target")
     at.number_input(key="hi_target").set_value(2).run()
     click(at, "btn_hi")
     post = _post_with(at, "[b]Progress:")[0]
@@ -579,6 +608,7 @@ def test_diversity_post(app):
 
 def test_magic_number_post(app):
     at = app
+    show(at, "mn_set_start")
     at.date_input(key="mn_set_start").set_value(dt.date(2026, 1, 1)).run()
     click(at, "btn_mn")
     post = _post_with(at, "Magic Number:")[0]
@@ -594,6 +624,7 @@ def test_old_but_good_post(app):
 
 def test_fcm_post(app):
     at = app
+    show(at, "fcm_kind")
     at.radio(key="fcm_kind").set_value("Mechanic").run()
     click(at, "btn_fcm")
     post = _post_with(at, "[b]Progress:")[0]
@@ -602,10 +633,137 @@ def test_fcm_post(app):
 
 def test_played_each_year_post(app):
     at = app
+    show(at, "py_year")
     at.number_input(key="py_year").set_value(2026).run()
-    at.number_input(key="py_post_n").set_value(1).run()
     click(at, "btn_peryear")
+    at.number_input(key="py_post_n").set_value(1).run()
     post = _post_with(at, "years (2025–2025)")[0]
     assert post.startswith("[b]Progress: 0/1[/b]") and ":nostar:\tTigris & Euphrates" in post
     at.number_input(key="py_post_m").set_value(3).run()
     assert _post_with(at, "years (2025–2025)")[0].startswith("[b]Progress: 0/3[/b]")
+
+
+# ── Challenge picker: Kind + Challenge, only the picked challenge runs ────────
+from challenge_list import CHALLENGES, CHALLENGE_KINDS, LOAD_BUTTONS  # noqa: E402
+
+
+def test_every_challenge_is_listed_once():
+    listed = [c for ids in CHALLENGE_KINDS.values() for c in ids]
+    assert sorted(listed) == sorted(CHALLENGES) == sorted(LOAD_BUTTONS)
+    assert list(CHALLENGE_KINDS) == ["Play-count", "Variety", "Collection health", "Tools"]
+    assert sorted(LOAD_BUTTONS.values()) == sorted(CHALLENGE_BUTTONS)
+
+
+def test_each_kind_lists_its_challenges(app):
+    at = app
+    for kind, ids in CHALLENGE_KINDS.items():
+        open_challenge(at, ids[-1])
+        assert at.session_state["ch_kind"] == kind
+        options = at.selectbox(key="ch_pick").options
+        assert [o.split(" — ")[0] for o in options] == [f"{CHALLENGES[c][0]} {CHALLENGES[c][1]}" for c in ids]
+
+
+@pytest.mark.parametrize("cid", list(CHALLENGES))
+def test_only_the_picked_challenge_runs(app, cid):
+    at = app
+    open_challenge(at, cid)
+    buttons = {b.key for b in at.main.button}
+    assert LOAD_BUTTONS[cid] in buttons
+    assert not buttons & (set(LOAD_BUTTONS.values()) - {LOAD_BUTTONS[cid]})
+    headings = [m.value for m in at.main.markdown if m.value.startswith("#### ")]
+    assert headings == [f"#### {CHALLENGES[cid][0]} {CHALLENGES[cid][1]}"]
+
+
+def test_settings_survive_switching_challenges(app):
+    """A challenge's settings, and its Load, are still there after opening another one."""
+    at = app
+    click(at, "btn_hi")
+    at.number_input(key="hi_target").set_value(3).run()
+    at.selectbox(key="hi_set_scope").set_value("Owned only").run()
+    before = main_output(at)
+    open_challenge(at, "diversity")  # another kind
+    open_challenge(at, "nxn")        # same kind, other challenge
+    at.number_input(key="nxn_n").set_value(3).run()
+    open_challenge(at, "hindex")
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.number_input(key="hi_target").value == 3
+    assert at.selectbox(key="hi_set_scope").value == "Owned only"
+    assert main_output(at) == before  # still loaded, same output
+    open_challenge(at, "nxn")
+    assert at.number_input(key="nxn_n").value == 3
+
+
+def test_each_kind_remembers_its_last_pick(app):
+    at = app
+    open_challenge(at, "obg")
+    open_challenge(at, "hindex")
+    at.session_state["ch_kind"] = "Variety"
+    at.run()
+    assert at.selectbox(key="ch_pick").value == "obg"
+
+
+def test_switching_through_every_loaded_challenge(app):
+    """Every challenge loads, and reopens without an error once the others ran in between
+    (Staircase and Favorite Designer hold data editors, which keep_challenge_state writes back too)."""
+    at = app
+    for cid in CHALLENGES:
+        click(at, LOAD_BUTTONS[cid])
+    for cid in CHALLENGES:
+        open_challenge(at, cid)
+        assert not at.error, (cid, [e.value for e in at.error])
+
+
+def _walk(node):
+    """The main area's elements in page order (expanders too, then their contents)."""
+    for child in getattr(node, "children", {}).values():
+        yield child
+        yield from _walk(child)
+
+
+def _parts(at):
+    """Where each of the five parts first shows up on the page, by position."""
+    seen = {}
+    tab = [t for t in at.tabs if t.label == "🏆 Challenges"][0]
+    els = list(_walk(tab))
+    for i, el in enumerate(els):
+        t, label = getattr(el, "type", ""), getattr(el, "label", None)
+        value = getattr(el, "value", None)
+        if t == "markdown" and isinstance(value, str):
+            if value.startswith("#### ") and "title" not in seen:
+                seen["title"] = i
+            elif 'class="score-strip"' in value:
+                seen.setdefault("metrics", i)
+        elif t == "expander" and label == "⚙️ Settings":
+            seen.setdefault("settings", i)
+        elif t == "button" and getattr(el, "key", "") in LOAD_BUTTONS.values():
+            seen.setdefault("load", i)
+        elif t == "expander" and label == "📋 BGG post":
+            seen["post"] = i
+            # nothing after the post box but its own contents
+            seen["post_is_last"] = len(els) - i - 1 == len(list(_walk(el)))
+    return seen
+
+
+@pytest.mark.parametrize("cid", list(CHALLENGES))
+def test_every_challenge_has_the_same_five_parts(monkeypatch, cid):
+    """Title + one-line rule, ⚙️ Settings, (Load), metric row, results, 📋 BGG post, in that order."""
+    monkeypatch.setattr(bgg_api, "get_xml", fake_with_expansion)
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT)
+    s = session()
+    s["expansions"] = pd.DataFrame({"objectid": [EXP_ID], "name": ["Ra: Exp"], "year": ["2001"],
+                                    "own": [True], "status": ["Owned"], "is_expansion": [True],
+                                    "rating": [None], "numplays": [0]})
+    for k, v in s.items():
+        at.session_state[k] = v
+    at.run()
+    open_challenge(at, cid)
+    rule = [m.value for m in at.main.markdown]
+    title = f"#### {CHALLENGES[cid][0]} {CHALLENGES[cid][1]}"
+    assert rule[rule.index(title) + 1] == CHALLENGES[cid][2]  # the one-line rule
+    if cid == "expansions":  # Ra (the expansion's base game) is played in 2026
+        at.date_input(key="ex_set_start").set_value(dt.date(2026, 1, 1)).run()
+    click(at, LOAD_BUTTONS[cid])
+    p = _parts(at)
+    assert {"title", "settings", "load", "metrics", "post"} <= set(p), (cid, p)
+    assert p["title"] < p["settings"] < p["load"] < p["metrics"] < p["post"], (cid, p)
+    assert p["post_is_last"], cid
