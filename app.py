@@ -141,6 +141,7 @@ def challenge_settings(
     expanded: bool = True,
     typed_levels: list | None = None,
     extra=None,
+    note: str | None = None,
 ) -> dict:
     """Draw the shared settings panel for one challenge and return its values.
 
@@ -159,6 +160,8 @@ def challenge_settings(
       with the value from ``levels``), e.g. Diversity's Easy.
     * ``extra`` draws a challenge's own settings at the end of the panel and
       returns them as a dict, merged into the result.
+    * ``note`` is the challenge's full rules, shown at the top of the panel
+      ("How it's counted"); the title only carries the one-line rule.
 
     Widget keys are ``{prefix}_set_<name>`` so every challenge stays independent.
     """
@@ -194,6 +197,8 @@ def challenge_settings(
     k = lambda name: f"{prefix}_set_{name}"  # noqa: E731
 
     with st.expander("⚙️ Settings", expanded=expanded):
+        if note:
+            st.markdown(f"**How it's counted.** {note}")
         date_names = [n for n in ("start", "end") if n in show]
         if date_names:
             cols = st.columns(len(date_names))
@@ -360,6 +365,14 @@ def load_button(label: str, key: str) -> bool:
 def challenge_title(cid: str) -> str:
     """The challenge's heading, e.g. "📐 H-Index"."""
     return f"{CHALLENGES[cid][0]} {CHALLENGES[cid][1]}"
+
+
+def challenge_header(cid: str) -> None:
+    """Part 1 of every challenge: its title and one-line rule. The full rules are in
+    ⚙️ Settings (challenge_settings' ``note``); then come the Load button, the metric
+    row, the results and the 📋 BGG post."""
+    st.markdown(f"#### {challenge_title(cid)}")
+    st.markdown(CHALLENGES[cid][2])
 
 
 def challenge_picker() -> str:
@@ -1833,11 +1846,7 @@ with tab_challenges:
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
         if ch == "calendar":
-            st.markdown("#### 📅 No Date Without Play")
-            st.markdown(
-                "Track which **day-month combinations** you've ever logged a play on, "
-                "across all years. The goal: cover every day of the calendar (366 combinations)."
-            )
+            challenge_header(ch)
             cal_set = challenge_settings(
                 "cal", show=["start", "end"],
                 defaults={"start": dt.date(2020, 1, 1), "end": dt.date.today()},
@@ -1846,6 +1855,8 @@ with tab_challenges:
                     "Plays per date", min_value=1, max_value=10, value=3, step=1, key="calp_target",
                     help="A missing date is completed once it has this many plays in the challenge.",
                 )},
+                note="Track which **day-month combinations** you've ever logged a play on, "
+                "across all years. The goal: cover every day of the calendar (366 combinations).",
             )
             calp_target = cal_set["target"]
             with st.expander("📋 BGG post settings (No Date Without Play challenge)"):
@@ -1976,17 +1987,15 @@ with tab_challenges:
 
         # ── CENTURIES (Decades / Centuries / Millennia = Archaeologist), T26 ─────
         if ch == "centuries":
-            st.markdown("#### 🗂️ Centuries")
-            st.markdown(
-                "Play a game from every band of the BGG ranking in the period: **Centuries** "
-                "(1–100, 101–200, … down to rank 2000 by default), **Decades** (10-rank bands "
-                "in the top 100) or **Millennia** (1,001–2,000, 2,001–3,000, … and everything "
-                "deeper: the 🏺 Archaeologist challenge). Every band is listed, even with no "
-                "games in your scope. Played games you don't own count too."
-            )
+            challenge_header(ch)
             cen_set = challenge_settings(
                 "cen", show=["start", "end", "scope", "ranking", "exclusions"],
                 defaults={"scope": SCOPE_PLAYED}, games=coll,
+                note="Play a game from every band of the BGG ranking in the period: **Centuries** "
+                "(1–100, 101–200, … down to rank 2000 by default), **Decades** (10-rank bands "
+                "in the top 100) or **Millennia** (1,001–2,000, 2,001–3,000, … and everything "
+                "deeper: the 🏺 Archaeologist challenge). Every band is listed, even with no "
+                "games in your scope. Played games you don't own count too.",
             )
             c1, c2, c3 = st.columns(3)
             with c1:
@@ -2063,13 +2072,11 @@ with tab_challenges:
                     )
         # ── PLAY PURGE ────────────────────────────────────────────────────────
         if ch == "purge":
-            st.markdown("#### 🔥 Play Purge")
-            st.markdown(
-                "Find owned games not played since a cutoff date — "
-                "candidates to play again or to sell. Fetches your full play history."
-            )
+            challenge_header(ch)
             purge_set = challenge_settings(
                 "purge", show=["scope", "exclusions", "play_count"], games=coll,
+                note="Find owned games not played since a cutoff date — "
+                "candidates to play again or to sell. Fetches your full play history.",
             )
             c0, c1, c2 = st.columns(3)
             with c0:
@@ -2138,6 +2145,14 @@ with tab_challenges:
                         "Last played": pp_list["last_play"].dt.strftime("%Y-%m-%d").fillna("Never"),
                         "Played in the challenge": pp_list["played"].map({True: "✅", False: ""}),
                     })
+                    _goal = int(pp_goal) or -(-len(pp_list) // 2)
+                    _played = int(pp_list["played"].sum())
+                    metric_cards([
+                        ("Games on the list", len(pp_list)),
+                        ("Goal", _goal),
+                        (f"Played in {pp_start.year}", _played),
+                        ("Still to play", max(_goal - _played, 0)),
+                    ])
                     st.markdown(f"**{len(purge_candidates)} games** not played since {purge_cutoff} "
                                 f"(as of the challenge start, {pp_start}):")
                     st.dataframe(
@@ -2148,27 +2163,22 @@ with tab_challenges:
                     )
 
                     # BGG post: the same list
-                    _goal = int(pp_goal) or -(-len(pp_list) // 2)
                     _intro = pp_intro
-                    st.markdown(f"**Play or Purge {pp_start.year}:** {int(pp_list['played'].sum())} / {_goal} "
-                                f"of the {len(pp_list)} games on the list played.")
                     post_box(build_play_purge_post(pp_list, _goal, _intro),
                              f"play_purge_{pp_start.year}.txt", "pp_post")
 
         # ── FIVE AND DIME (T11, T12) ─────────────────────────────────────────
         if ch == "fivedimes":
-            st.markdown("#### 🎯 Five and Dime")
-            st.markdown(
-                "Bring your games up to **5** or **10** plays. "
-                "**Historical off:** counts plays between the start and end dates. "
-                "**Historical on:** shows which games *reached* 5 or 10 lifetime plays "
-                "during the period (games already there before the start don't count again)."
-            )
+            challenge_header(ch)
 
             fd_set = challenge_settings(
                 "fd", show=["start", "end", "historical", "scope", "exclusions", "play_count"],
                 defaults={"historical": True},  # lifetime version by default (Luis, 2026-11-29)
                 games=coll,
+                note="Bring your games up to **5** or **10** plays. "
+                "**Historical off:** counts plays between the start and end dates. "
+                "**Historical on:** shows which games *reached* 5 or 10 lifetime plays "
+                "during the period (games already there before the start don't count again).",
             )
             fd_targets = sorted(st.multiselect(
                 "Targets", [5, 10], default=[5, 10], key="fd_targets",
@@ -2376,14 +2386,14 @@ with tab_challenges:
 
         # ── PLAYED EACH YEAR ─────────────────────────────────────────────────
         if ch == "byyear":
-            st.markdown("#### 📊 Played Each Year")
-            st.markdown("How many times did you play each game, year by year?")
+            challenge_header(ch)
 
             py_set = challenge_settings(
                 "py", show=["start", "end", "scope", "exclusions"],
                 defaults={"start": dt.date(2020, 1, 1), "end": dt.date.today()},
                 labels={"start": "Start date", "end": "End date"},
                 games=coll,
+                note="How many times did you play each game, year by year?",
             )
             c1, c2, c3 = st.columns(3)
             with c1:
@@ -2483,6 +2493,14 @@ with tab_challenges:
                             _keep &= ~pivot["objectid"].astype(int).isin(_this_year)
                         pivot_display = pivot_display[_keep].sort_values(
                             ["Streak", "Years played"], ascending=False, kind="stable")
+                        _py_ids = set(pivot["objectid"].astype(int))
+                        metric_cards([
+                            ("Games played", len(_py_ids)),
+                            (f"Longest streak to {py_year - 1}", int(_streaks.reindex(list(_py_ids)).max())
+                             if _py_ids and _streaks.reindex(list(_py_ids)).notna().any() else 0),
+                            (f"Played in {py_year}", len(_py_ids & _this_year)),
+                            (f"Still to play in {py_year}", len(_py_ids - _this_year)),
+                        ])
                         st.caption(f"{len(pivot_display)} games"
                                    + (f" with a streak of {py_min_streak}+ years" if py_min_streak else "")
                                    + (f", not played yet in {py_year}" if py_not_yet else "") + ".")
@@ -2523,14 +2541,12 @@ with tab_challenges:
 
         # ── NxN (T13) ─────────────────────────────────────────────────────────
         if ch == "nxn":
-            st.markdown("#### 🔟 NxN")
-            st.markdown(
-                "Play **N different games N times each** during the period "
-                "(the classic 10x10 is 100 plays). Only plays between the start and end dates count."
-            )
+            challenge_header(ch)
             nxn_set = challenge_settings(
                 "nxn", show=["start", "end", "scope", "exclusions"],
                 defaults={"scope": SCOPE_PLAYED}, games=coll,
+                note="Play **N different games N times each** during the period "
+                "(the classic 10x10 is 100 plays). Only plays between the start and end dates count.",
             )
             nc1, nc2 = st.columns(2)
             with nc1:
@@ -2614,17 +2630,15 @@ with tab_challenges:
 
         # ── STAIRCASE (T14) ───────────────────────────────────────────────────
         if ch == "stair":
-            st.markdown("#### 🪜 Staircase")
-            st.markdown(
-                "Play game A once, game B twice, game C three times… up to N "
-                "(a size-10 staircase is 55 plays). Your first staircase must be at least 10 steps. "
-                "Created by Keith Koskie; see the "
-                "[post generator](https://github.com/vkkoskie/staircase-challenge)."
-            )
+            challenge_header(ch)
             sc_set = challenge_settings(
                 "sc", show=["start", "end", "historical", "scope", "exclusions"],
                 defaults={"scope": SCOPE_PLAYED}, games=coll,
                 labels={"historical": "Count historical plays (Lifetime Staircase)"},
+                note="Play game A once, game B twice, game C three times… up to N "
+                "(a size-10 staircase is 55 plays). Your first staircase must be at least 10 steps. "
+                "Created by Keith Koskie; see the "
+                "[post generator](https://github.com/vkkoskie/staircase-challenge).",
             )
             sc_life = bool(sc_set["historical"])
             c1, c2 = st.columns(2)
@@ -2784,17 +2798,15 @@ with tab_challenges:
 
         # ── H-INDEX (T15) ─────────────────────────────────────────────────────
         if ch == "hindex":
-            st.markdown("#### 📐 H-Index")
-            st.markdown(
-                "Your h-index is the largest **h** where your h-th most-played game has at least "
-                "**h** plays (23, 21, 18, 9, 3 → h = 4). Lifetime plays count by default."
-            )
+            challenge_header(ch)
             hi_set = challenge_settings(
                 "hi", show=["start", "end", "historical", "scope", "exclusions", "play_count"],
                 defaults={"historical": True, "scope": SCOPE_PLAYED},
                 labels={"start": "Challenge start date (for h at the start)",
                         "end": "Count plays up to"},
                 games=coll,
+                note="Your h-index is the largest **h** where your h-th most-played game has at least "
+                "**h** plays (23, 21, 18, 9, 3 → h = 4). Lifetime plays count by default.",
             )
             hi_target_in = int(st.number_input(
                 "Target h (0 = next level)", min_value=0, value=0, step=1, key="hi_target"
@@ -2896,13 +2908,7 @@ with tab_challenges:
 
         # ── DIVERSITY (T16) ───────────────────────────────────────────────────
         if ch == "diversity":
-            st.markdown("#### 🌈 Diversity")
-            st.markdown(
-                "Play as many **different** games as you can in the period. Base games count once "
-                "each; only plays in the period count, even if you join late. "
-                "**NTM** = new to me (first-ever play in the period), **Dusty** = not played in "
-                "the 3 years before the start."
-            )
+            challenge_header(ch)
             # Easy = different games in the same-length period just before the start, + 3
             _dv_ap = st.session_state.get("all_plays")
             _dv_start = st.session_state.get("dv_set_start", dt.date(dt.date.today().year, 1, 1))
@@ -2919,6 +2925,10 @@ with tab_challenges:
                 "dv", show=["start", "end", "difficulty"],
                 defaults={"difficulty": "Normal"}, levels=diversity_levels(_dv_prev),
                 typed_levels=["Easy"],
+                note="Play as many **different** games as you can in the period. Base games count once "
+                "each; only plays in the period count, even if you join late. "
+                "**NTM** = new to me (first-ever play in the period), **Dusty** = not played in "
+                "the 3 years before the start.",
             )
             if dv_set["difficulty"] == "Easy":
                 st.caption("Easy is 'as many as you can, plus 3': type your own target. Suggestion: "
@@ -3014,16 +3024,14 @@ with tab_challenges:
 
         # ── MAGIC NUMBER (T17) ────────────────────────────────────────────────
         if ch == "magic":
-            st.markdown("#### 🪄 Magic Number")
-            st.markdown(
-                "Your Magic Number is how many games you **own but have never played**. "
-                "The goal is to reach 0 at some point in the year, cut it by a checkpoint, "
-                "or play every game on a priority list. Expansions are left out."
-            )
+            challenge_header(ch)
             owned_mn = coll[coll["own"].fillna(False).astype(bool)].drop_duplicates("objectid")
             mn_set = challenge_settings(
                 "mn", show=["start", "end", "exclusions"],
                 labels={"end": "Count plays up to"}, games=owned_mn,
+                note="Your Magic Number is how many games you **own but have never played**. "
+                "The goal is to reach 0 at some point in the year, cut it by a checkpoint, "
+                "or play every game on a priority list. Expansions are left out.",
             )
             c1, c2 = st.columns(2)
             with c1:
@@ -3112,16 +3120,14 @@ with tab_challenges:
 
         # ── DEEP DIVE (T18) ───────────────────────────────────────────────────
         if ch == "deepdive":
-            st.markdown("#### 🤿 Deep Dive")
-            st.markdown(
-                "Get games to high **lifetime** play counts: **Quarter** = 25, **Century** = 100, "
-                "**Millennium** = 1000. A milestone counts in the period it's first reached, even if "
-                "most plays came earlier. **Zero to Hero** = reaching 100 plays in the same period "
-                "as the game's first-ever play (it's also a Quarter and a Century)."
-            )
+            challenge_header(ch)
             dd_set = challenge_settings(
                 "dd", show=["start", "end", "scope", "exclusions"],
                 defaults={"scope": SCOPE_PLAYED}, games=coll,
+                note="Get games to high **lifetime** play counts: **Quarter** = 25, **Century** = 100, "
+                "**Millennium** = 1000. A milestone counts in the period it's first reached, even if "
+                "most plays came earlier. **Zero to Hero** = reaching 100 plays in the same period "
+                "as the game's first-ever play (it's also a Quarter and a Century).",
             )
             c1, c2 = st.columns(2)
             with c1:
@@ -3218,14 +3224,12 @@ with tab_challenges:
 
         # ── EXPANSIONS (T19) ──────────────────────────────────────────────────
         if ch == "expansions":
-            st.markdown("#### 🧩 Expansions")
-            st.markdown(
-                "Get your owned expansions to the table: play the **base games that have at least "
-                "one expansion you own** during the period. The first load asks BGG which base game "
-                "each expansion belongs to (cached for an hour)."
-            )
+            challenge_header(ch)
             ex_set = challenge_settings(
                 "ex", show=["start", "end", "exclusions", "play_count"], games=coll,
+                note="Get your owned expansions to the table: play the **base games that have at least "
+                "one expansion you own** during the period. The first load asks BGG which base game "
+                "each expansion belongs to (cached for an hour).",
             )
             ex_require = st.checkbox(
                 "Only count a logged play of the expansion itself", value=False, key="ex_require",
@@ -3368,19 +3372,17 @@ with tab_challenges:
 
         # ── FAMILIES / CATEGORIES / MECHANICS (T22) ───────────────────────────
         if ch == "fcm":
-            st.markdown("#### 🧬 Families / Categories / Mechanics")
-            st.markdown(
-                "Three BGG geeklists with the same rules: play games from as many **families**, "
-                "**categories** or **mechanics** as you can this year. Each game counts for one "
-                "item only, and up to 3 games count per item. The level is the number of games "
-                "placed. Games are placed so that as many as possible count (a maximum matching); "
-                "among those placements, a game goes to the item with the fewest owned games."
-            )
+            challenge_header(ch)
             fcm_kind = st.radio("Type", list(FCM_KINDS), index=2, horizontal=True, key="fcm_kind")
             fcm_set = challenge_settings(
                 "fcm", show=["start", "end", "scope", "difficulty", "exclusions"],
                 defaults={"scope": SCOPE_OWNED}, levels=FCM_LEVELS,
                 labels={"difficulty": "Level (games placed)"}, games=coll,
+                note="Three BGG geeklists with the same rules: play games from as many **families**, "
+                "**categories** or **mechanics** as you can this year. Each game counts for one "
+                "item only, and up to 3 games count per item. The level is the number of games "
+                "placed. Games are placed so that as many as possible count (a maximum matching); "
+                "among those placements, a game goes to the item with the fewest owned games.",
             )
             c1, c2 = st.columns(2)
             with c1:
@@ -3475,15 +3477,13 @@ with tab_challenges:
 
         # ── THROUGH THE YEARS (T24) ────────────────────────────────────────────
         if ch == "tty":
-            st.markdown("#### 📆 Through the Years")
-            st.markdown(
-                "Play a game published in **every year** from a start year up to now. Expansions "
-                "count with their own year. A game counts with the year BGG lists for it (e.g. Ra: "
-                "1999). Played games you don't own count too."
-            )
+            challenge_header(ch)
             tty_set = challenge_settings(
                 "tty", show=["start", "end", "scope", "exclusions"],
                 defaults={"scope": SCOPE_PLAYED}, games=coll,
+                note="Play a game published in **every year** from a start year up to now. Expansions "
+                "count with their own year. A game counts with the year BGG lists for it (e.g. Ra: "
+                "1999). Played games you don't own count too.",
             )
             c1, c2, c3 = st.columns(3)
             with c1:
@@ -3551,15 +3551,13 @@ with tab_challenges:
 
         # ── OLD BUT GOOD (T25) ─────────────────────────────────────────────────
         if ch == "obg":
-            st.markdown("#### 🏛️ Old but Good")
-            st.markdown(
-                "Pick a cutoff year and play **different games published before it** during the "
-                "period. Digital plays count. Played games you don't own count too."
-            )
+            challenge_header(ch)
             obg_set = challenge_settings(
                 "obg", show=["start", "end", "scope", "difficulty", "exclusions"],
                 defaults={"scope": SCOPE_PLAYED, "difficulty": "Normal"},
                 levels=OLD_BUT_GOOD_LEVELS, games=coll,
+                note="Pick a cutoff year and play **different games published before it** during the "
+                "period. Digital plays count. Played games you don't own count too.",
             )
             obg_cut = st.number_input(
                 "Cutoff year (games published before it count)", min_value=1800,
@@ -3609,16 +3607,14 @@ with tab_challenges:
 
         # ── FAVORITE DESIGNER (T23) ───────────────────────────────────────────
         if ch == "fdz":
-            st.markdown("#### ✏️ Favorite Designer")
-            st.markdown(
-                "Choose favorite designers and play several **different games** by each in the "
-                "period (online, offline and solo all count). Either x games from each designer, "
-                "or all the games you own by them. Click **Load designers** first: it reads the "
-                "designers of the games in your scope from BGG."
-            )
+            challenge_header(ch)
             fdz_set = challenge_settings(
                 "fdz", show=["start", "end", "scope", "exclusions"],
                 defaults={"scope": SCOPE_PLAYED}, games=coll,
+                note="Choose favorite designers and play several **different games** by each in the "
+                "period (online, offline and solo all count). Either x games from each designer, "
+                "or all the games you own by them. Click **Load designers** first: it reads the "
+                "designers of the games in your scope from BGG.",
             )
             c1, c2 = st.columns(2)
             with c1:
