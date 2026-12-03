@@ -733,7 +733,7 @@ Intro, `[b]Progress: x/y[/b]`, then one row per game = symbols + TAB + extra inf
 2. Add it to `challenge_list.py`: an entry in `CHALLENGES` (emoji, name, one-line rule, widget-key
    prefixes), its id in one of the `CHALLENGE_KINDS` (Play-count · Variety · Collection health · Tools)
    and its Load button key in `LOAD_BUTTONS`. Then add an `if ch == "<id>":` block in
-   **TAB 4 — Challenges**: only the challenge picked in the Kind + Challenge selector runs.
+   **TAB 4 — Challenges**: only the challenge whose card is picked runs (cards are listed in `CHALLENGE_KINDS` order).
 3. Give every widget a unique `key=` that starts with one of the challenge's prefixes (`nxn_`, `sc_`,
    `hi_`, …): `keep_challenge_state()` uses them to hold its settings while another challenge is open.
 4. Follow the shared layout, in this order:

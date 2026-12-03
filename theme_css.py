@@ -2,7 +2,7 @@
 
 Streamlit's own widgets are themed in .streamlit/config.toml. This only styles
 what config can't reach: the score strip, circled numbers, tags, the note box,
-filled buttons, pill sub-tabs, the challenge picker and browser surfaces (selection, focus, scrollbars).
+filled buttons, pill sub-tabs, the challenge cards and browser surfaces (selection, focus, scrollbars).
 """
 
 
@@ -60,17 +60,39 @@ def theme_css(t: dict) -> str:
   .stTabs .stTabs [data-baseweb="tab-highlight"],
   .stTabs .stTabs [data-baseweb="tab-border"] {{ display: none; }}
 
-  /* Challenge picker's Kind switch: the chosen kind is filled, like the active pill. */
-  .stButtonGroup button[role="radio"] {{ min-height: 2.75rem; }}
-  .stButtonGroup button[role="radio"][aria-checked="true"] {{
-    background: {t["accent"]} !important; border-color: {t["accent"]} !important; color: {t["on_accent"]} !important;
+  /* Challenge picker: one radio group drawn as a grid of cards, 4 a row (2 on a phone).
+     The option's label is stretched over its card, so a click on the rule picks it too. */
+  .st-key-ch_pick [role="radiogroup"] {{
+    display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; width: 100%;
   }}
-  .stButtonGroup button[role="radio"][aria-checked="true"] p {{ color: inherit !important; font-weight: 700; }}
-  /* On a phone the four kinds sit in an even 2 x 2 grid instead of two ragged rows. */
+  .st-key-ch_pick [role="radiogroup"] > div {{
+    position: relative; margin: 0 !important; padding: 0.55rem 0.75rem 0.6rem;
+    border: 1px solid {t["hair"]}; border-radius: 6px; background: {t["panel"]};
+    transition: border-color 150ms ease-out, background 150ms ease-out;
+  }}
+  .st-key-ch_pick [role="radiogroup"] > div:hover {{ border-color: {t["accent"]}; }}
+  .st-key-ch_pick [data-testid="stRadioOption"] {{ position: static; margin: 0; padding: 0; min-height: 0; }}
+  .st-key-ch_pick [data-testid="stRadioOption"]::after {{
+    content: ""; position: absolute; inset: 0; border-radius: 6px; cursor: pointer;
+  }}
+  .st-key-ch_pick [data-testid="stRadioOption"] div:has(+ [data-testid="stMarkdownContainer"]) {{ display: none; }}
+  .st-key-ch_pick [data-testid="stRadioOption"] p {{ font-weight: 700; line-height: 1.3; }}
+  .st-key-ch_pick [data-testid="stRadioCaption"] {{ padding: 0.15rem 0 0 !important; margin: 0 !important; }}
+  .st-key-ch_pick [data-testid="stRadioCaption"] p {{ font-size: 0.85rem !important; line-height: 1.35; }}
+  .st-key-ch_pick [role="radiogroup"] > div[data-selected="true"] {{
+    background: {t["accent"]}; border-color: {t["accent"]};
+  }}
+  .st-key-ch_pick [role="radiogroup"] > div[data-selected="true"] p {{ color: {t["on_accent"]} !important; }}
+  .st-key-ch_pick [role="radiogroup"] > div:has(input:focus-visible) {{
+    outline: 2px solid {t["accent"]}; outline-offset: 2px;
+  }}
+  @media (max-width: 900px) {{
+    .st-key-ch_pick [role="radiogroup"] {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; }}
+  }}
   @media (max-width: 640px) {{
-    .stButtonGroup, .stElementContainer:has(> .stButtonGroup) {{ width: 100% !important; }}
-    .stButtonGroup [role="radiogroup"] {{ display: grid !important; grid-template-columns: 1fr 1fr; width: 100% !important; max-width: none !important; }}
-    .stButtonGroup [role="radiogroup"] button {{ width: 100%; margin: 0 !important; }}
+    .st-key-ch_pick [role="radiogroup"] > div {{ padding: 0.4rem 0.55rem 0.45rem; }}
+    .st-key-ch_pick [data-testid="stRadioOption"] p {{ font-size: 0.95rem; line-height: 1.25; }}
+    .st-key-ch_pick [data-testid="stRadioCaption"] p {{ font-size: 0.8rem !important; line-height: 1.3; }}
   }}
 
   /* Score strip: one boxed row of columns, like the totals line of a score pad. */

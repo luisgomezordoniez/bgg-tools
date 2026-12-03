@@ -3,8 +3,8 @@
 Plain data, so app.py and the tests share it. See CHALLENGES.md §3 for the kinds.
 """
 
-# id: (emoji, name, one-line rule, widget-key prefixes). The rule is the dropdown's
-# hint and the line under the challenge's title. The prefixes cover every widget
+# id: (emoji, name, one-line rule, widget-key prefixes). The rule is on the challenge's
+# card in the picker and the line under its title. The prefixes cover every widget
 # key the challenge draws, so keep_challenge_state() can hold them while hidden.
 CHALLENGES = {
     "nxn":        ("🔟", "NxN", "Play N different games N times each.", ("nxn_",)),
@@ -25,13 +25,14 @@ CHALLENGES = {
     "purge":      ("🔥", "Play Purge", "Play or let go of owned games you haven't played lately.", ("purge_", "pp_")),
     "byyear":     ("📊", "Played Each Year", "See which owned games you played in each year.", ("py_",)),
 }
+# The picker lists the cards in this order (kinds: CHALLENGES.md §3).
 CHALLENGE_KINDS = {
     "Play-count": ["nxn", "stair", "hindex", "fivedimes", "deepdive"],
     "Variety": ["diversity", "centuries", "tty", "obg", "fcm", "fdz", "expansions"],
     "Collection health": ["magic"],
     "Tools": ["calendar", "purge", "byyear"],
 }
-PICKER_KEYS = ("ch_kind", "ch_pick")
+PICKER_KEYS = ("ch_pick",)
 # Each challenge's Load button key.
 LOAD_BUTTONS = {
     "nxn": "btn_nxn", "stair": "btn_sc", "hindex": "btn_hi", "fivedimes": "btn_fd", "deepdive": "btn_dd",

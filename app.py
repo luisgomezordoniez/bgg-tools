@@ -371,7 +371,7 @@ def load_button(label: str, key: str) -> bool:
     return bool(st.session_state.get(LOADED_PREFIX + key))
 
 
-# ── Challenge selector (Kind + Challenge, CHALLENGES.md §3) ────────────────────
+# ── Challenge picker (a card per challenge, CHALLENGES.md §3) ──────────────────
 
 
 def challenge_title(cid: str) -> str:
@@ -388,25 +388,18 @@ def challenge_header(cid: str) -> None:
 
 
 def challenge_picker() -> str:
-    """Draw the Kind switch and the Challenge dropdown; return the picked challenge id.
+    """Draw every challenge as a card (emoji, name, one-line rule); return the picked id.
 
-    Only the picked challenge runs, so the page never shows a row of 16 tabs and
-    the other challenges cost nothing. Each kind remembers its last pick."""
-    ss = st.session_state
-    kinds = list(CHALLENGE_KINDS)
-    if ss.get("ch_kind") not in CHALLENGE_KINDS:
-        ss["ch_kind"] = kinds[0]
-    with st.container(border=True):  # Kind above Challenge: both fit a phone, nothing scrolls
-        kind = st.segmented_control("Kind", kinds, key="ch_kind", required=True)
-        ids = CHALLENGE_KINDS[kind]
-        if ss.get("ch_pick") not in ids:
-            ss["ch_pick"] = ss.get(f"_ch_last_{kind}", ids[0])
-        pick = st.selectbox(
-            "Challenge", ids, key="ch_pick",
-            format_func=lambda c: f"{challenge_title(c)} — {CHALLENGES[c][2].rstrip('.')}",
-        )
-    ss[f"_ch_last_{kind}"] = pick
-    return pick
+    One radio group styled as a grid (theme_css): 4 cards a row on a desktop, 2 on a
+    phone, nothing scrolls sideways, arrow keys move between cards. Only the picked
+    challenge runs, so the other fifteen cost nothing."""
+    ids = [c for group in CHALLENGE_KINDS.values() for c in group]  # listed by kind
+    if st.session_state.get("ch_pick") not in ids:
+        st.session_state["ch_pick"] = ids[0]
+    return st.radio(
+        "Challenge", ids, key="ch_pick", label_visibility="collapsed",
+        format_func=challenge_title, captions=[CHALLENGES[c][2] for c in ids],
+    )
 
 
 def keep_challenge_state(picked: str | None) -> None:
@@ -3729,4 +3722,3 @@ with tab_challenges:
                                 post_box(lambda fdz_intro: build_designer_post(fdz_prog, fdz_intro),
                                          f"favorite_designer_{fdz_set['start'].year}.txt", "fdz_post",
                                          settings=lambda: post_intro("fdz"))
-
