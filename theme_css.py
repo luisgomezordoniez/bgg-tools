@@ -46,6 +46,25 @@ def theme_css(t: dict) -> str:
   .stButton > button:active {{ transform: translateY(1px); }}
   .stButton > button:disabled {{ background: {t["empty"]}; border-color: {t["empty"]}; color: {t["subtext"]}; }}
 
+  /* The post's own actions: Copy post is the primary pen-blue button (copy_button.py);
+     Download .txt is an outlined secondary button under the post. */
+  .copy-post {{ display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; margin: 0.2rem 0 0.6rem; }}
+  .copy-post-btn {{
+    font: inherit; font-weight: 700; font-size: 1rem; min-height: 2.75rem; padding: 0.45rem 1.4rem;
+    background: {t["accent"]}; border: 1px solid {t["accent"]}; color: {t["on_accent"]};
+    border-radius: 0.25rem; cursor: pointer; transition: background 150ms ease-out;
+  }}
+  .copy-post-btn:hover {{ background: {t["accent_hover"]}; border-color: {t["accent_hover"]}; }}
+  .copy-post-btn:active {{ transform: translateY(1px); }}
+  .copy-post-btn.copied {{ background: {t["good"]}; border-color: {t["good"]}; }}
+  .copy-post-status {{ color: {t["subtext"]}; }}
+  .stDownloadButton > button[data-testid="stBaseButton-secondary"] {{
+    background: transparent; border: 1px solid {t["accent"]}; color: {t["accent"]};
+  }}
+  .stDownloadButton > button[data-testid="stBaseButton-secondary"]:hover {{
+    background: {t["panel"]}; border-color: {t["accent_hover"]}; color: {t["accent_hover"]};
+  }}
+
   /* Tabs inside a tab (Compatibility's charts) read as pills; the active one is filled. */
   .stTabs .stTabs [role="tablist"] {{
     gap: 0.45rem; padding: 0.15rem 0 0.6rem; flex-wrap: wrap !important; overflow: visible !important;

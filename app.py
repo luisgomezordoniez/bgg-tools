@@ -12,6 +12,7 @@ import plotly.graph_objects as go
 import datetime as dt
 from theme_css import theme_css
 from challenge_list import CHALLENGES, CHALLENGE_KINDS, PICKER_KEYS, challenge_of_key
+from copy_button import copy_button
 
 from bgg_api import (
     BGGError, BGGAuthError, get_xml as bgg_get_xml, parse_thing_links,
@@ -471,8 +472,8 @@ def keep_challenge_state(picked: str | None) -> None:
 # ── Shared challenge output helpers (CHALLENGES.md §6) ──────────────────────────
 def post_box(text, file_name: str, key: str, settings=None) -> None:
     """The BGG post expander, the last part of every challenge: the post's own
-    settings (``settings()`` draws them and returns their values), then the BBCode
-    with a copy button and a .txt download. ``text`` is the post, or a function
+    settings (``settings()`` draws them and returns their values), then a Copy post
+    button (copy_button.py), the BBCode, and a secondary .txt download. ``text`` is the post, or a function
     that builds it from the settings' values."""
     with st.expander("BGG post"):
         cfg = settings() if settings else None
@@ -481,13 +482,14 @@ def post_box(text, file_name: str, key: str, settings=None) -> None:
         if settings:
             st.divider()
         st.caption(
-            "Geeklist / forum text (BBCode). Copy it with the button in the box's "
-            "corner, paste it on BGG, then keep it up to date by hand."
+            "Geeklist / forum text (BBCode). Copy it, paste it on BGG, and come back "
+            "to copy it again when you want to update your post."
         )
-        st.code(text, language=None)
+        copy_button(text, key=f"{key}_copy")
+        st.code(text, language=None, wrap_lines=True)
         st.download_button(
             "Download .txt", text, file_name=file_name, mime="text/plain",
-            key=f"{key}_download", on_click="ignore",
+            key=f"{key}_download", on_click="ignore", type="secondary",
         )
 
 

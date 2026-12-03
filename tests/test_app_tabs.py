@@ -824,3 +824,15 @@ def test_done_line_is_text_not_an_alert(app):
     at = app
     click(at, "btn_mn")
     assert not at.main.success
+
+
+def test_bgg_post_has_copy_button_then_secondary_download(app):
+    """The BGG post leads with the Copy post button; Download .txt stays, as the secondary button."""
+    at = app
+    click(at, "btn_mn")
+    post = next(e for e in at.main.expander if e.label == "BGG post")
+    types = [getattr(e, "type", "") for e in _walk(post)]
+    assert "bidi_component" in types, types
+    assert types.index("bidi_component") < types.index("download_button")
+    dl = [e for e in _walk(post) if getattr(e, "type", "") == "download_button"]
+    assert dl and all(d.proto.type == "secondary" for d in dl)
