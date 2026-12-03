@@ -10,6 +10,7 @@ from scipy.stats import pearsonr
 import plotly.express as px
 import plotly.graph_objects as go
 import datetime as dt
+from theme_css import theme_css
 
 from bgg_api import (
     BGGError, BGGAuthError, get_xml as bgg_get_xml, parse_thing_links,
@@ -58,174 +59,54 @@ st.set_page_config(
 )
 
 # ── Theme ──────────────────────────────────────────────────────────────────────
+# "The Score Pad": progress kept the way a game table keeps score. Streamlit's own
+# widgets take their colours from .streamlit/config.toml ([theme.light] /
+# [theme.dark]); these palettes mirror it for the HTML and Plotly charts drawn
+# here. Roles:
+#   accent  pen blue — entries that count: primary buttons, in-target bars, done cells
+#   need    score red — only plays / games still needed
+#   friend  ochre — the second person in Compatibility
+#   empty   cells and bars that don't count (yet)
+#   rule    the score-box lines; head = header-cell fill
+#
+# Streamlit does not rerun the script when the visitor switches light/dark, so
+# nothing here may depend on the active mode: HTML colours are CSS light-dark()
+# pairs (INK) that the browser resolves from the .stApp color-scheme Streamlit
+# sets, and charts (THEME) use mid-tone colours that read on both grounds, on a
+# transparent background with Streamlit's own chart theme for text and grid.
+THEMES = {
+    "light": {
+        "bg": "#ffffff", "panel": "#e9eef4", "head": "#e9eef4",
+        "text": "#20242c", "subtext": "#4a5262",
+        "accent": "#2f5d8a", "accent_hover": "#244a6f", "on_accent": "#ffffff",
+        "need": "#c2372f", "friend": "#b7791f", "empty": "#d3d9e1",
+        "rule": "#20242c", "hair": "#c9d0da",
+        "good": "#2e7d4f", "warn": "#a65f00", "bad": "#c2372f",
+        "selection": "rgba(47,93,138,0.22)",
+    },
+    "dark": {
+        "bg": "#16191f", "panel": "#1f232b", "head": "#262b35",
+        "text": "#e9ecf1", "subtext": "#aab3c2",
+        "accent": "#7fa8d6", "accent_hover": "#a0c0e3", "on_accent": "#16191f",
+        "need": "#ef6b5e", "friend": "#e0b45c", "empty": "#3a414e",
+        "rule": "#6b7587", "hair": "#343a45",
+        "good": "#5fbf86", "warn": "#e0a24c", "bad": "#ef6b5e",
+        "selection": "rgba(127,168,214,0.30)",
+    },
+}
+INK = {k: f"light-dark({THEMES['light'][k]}, {THEMES['dark'][k]})" for k in THEMES["light"]}
+
+# Chart colours: one value for both modes (≥3:1 against #ffffff and #16191f).
 THEME = {
-    "bg":           "#0f0e11",
-    "sidebar_bg":   "#1a1820",
-    "card_bg":      "#1a1820",
-    "card_border":  "#2e2b36",
-    "text":         "#e8e3da",
-    "subtext":      "#888",
-    "accent":       "#c8a96e",
-    "tag_bg":       "#2e2b36",
-    "tag_text":     "#c8a96e",
-    "plot_bg":      "#1a1820",
-    "plot_paper":   "#0f0e11",
-    "plot_font":    "#e8e3da",
-    "banner_bg1":   "#1a1820",
-    "banner_bg2":   "#231f2e",
-    "banner_border":"#3a3550",
-    "banner_text":  "#c8c0b8",
-    "sidebar_text": "#e8e3da",
-    "sidebar_input_bg":   "#f4f1ec",
-    "sidebar_input_text": "#1a1820",
-    "metric_label": "#888",
-    "plotly_tmpl":  "plotly_dark",
-    "grid_color":   "rgba(255,255,255,0.08)",
-    "axis_color":   "#555",
-    "zero_color":   "#555",
+    "accent": "#4a7ab0", "need": "#d9534a", "friend": "#c08a2e",
+    "empty": "rgba(128,138,155,0.40)", "card_border": "rgba(128,138,155,0.40)",
+    "bg": "rgba(0,0,0,0)", "plot_bg": "rgba(0,0,0,0)", "plot_paper": "rgba(0,0,0,0)",
+    "plot_font": None, "plotly_tmpl": None,
+    "grid_color": "rgba(128,138,155,0.22)", "axis_color": "rgba(128,138,155,0.70)",
+    "zero_color": "rgba(128,138,155,0.70)",
 }
 
-# ── Custom CSS ─────────────────────────────────────────────────────────────────
-st.markdown(f"""
-<style>
-  @import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@400;700;900&family=DM+Sans:wght@400;500&display=swap');
-
-  html, body, [class*="css"] {{ font-family: 'DM Sans', sans-serif; }}
-  h1, h2, h3 {{ font-family: 'Fraunces', serif; }}
-  .stApp {{ background: {THEME["bg"]}; color: {THEME["text"]}; }}
-
-  /* Force main-area text colour in light mode */
-  .stApp p, .stApp li, .stApp span, .stApp label,
-  .stApp .stMarkdown, .stApp .stText,
-  [data-testid="stMarkdownContainer"] p,
-  [data-testid="stMarkdownContainer"] li,
-  [data-testid="stMarkdownContainer"] span {{
-    color: {THEME["text"]};
-  }}
-  h1, h2, h3, h4, h5, h6 {{
-    color: {THEME["text"]};
-  }}
-  /* Tab labels */
-  .stTabs [data-baseweb="tab"] {{
-    color: {THEME["text"]};
-  }}
-  /* Selectbox, multiselect, number input text */
-  .stSelectbox label, .stMultiSelect label,
-  .stNumberInput label, .stTextInput label,
-  .stDateInput label, .stSlider label,
-  .stCheckbox label, .stRadio label {{
-    color: {THEME["text"]} !important;
-  }}
-  /* Dataframe text */
-  [data-testid="stDataFrame"] * {{
-    color: {THEME["text"]};
-  }}
-  /* Caption / small text */
-  .stApp .stCaption, .stApp small {{
-    color: {THEME["subtext"]};
-  }}
-
-  /* Fix dark widget backgrounds in light mode */
-  .stMultiSelect [data-baseweb="select"] > div,
-  .stSelectbox [data-baseweb="select"] > div,
-  .stTextInput input, .stNumberInput input,
-  .stDateInput input {{
-    background-color: #1a1820 !important;
-    color: {THEME["text"]} !important;
-    border-color: {THEME["card_border"]} !important;
-  }}
-  /* Multiselect tags */
-  .stMultiSelect [data-baseweb="tag"] {{
-    background-color: {THEME["tag_bg"]} !important;
-    color: {THEME["tag_text"]} !important;
-  }}
-  /* Dataframe container background */
-  [data-testid="stDataFrame"] > div {{
-    background-color: #1a1820 !important;
-  }}
-
-  section[data-testid="stSidebar"] {{
-    background: {THEME["sidebar_bg"]};
-    border-right: 1px solid {THEME["card_border"]};
-    color: {THEME["sidebar_text"]};
-  }}
-  section[data-testid="stSidebar"] * {{
-    color: {THEME["sidebar_text"]} !important;
-  }}
-  section[data-testid="stSidebar"] input {{
-    background: rgba(255,255,255,0.15) !important;
-    color: {THEME["sidebar_text"]} !important;
-    border-color: rgba(255,255,255,0.3) !important;
-  }}
-  /* BGG username field: dark text on a solid light background so it stays
-     readable whatever the browser/OS theme (T01). */
-  section[data-testid="stSidebar"] .st-key-sb_username input {{
-    background: {THEME["sidebar_input_bg"]} !important;
-    color: {THEME["sidebar_input_text"]} !important;
-    caret-color: {THEME["sidebar_input_text"]} !important;
-    -webkit-text-fill-color: {THEME["sidebar_input_text"]} !important;
-  }}
-
-  .metric-card {{
-    background: {THEME["card_bg"]};
-    border: 1px solid {THEME["card_border"]};
-    border-radius: 12px;
-    padding: 1.2rem 1.5rem;
-    text-align: center;
-  }}
-  .metric-card .label {{
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: {THEME["metric_label"]};
-    margin-bottom: 0.3rem;
-  }}
-  .metric-card .value {{
-    font-family: 'Fraunces', serif;
-    font-size: 2rem;
-    font-weight: 700;
-    color: {THEME["accent"]};
-  }}
-
-  .game-thumb {{ border-radius: 8px; border: 2px solid {THEME["card_border"]}; max-width: 160px; }}
-
-  .tag {{
-    display: inline-block;
-    background: {THEME["tag_bg"]};
-    border-radius: 999px;
-    padding: 0.2rem 0.7rem;
-    font-size: 0.75rem;
-    margin: 2px;
-    color: {THEME["tag_text"]};
-    font-weight: 500;
-  }}
-
-  .stButton > button {{
-    background: {THEME["accent"]};
-    color: #0f0e11;
-    font-weight: 600;
-    border: none;
-    border-radius: 8px;
-    padding: 0.5rem 1.5rem;
-  }}
-  .stButton > button:hover {{ background: #d4ba85; }}
-
-  div[data-testid="stDataFrame"] {{ border-radius: 8px; overflow: hidden; }}
-
-  .mech-banner {{
-    background: linear-gradient(135deg, {THEME["banner_bg1"]} 0%, {THEME["banner_bg2"]} 100%);
-    border: 1px solid {THEME["banner_border"]};
-    border-left: 4px solid {THEME["accent"]};
-    border-radius: 10px;
-    padding: 1rem 1.4rem;
-    margin-bottom: 1.2rem;
-    font-size: 0.92rem;
-    color: {THEME["banner_text"]};
-    line-height: 1.6;
-  }}
-  .mech-banner strong {{ color: {THEME["accent"]}; }}
-</style>
-""", unsafe_allow_html=True)
+st.markdown(theme_css(INK), unsafe_allow_html=True)
 
 def _chart_axes(fig, xgrid=True, ygrid=True):
     """Apply consistent axis/grid styling that works in both light and dark mode."""
@@ -550,16 +431,54 @@ def bgg_url(objectids: pd.Series) -> pd.Series:
     return "https://boardgamegeek.com/boardgame/" + objectids.astype(int).astype(str)
 
 
-def metric_cards(items: list) -> None:
-    """A row of ``metric-card`` tiles from ``[(label, value), ...]``."""
-    cols = st.columns(len(items))
-    for col, (label, val) in zip(cols, items):
-        col.markdown(
-            f'<div class="metric-card"><div class="label">{label}</div>'
-            f'<div class="value">{val}</div></div>',
-            unsafe_allow_html=True,
-        )
-    st.markdown("")
+_NEED_WORDS = ("to go", "need", "missing", "left", "still to play", "not started", "first gap")
+
+
+def metric_cards(items: list, small: bool = False) -> None:
+    """One boxed score strip from ``[(label, value), ...]`` or ``(label, value, colour)``.
+
+    Values whose label says something is still needed ("Plays to go", "Bands left",
+    "Years missing" …) are written in score red; a third tuple item overrides the
+    colour. ``small`` sets the values at a smaller size for words (e.g. "Similar taste").
+    """
+    cells = []
+    for item in items:
+        label, val = item[0], item[1]
+        colour = item[2] if len(item) > 2 else None
+        cls = "value" + (" small" if small or len(str(val)) > 9 else "")
+        if colour is None and any(w in str(label).lower() for w in _NEED_WORDS):
+            cls += " need"
+        style = f' style="color:{colour}"' if colour else ""
+        cells.append(f'<div class="cell"><div class="label">{label}</div>'
+                     f'<div class="{cls}"{style}>{val}</div></div>')
+    st.markdown(f'<div class="score-strip" style="--n:{len(items)}">{"".join(cells)}</div>',
+                unsafe_allow_html=True)
+
+
+def score_table(df: pd.DataFrame, cols: list, name_col: str, need_col: str | None = None) -> None:
+    """A short "play next" list drawn as a ruled score-pad table.
+
+    ``cols`` is ``[(header, column), ...]``. The ``name_col`` cell links to the game's
+    BGG page (needs ``objectid``); ``need_col`` values are circled in red. Meant for
+    short lists (a handful of rows); long or sortable lists stay st.dataframe.
+    """
+    from html import escape
+    head = "".join(f'<th class="{"txt" if c == name_col else "num"}">{escape(h)}</th>' for h, c in cols)
+    rows = []
+    for _, r in df.iterrows():
+        tds = []
+        for _, c in cols:
+            v = r[c]
+            if c == name_col:
+                url = f"https://boardgamegeek.com/boardgame/{int(r['objectid'])}"
+                tds.append(f'<td class="txt"><a href="{url}" target="_blank" rel="noopener">{escape(str(v))}</a></td>')
+            elif c == need_col:
+                tds.append(f'<td class="num"><span class="ring">{v}</span></td>')
+            else:
+                tds.append(f'<td class="num">{escape(str(v))}</td>')
+        rows.append("<tr>" + "".join(tds) + "</tr>")
+    st.markdown(f'<table class="score-table"><thead><tr>{head}</tr></thead>'
+                f'<tbody>{"".join(rows)}</tbody></table>', unsafe_allow_html=True)
 
 
 def fd_level_summary(level, counts, custom_count, custom_mode, obsessed_all, historical):
@@ -592,7 +511,7 @@ def square_rows(rows: list, size: int = 18) -> None:
     Used by the NxN grid and the Staircase triangle.
     """
     def sq(on):
-        bg = THEME["accent"] if on else THEME["card_border"]
+        bg = INK["accent"] if on else INK["empty"]
         return (f'<span style="display:inline-block;width:{size}px;height:{size}px;'
                 f'margin:1px;border-radius:3px;background:{bg}"></span>')
     html = []
@@ -601,7 +520,7 @@ def square_rows(rows: list, size: int = 18) -> None:
         html.append(
             f'<div style="display:flex;align-items:center;gap:0.6rem;line-height:1">'
             f'<div style="white-space:nowrap">{cells}</div>'
-            f'<div style="color:{THEME["text"]};font-size:0.85rem">{label}</div></div>'
+            f'<div style="color:{INK["text"]};font-size:0.85rem">{label}</div></div>'
         )
     st.markdown("".join(html), unsafe_allow_html=True)
 
@@ -1109,33 +1028,40 @@ with st.sidebar:
         progress.progress(100, text="Done!")
         progress.empty()
 
+    # One status note: what was loaded, then the fine print.
+    _status, _fine = [], []
     if "collection" in st.session_state and not st.session_state["collection"].empty:
         df_s = st.session_state["collection"]
         owned = (df_s["status"] == "Owned").sum()
-        st.success(f"✅ {len(df_s)} items ({owned} owned)")
+        _status.append(f"✅ <b>{len(df_s):,}</b> items ({owned:,} owned)")
         n_exp = len(st.session_state.get("expansions", pd.DataFrame()))
         if n_exp:
-            st.caption(f"+ {n_exp} expansions (shown in the Collection tab)")
+            _fine.append(f"+ {n_exp} expansions (shown in the Collection tab)")
     if "all_plays" in st.session_state:
         np_ = len(st.session_state["all_plays"])
-        if np_:
-            st.success(f"🎮 {np_:,} plays")
-        else:
-            st.info("🎮 No plays logged on BGG for this user.")
+        _status.append(f"🎮 <b>{np_:,}</b> plays" if np_ else "🎮 No plays logged on BGG for this user.")
     _n_extra = len(st.session_state.get("played_extra_ids", ()))
     if _n_extra:
         _state = ("details loaded" if "played_extra" in st.session_state
                   else "details load when needed")
-        st.caption(f"+ {_n_extra} played games not in your collection — {_state}")
+        _fine.append(f"+ {_n_extra} played games not in your collection — {_state}")
     if "load_seconds" in st.session_state:
-        st.caption(f"Loaded in {st.session_state['load_seconds']:.1f} s")
+        _fine.append(f"Loaded in {st.session_state['load_seconds']:.1f} s")
+    if _status or _fine:
+        st.markdown(
+            '<div class="note-box status-note">'
+            + "".join(f'<div class="line">{s}</div>' for s in _status)
+            + "".join(f'<div class="fine">{s}</div>' for s in _fine)
+            + "</div>",
+            unsafe_allow_html=True,
+        )
 
     # ── Powered by BGG (required by XML API Terms of Use) ──
     st.markdown("---")
     st.markdown(
         '''<a href="https://boardgamegeek.com" target="_blank" rel="noopener">
         <img src="data:image/png;base64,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"
-             style="max-width:160px; opacity:0.9; display:block; margin:0 auto;">
+             class="bgg-logo" style="max-width:160px; display:block; margin:0 auto;">
         </a>''',
         unsafe_allow_html=True,
     )
@@ -1170,24 +1096,14 @@ with tab_collection:
             df = pd.concat([df, exp_df], ignore_index=True).sort_values("name").reset_index(drop=True)
 
         # ── Metrics ──
-        c1, c2, c3, c4 = st.columns(4)
         owned_n   = int((df["status"] == "Owned").sum())
         prev_n    = int((df["status"] == "Prev. owned").sum())
         total_pl  = int(df["numplays"].sum())
         avg_r     = df["rating"].mean()
-
-        for col, label, val in zip(
-            [c1, c2, c3, c4],
-            ["Games owned", "Previously owned", "Total plays", "Avg rating"],
-            [owned_n, prev_n, total_pl, f"{avg_r:.1f}" if pd.notna(avg_r) else "—"],
-        ):
-            col.markdown(
-                f'<div class="metric-card"><div class="label">{label}</div>'
-                f'<div class="value">{val}</div></div>',
-                unsafe_allow_html=True,
-            )
-
-        st.markdown("")
+        metric_cards([
+            ("Games owned", owned_n), ("Previously owned", prev_n),
+            ("Total plays", f"{total_pl:,}"), ("Avg rating", f"{avg_r:.1f}" if pd.notna(avg_r) else "—"),
+        ])
 
         # ── Filters & sort ──
         fc1, fc2, fc3, fc4 = st.columns([2, 2, 2, 2])
@@ -1261,7 +1177,7 @@ with tab_collection:
                 fig_hist = px.histogram(
                     rated_df, x="rating", nbins=18,
                     template=THEME["plotly_tmpl"],
-                    color_discrete_sequence=["#c8a96e"],
+                    color_discrete_sequence=[THEME["accent"]],
                 )
                 fig_hist.update_layout(
                     paper_bgcolor=THEME["plot_paper"], plot_bgcolor=THEME["plot_bg"],
@@ -1287,7 +1203,7 @@ with tab_collection:
                     top_played, x="numplays", y="name",
                     orientation="h", template=THEME["plotly_tmpl"],
                     color="numplays",
-                    color_continuous_scale=[[0, "#2e2b36"], [1, "#c8a96e"]],
+                    color_continuous_scale=[[0, THEME["empty"]], [1, THEME["accent"]]],
                 )
                 fig_plays.update_layout(
                     paper_bgcolor=THEME["plot_paper"], plot_bgcolor=THEME["plot_bg"],
@@ -1315,7 +1231,7 @@ with tab_collection:
                 owned_by_year, x="Year", y="Owned games",
                 template=THEME["plotly_tmpl"],
                 color="Owned games",
-                color_continuous_scale=[[0, "#2e2b36"], [1, "#c8a96e"]],
+                color_continuous_scale=[[0, THEME["empty"]], [1, THEME["accent"]]],
             )
             fig_year.update_layout(
                 paper_bgcolor=THEME["plot_paper"], plot_bgcolor=THEME["plot_bg"],
@@ -1396,36 +1312,27 @@ with tab_compat:
                     Thresholds calibrated on 297 real BGG user pairs:
                       median r = 0.16, p90 = 0.35, max observed = 0.59
                     """
-                    if r is None:       return "N/A", "#888"
-                    if r < 0.00:        return "🔴 Very different taste",  "#e05c5c"
-                    if r < 0.15:        return "🟠 Little overlap",         "#e08c3c"
-                    if r < 0.30:        return "🟡 Some common taste",      "#c8a96e"
-                    if r < 0.45:        return "🟢 Similar taste",          "#5bb55b"
-                    return              "🌟 Very similar taste",            "#c8a96e"
+                    if r is None:       return "N/A", INK["subtext"]
+                    if r < 0.00:        return "🔴 Very different taste",  INK["bad"]
+                    if r < 0.15:        return "🟠 Little overlap",         INK["warn"]
+                    if r < 0.30:        return "🟡 Some common taste",      INK["text"]
+                    if r < 0.45:        return "🟢 Similar taste",          INK["good"]
+                    return              "🌟 Very similar taste",            INK["good"]
 
                 r_label, r_color = corr_label(r_corr)
                 r_display = f"{r_corr:.2f}" if r_corr is not None else "N/A"
                 p_display = f"{p_corr:.2f}" if p_corr is not None else "N/A"
 
                 # ── Summary cards ──
-                st.markdown("")
                 _base_cards = [
-                    ("Games in common",     len(inner),    THEME["accent"]),
-                    ("Games owned by both", len(both_owned), THEME["accent"]),
+                    ("Games in common",     len(inner),    INK["text"]),
+                    ("Games owned by both", len(both_owned), INK["text"]),
                     ("Rating correlation",  r_display,     r_color),
                     ("Taste match",         r_label,       r_color),
                 ]
                 if show_plays:
-                    _base_cards.insert(3, ("Plays correlation", p_display, THEME["accent"]))
-                _card_cols = st.columns(len(_base_cards))
-                for col, (label, val, color) in zip(_card_cols, _base_cards):
-                    col.markdown(
-                        f'<div class="metric-card"><div class="label">{label}</div>'
-                        f'<div class="value" style="color:{color};font-size:1.3rem">{val}</div></div>',
-                        unsafe_allow_html=True,
-                    )
-
-                st.markdown("")
+                    _base_cards.insert(3, ("Plays correlation", p_display, INK["text"]))
+                metric_cards(_base_cards, small=True)
 
                 # ── Charts ──
                 if not inner.empty:
@@ -1453,12 +1360,12 @@ with tab_compat:
                             fig_dist = go.Figure()
                             fig_dist.add_trace(go.Bar(
                                 x=list(range(1,11)), y=dist_a_pct.values,
-                                name=user_a, marker_color="#c8a96e", opacity=0.85,
+                                name=user_a, marker_color=THEME["accent"], opacity=0.85,
                                 hovertemplate="Rating %{x}: %{y:.1f}%<extra>" + user_a + "</extra>",
                             ))
                             fig_dist.add_trace(go.Bar(
                                 x=list(range(1,11)), y=dist_b_pct.values,
-                                name=friend_user, marker_color="#5b8ef5", opacity=0.85,
+                                name=friend_user, marker_color=THEME["friend"], opacity=0.85,
                                 hovertemplate="Rating %{x}: %{y:.1f}%<extra>" + friend_user + "</extra>",
                             ))
                             fig_dist.update_layout(
@@ -1512,7 +1419,7 @@ with tab_compat:
                                     y=list(range(1,11)),
                                     text=hover.values,
                                     texttemplate="%{text}",
-                                    colorscale=[[0,"#1a1820"],[0.01,"#2e2b36"],[1,"#c8a96e"]],
+                                    colorscale=[[0,THEME["bg"]],[0.01,THEME["empty"]],[1,THEME["accent"]]],
                                     showscale=False,
                                     hovertemplate=(
                                         f"{user_a}: %{{x}}<br>"
@@ -1523,7 +1430,7 @@ with tab_compat:
                                 # Diagonal guide
                                 fig_heat.add_shape(
                                     type="line", x0=0.5, x1=10.5, y0=0.5, y1=10.5,
-                                    line=dict(color="#555", dash="dot", width=1)
+                                    line=dict(color=THEME["axis_color"], dash="dot", width=1)
                                 )
                                 fig_heat.update_layout(
                                     template=THEME["plotly_tmpl"],
@@ -1558,17 +1465,17 @@ with tab_compat:
                             fig_plays = go.Figure()
                             fig_plays.add_trace(go.Bar(
                                 name=user_a, y=top25["name"], x=top25["norm_a"],
-                                orientation="h", marker_color="#c8a96e",
+                                orientation="h", marker_color=THEME["accent"],
                                 customdata=top25["numplays_a"],
                                 hovertemplate="%{y}: %{customdata} plays<extra>" + user_a + "</extra>",
                             ))
                             fig_plays.add_trace(go.Bar(
                                 name=friend_user, y=top25["name"], x=top25["norm_b"],
-                                orientation="h", marker_color="#5b8ef5",
+                                orientation="h", marker_color=THEME["friend"],
                                 customdata=top25["numplays_b"],
                                 hovertemplate="%{y}: %{customdata} plays<extra>" + friend_user + "</extra>",
                             ))
-                            fig_plays.add_vline(x=0, line_color="#555", line_width=1)
+                            fig_plays.add_vline(x=0, line_color=THEME["axis_color"], line_width=1)
                             fig_plays.update_layout(
                                 barmode="overlay",
                                 template=THEME["plotly_tmpl"],
@@ -1580,7 +1487,7 @@ with tab_compat:
                                 xaxis=dict(
                                     tickformat=".0%", tickvals=[-1,-0.5,0,0.5,1],
                                     ticktext=[f"← {friend_user}","50%","Equal","50%",f"{user_a} →"],
-                                    zeroline=True, zerolinecolor="#555",
+                                    zeroline=True, zerolinecolor=THEME["axis_color"],
                                 ),
                                 yaxis_title="",
                                 legend=dict(orientation="h", y=1.05),
@@ -1653,7 +1560,7 @@ with tab_mechanics:
 
     # Onboarding banner
     st.markdown("""
-    <div class="mech-banner">
+    <div class="note-box">
       <strong>How it works:</strong> Pick a game you've played or want to explore.
       The app finds all other games in your collection that share its mechanics —
       so if you enjoyed the <em>hand management</em> in Terraforming Mars, you can
@@ -1846,7 +1753,7 @@ with tab_mechanics:
                             orientation="h", template=THEME["plotly_tmpl"],
                             title="How many of your games share each mechanic",
                             color="Games sharing mechanic",
-                            color_continuous_scale=[[0,"#2e2b36"],[1,"#c8a96e"]],
+                            color_continuous_scale=[[0,THEME["empty"]],[1,THEME["accent"]]],
                         )
                         fig_m.update_layout(
                             paper_bgcolor=THEME["plot_paper"], plot_bgcolor=THEME["plot_bg"],
@@ -1982,19 +1889,11 @@ with tab_challenges:
                         days_missing  = 366 - days_covered
                         total_plays_n = int(plays_df.shape[0])
 
-                        m1, m2, m3 = st.columns(3)
-                        for col, label, val in zip(
-                            [m1, m2, m3],
-                            ["Days covered", "Days missing", "Total plays fetched"],
-                            [f"{days_covered} / 366", days_missing, total_plays_n],
-                        ):
-                            col.markdown(
-                                f'<div class="metric-card"><div class="label">{label}</div>'
-                                f'<div class="value">{val}</div></div>',
-                                unsafe_allow_html=True,
-                            )
-
-                        st.markdown("")
+                        metric_cards([
+                            ("Days covered", f"{days_covered} / 366"),
+                            ("Days missing", days_missing),
+                            ("Total plays fetched", f"{total_plays_n:,}"),
+                        ])
 
                         # Calendar heatmap: x = day-of-month, y = month (inverted)
                         fig_cal = px.scatter(
@@ -2002,7 +1901,7 @@ with tab_challenges:
                             x="day", y="month",
                             color="total_plays",
                             hover_data={"label": True, "total_plays": True, "day": False, "month": False},
-                            color_continuous_scale=[[0,"#2e2b36"],[0.01,"#5b4a2e"],[1,"#c8a96e"]],
+                            color_continuous_scale=[[0,THEME["empty"]],[0.01,THEME["empty"]],[1,THEME["accent"]]],
                             template=THEME["plotly_tmpl"],
                         )
                         fig_cal.update_traces(
@@ -2119,7 +2018,7 @@ with tab_challenges:
                     fig_cent = px.bar(
                         cen_tbl, x="Rank band", y="Played", hover_data={"Games played": True},
                         template=THEME["plotly_tmpl"], color="Played",
-                        color_continuous_scale=[[0, "#2e2b36"], [1, "#c8a96e"]],
+                        color_continuous_scale=[[0, THEME["empty"]], [1, THEME["accent"]]],
                     )
                     fig_cent.update_layout(
                         paper_bgcolor=THEME["plot_paper"], plot_bgcolor=THEME["plot_bg"],
@@ -2396,7 +2295,7 @@ with tab_challenges:
                             labels=["Completed", "In progress", "Not started"],
                             values=[completed, in_progress, not_started],
                             hole=0.6,
-                            marker_colors=[THEME["accent"], "#5b8ef5", THEME["card_border"]],
+                            marker_colors=[THEME["accent"], THEME["friend"], THEME["card_border"]],
                             textinfo="label+percent",
                         ))
                         fig_donut.update_layout(
@@ -2577,7 +2476,7 @@ with tab_challenges:
                             games_per_year, x="Year", y="Distinct games played",
                             template=THEME["plotly_tmpl"],
                             color="Distinct games played",
-                            color_continuous_scale=[[0,"#2e2b36"],[1,"#c8a96e"]],
+                            color_continuous_scale=[[0,THEME["empty"]],[1,THEME["accent"]]],
                             title="Distinct games played per year",
                         )
                         fig_py.update_layout(
@@ -2931,11 +2830,9 @@ with tab_challenges:
                     if todo.empty:
                         st.caption("Nothing left to play for this target.")
                     else:
-                        show = todo.assign(bgg_url=bgg_url(todo["objectid"]))[
-                            ["rank", "bgg_url", "name", "plays", "needed"]]
-                        show.columns = ["Rank", "BGG", "Game", "Plays", "Plays needed"]
-                        st.dataframe(show, width="stretch", hide_index=True,
-                                     column_config={"BGG": LINK_COL})
+                        score_table(todo, [("Rank", "rank"), ("Game", "name"),
+                                           ("Plays", "plays"), ("Plays needed", "needed")],
+                                    name_col="name", need_col="needed")
 
                     # Plays by rank, with the line y = rank
                     ranked = now_c.sort_values(ascending=False)
@@ -2953,7 +2850,7 @@ with tab_challenges:
                     )
                     fig_hi.add_scatter(
                         x=chart["rank"], y=chart["rank"], mode="lines", name="y = rank",
-                        line=dict(color="#5b8ef5", dash="dash"),
+                        line=dict(color=THEME["axis_color"], dash="dot", width=2),
                     )
                     fig_hi.update_layout(
                         template=THEME["plotly_tmpl"], paper_bgcolor=THEME["plot_paper"],
@@ -2961,7 +2858,7 @@ with tab_challenges:
                         margin=dict(t=30, b=40), xaxis_title="Rank", yaxis_title="Plays",
                         yaxis_range=[0, max(int(chart["plays"].head(1).max() if len(chart) else 1),
                                             len(chart)) * 1.05 if len(chart) else 1],
-                        showlegend=False, title="Plays by rank (gold bars count towards h)",
+                        showlegend=False, title="Plays by rank (blue bars count towards h)",
                     )
                     _chart_axes(fig_hi)
                     st.plotly_chart(fig_hi, width="stretch")
@@ -3059,7 +2956,7 @@ with tab_challenges:
                             x=cum["date"], y=cum["distinct"], mode="lines", line_shape="hv",
                             line=dict(color=THEME["accent"]), name="Different games",
                         )
-                        fig_dv.add_hline(y=target, line=dict(color="#5b8ef5", dash="dash"),
+                        fig_dv.add_hline(y=target, line=dict(color=THEME["need"], dash="dash"),
                                          annotation_text=f"Target {target}")
                         fig_dv.update_layout(
                             template=THEME["plotly_tmpl"], paper_bgcolor=THEME["plot_paper"],
