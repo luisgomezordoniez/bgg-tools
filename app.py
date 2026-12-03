@@ -11,6 +11,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import datetime as dt
 from theme_css import theme_css
+from challenge_list import CHALLENGES, CHALLENGE_KINDS, PICKER_KEYS
 
 from bgg_api import (
     BGGError, BGGAuthError, get_xml as bgg_get_xml, parse_thing_links,
@@ -303,15 +304,15 @@ except ImportError:  # older Streamlit
 
 @contextlib.contextmanager
 def tab_guard(name: str):
-    """Run one Challenges sub-tab. st.tabs runs every tab on each rerun, so an
-    exception in one would stop the whole page; this shows it in that tab instead."""
+    """Run the picked challenge. An exception in it shows as an error in its place,
+    with the details in an expander, instead of Streamlit's raw traceback."""
     try:
         yield
     except (RerunException, StopException):
         raise
     except Exception as e:  # noqa: BLE001 — shown to the user, the rest of the page goes on
         st.error(f"⚠️ {name} hit an error and stopped: {type(e).__name__}: {e}. "
-                 "The other tabs still work.")
+                 "Pick another challenge or tab: they still work.")
         with st.expander("Details"):
             st.exception(e)
 
@@ -351,6 +352,52 @@ def load_button(label: str, key: str) -> bool:
     if st.button(label, key=key):
         st.session_state[LOADED_PREFIX + key] = True
     return bool(st.session_state.get(LOADED_PREFIX + key))
+
+
+# ── Challenge selector (Kind + Challenge, CHALLENGES.md §3) ────────────────────
+
+
+def challenge_title(cid: str) -> str:
+    """The challenge's heading, e.g. "📐 H-Index"."""
+    return f"{CHALLENGES[cid][0]} {CHALLENGES[cid][1]}"
+
+
+def challenge_picker() -> str:
+    """Draw the Kind switch and the Challenge dropdown; return the picked challenge id.
+
+    Only the picked challenge runs, so the page never shows a row of 16 tabs and
+    the other challenges cost nothing. Each kind remembers its last pick."""
+    ss = st.session_state
+    kinds = list(CHALLENGE_KINDS)
+    if ss.get("ch_kind") not in CHALLENGE_KINDS:
+        ss["ch_kind"] = kinds[0]
+    with st.container(border=True):  # Kind above Challenge: both fit a phone, nothing scrolls
+        kind = st.segmented_control("Kind", kinds, key="ch_kind", required=True)
+        ids = CHALLENGE_KINDS[kind]
+        if ss.get("ch_pick") not in ids:
+            ss["ch_pick"] = ss.get(f"_ch_last_{kind}", ids[0])
+        pick = st.selectbox(
+            "Challenge", ids, key="ch_pick",
+            format_func=lambda c: f"{challenge_title(c)} — {CHALLENGES[c][2].rstrip('.')}",
+        )
+    ss[f"_ch_last_{kind}"] = pick
+    return pick
+
+
+def keep_challenge_state(picked: str | None) -> None:
+    """Hold the widget values of the challenges that aren't drawn this run.
+
+    Streamlit drops a keyed widget's value when the widget isn't drawn, so without
+    this, opening NxN and coming back would reset H-Index's settings. Writing each
+    hidden value back to session_state keeps it (Streamlit's documented way).
+    Download buttons can't be written; they hold no setting anyway."""
+    ss = st.session_state
+    hidden = tuple(p for cid, c in CHALLENGES.items() if cid != picked for p in c[3])
+    if picked is None:
+        hidden += PICKER_KEYS
+    for k in list(ss.keys()):
+        if isinstance(k, str) and k.startswith(hidden) and not k.endswith("_download"):
+            ss[k] = ss[k]
 
 
 # ── Shared challenge output helpers (CHALLENGES.md §6) ──────────────────────────
@@ -1775,36 +1822,17 @@ with tab_challenges:
 
     if "collection" not in st.session_state or st.session_state["collection"].empty:
         st.info("Load your collection first via the sidebar.")
-    else:
+        keep_challenge_state(None)
+        st.stop()  # the Challenges tab is the last thing on the page
+    ch = challenge_picker()
+    keep_challenge_state(ch)
+    with tab_guard(CHALLENGES[ch][1]):
         coll = st.session_state["collection"]
         username_ch = st.session_state.get("username", "")
 
-        (
-            sub_calendar, sub_centuries,
-            sub_purge, sub_fivedimes, sub_byyear,
-            sub_nxn, sub_stair, sub_hindex, sub_diversity, sub_magic, sub_deepdive,
-            sub_expansions, sub_fcm, sub_tty, sub_obg, sub_fdz,
-        ) = st.tabs([
-            "📅 No Date Without Play",
-            "🗂️ Centuries",
-            "🔥 Play Purge",
-            "🎯 Five and Dime",
-            "📊 Played Each Year",
-            "🔟 NxN",
-            "🪜 Staircase",
-            "📐 H-Index",
-            "🌈 Diversity",
-            "🪄 Magic Number",
-            "🤿 Deep Dive",
-            "🧩 Expansions",
-            "🧬 Families / Categories / Mechanics",
-            "📆 Through the Years",
-            "🏛️ Old but Good",
-            "✏️ Favorite Designer",
-        ])
 
         # ── PLAY CALENDAR ─────────────────────────────────────────────────────
-        with sub_calendar, tab_guard("No Date Without Play"):
+        if ch == "calendar":
             st.markdown("#### 📅 No Date Without Play")
             st.markdown(
                 "Track which **day-month combinations** you've ever logged a play on, "
@@ -1947,7 +1975,7 @@ with tab_challenges:
                     )
 
         # ── CENTURIES (Decades / Centuries / Millennia = Archaeologist), T26 ─────
-        with sub_centuries, tab_guard("Centuries"):
+        if ch == "centuries":
             st.markdown("#### 🗂️ Centuries")
             st.markdown(
                 "Play a game from every band of the BGG ranking in the period: **Centuries** "
@@ -2034,7 +2062,7 @@ with tab_challenges:
                         f"_{cen_set['start'].year}.txt", "cen_post",
                     )
         # ── PLAY PURGE ────────────────────────────────────────────────────────
-        with sub_purge, tab_guard("Play Purge"):
+        if ch == "purge":
             st.markdown("#### 🔥 Play Purge")
             st.markdown(
                 "Find owned games not played since a cutoff date — "
@@ -2128,7 +2156,7 @@ with tab_challenges:
                              f"play_purge_{pp_start.year}.txt", "pp_post")
 
         # ── FIVE AND DIME (T11, T12) ─────────────────────────────────────────
-        with sub_fivedimes, tab_guard("Five and Dime"):
+        if ch == "fivedimes":
             st.markdown("#### 🎯 Five and Dime")
             st.markdown(
                 "Bring your games up to **5** or **10** plays. "
@@ -2347,7 +2375,7 @@ with tab_challenges:
                         )
 
         # ── PLAYED EACH YEAR ─────────────────────────────────────────────────
-        with sub_byyear, tab_guard("Played Each Year"):
+        if ch == "byyear":
             st.markdown("#### 📊 Played Each Year")
             st.markdown("How many times did you play each game, year by year?")
 
@@ -2494,7 +2522,7 @@ with tab_challenges:
                             f"played_each_year_{py_year}.txt", "py_post")
 
         # ── NxN (T13) ─────────────────────────────────────────────────────────
-        with sub_nxn, tab_guard("NxN"):
+        if ch == "nxn":
             st.markdown("#### 🔟 NxN")
             st.markdown(
                 "Play **N different games N times each** during the period "
@@ -2585,7 +2613,7 @@ with tab_challenges:
                              f"nxn_{nxn_n}x{nxn_n}_{nxn_set['start'].year}.txt", "nxn_post")
 
         # ── STAIRCASE (T14) ───────────────────────────────────────────────────
-        with sub_stair, tab_guard("Staircase"):
+        if ch == "stair":
             st.markdown("#### 🪜 Staircase")
             st.markdown(
                 "Play game A once, game B twice, game C three times… up to N "
@@ -2755,7 +2783,7 @@ with tab_challenges:
                              f"staircase_{sc_n}_{sc_set['start'].year}.txt", "sc_post")
 
         # ── H-INDEX (T15) ─────────────────────────────────────────────────────
-        with sub_hindex, tab_guard("H-Index"):
+        if ch == "hindex":
             st.markdown("#### 📐 H-Index")
             st.markdown(
                 "Your h-index is the largest **h** where your h-th most-played game has at least "
@@ -2867,7 +2895,7 @@ with tab_challenges:
                              f"h_index_{hi_target}_{hi_set['end'].year}.txt", "hi_post")
 
         # ── DIVERSITY (T16) ───────────────────────────────────────────────────
-        with sub_diversity, tab_guard("Diversity"):
+        if ch == "diversity":
             st.markdown("#### 🌈 Diversity")
             st.markdown(
                 "Play as many **different** games as you can in the period. Base games count once "
@@ -2985,7 +3013,7 @@ with tab_challenges:
                              f"diversity_{dv_set['start'].year}.txt", "dv_post")
 
         # ── MAGIC NUMBER (T17) ────────────────────────────────────────────────
-        with sub_magic, tab_guard("Magic Number"):
+        if ch == "magic":
             st.markdown("#### 🪄 Magic Number")
             st.markdown(
                 "Your Magic Number is how many games you **own but have never played**. "
@@ -3083,7 +3111,7 @@ with tab_challenges:
                         f"magic_number_{mn_set['start'].year}.txt", "mn_post")
 
         # ── DEEP DIVE (T18) ───────────────────────────────────────────────────
-        with sub_deepdive, tab_guard("Deep Dive"):
+        if ch == "deepdive":
             st.markdown("#### 🤿 Deep Dive")
             st.markdown(
                 "Get games to high **lifetime** play counts: **Quarter** = 25, **Century** = 100, "
@@ -3189,7 +3217,7 @@ with tab_challenges:
                                      column_config={"BGG": LINK_COL})
 
         # ── EXPANSIONS (T19) ──────────────────────────────────────────────────
-        with sub_expansions, tab_guard("Expansions"):
+        if ch == "expansions":
             st.markdown("#### 🧩 Expansions")
             st.markdown(
                 "Get your owned expansions to the table: play the **base games that have at least "
@@ -3339,7 +3367,7 @@ with tab_challenges:
                         )
 
         # ── FAMILIES / CATEGORIES / MECHANICS (T22) ───────────────────────────
-        with sub_fcm, tab_guard("Families / Categories / Mechanics"):
+        if ch == "fcm":
             st.markdown("#### 🧬 Families / Categories / Mechanics")
             st.markdown(
                 "Three BGG geeklists with the same rules: play games from as many **families**, "
@@ -3446,7 +3474,7 @@ with tab_challenges:
                                  f"{_word}_{fcm_set['start'].year}.txt", "fcm_post")
 
         # ── THROUGH THE YEARS (T24) ────────────────────────────────────────────
-        with sub_tty, tab_guard("Through the Years"):
+        if ch == "tty":
             st.markdown("#### 📆 Through the Years")
             st.markdown(
                 "Play a game published in **every year** from a start year up to now. Expansions "
@@ -3522,7 +3550,7 @@ with tab_challenges:
                              f"through_the_years_{tty_set['start'].year}.txt", "tty_post")
 
         # ── OLD BUT GOOD (T25) ─────────────────────────────────────────────────
-        with sub_obg, tab_guard("Old but Good"):
+        if ch == "obg":
             st.markdown("#### 🏛️ Old but Good")
             st.markdown(
                 "Pick a cutoff year and play **different games published before it** during the "
@@ -3580,7 +3608,7 @@ with tab_challenges:
                              f"old_but_good_{obg_set['start'].year}.txt", "obg_post")
 
         # ── FAVORITE DESIGNER (T23) ───────────────────────────────────────────
-        with sub_fdz, tab_guard("Favorite Designer"):
+        if ch == "fdz":
             st.markdown("#### ✏️ Favorite Designer")
             st.markdown(
                 "Choose favorite designers and play several **different games** by each in the "

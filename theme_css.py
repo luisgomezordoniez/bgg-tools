@@ -2,7 +2,7 @@
 
 Streamlit's own widgets are themed in .streamlit/config.toml. This only styles
 what config can't reach: the score strip, circled numbers, tags, the note box,
-filled buttons, pill sub-tabs and browser surfaces (selection, focus, scrollbars).
+filled buttons, pill sub-tabs, the challenge picker and browser surfaces (selection, focus, scrollbars).
 """
 
 
@@ -34,7 +34,7 @@ def theme_css(t: dict) -> str:
   .stButton > button:active {{ transform: translateY(1px); }}
   .stButton > button:disabled {{ background: {t["empty"]}; border-color: {t["empty"]}; color: {t["subtext"]}; }}
 
-  /* Challenge sub-tabs (tabs inside tabs) read as pills; the active one is filled. */
+  /* Tabs inside a tab (Compatibility's charts) read as pills; the active one is filled. */
   .stTabs .stTabs [role="tablist"] {{
     gap: 0.45rem; padding: 0.15rem 0 0.6rem; flex-wrap: wrap !important; overflow: visible !important;
     border-bottom: 0 !important;
@@ -52,13 +52,26 @@ def theme_css(t: dict) -> str:
   }}
   .stTabs .stTabs [role="tablist"] .react-aria-SelectionIndicator,
   .stTabs .stTabs div:has([role="tablist"])::after {{ display: none !important; }}
-  /* On a phone, 16 wrapped pills fill a screen: keep them on one scrolling row. */
+  /* On a phone, keep pills on one row that scrolls sideways rather than wrapping. */
   @media (max-width: 640px) {{
     .stTabs .stTabs [role="tablist"] {{ flex-wrap: nowrap !important; overflow-x: auto !important; }}
     .stTabs .stTabs [role="tablist"] [data-testid="stTab"] {{ flex: 0 0 auto; }}
   }}
   .stTabs .stTabs [data-baseweb="tab-highlight"],
   .stTabs .stTabs [data-baseweb="tab-border"] {{ display: none; }}
+
+  /* Challenge picker's Kind switch: the chosen kind is filled, like the active pill. */
+  .stButtonGroup button[role="radio"] {{ min-height: 2.75rem; }}
+  .stButtonGroup button[role="radio"][aria-checked="true"] {{
+    background: {t["accent"]} !important; border-color: {t["accent"]} !important; color: {t["on_accent"]} !important;
+  }}
+  .stButtonGroup button[role="radio"][aria-checked="true"] p {{ color: inherit !important; font-weight: 700; }}
+  /* On a phone the four kinds sit in an even 2 x 2 grid instead of two ragged rows. */
+  @media (max-width: 640px) {{
+    .stButtonGroup, .stElementContainer:has(> .stButtonGroup) {{ width: 100% !important; }}
+    .stButtonGroup [role="radiogroup"] {{ display: grid !important; grid-template-columns: 1fr 1fr; width: 100% !important; max-width: none !important; }}
+    .stButtonGroup [role="radiogroup"] button {{ width: 100%; margin: 0 !important; }}
+  }}
 
   /* Score strip: one boxed row of columns, like the totals line of a score pad. */
   .score-strip {{
