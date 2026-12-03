@@ -728,6 +728,10 @@ def _parts(at):
     seen = {}
     tab = [t for t in at.tabs if t.label == "🏆 Challenges"][0]
     els = list(_walk(tab))
+    # the Guild footer (a divider, then its line) closes the tab after the challenge
+    footer = [i for i, el in enumerate(els) if getattr(el, "type", "") == "markdown" and el.value == GUILD_LINE]
+    assert footer == [len(els) - 1], "the Guild footer is not the tab's last element"
+    els = els[:-2]
     for i, el in enumerate(els):
         t, label = getattr(el, "type", ""), getattr(el, "label", None)
         value = getattr(el, "value", None)
@@ -771,3 +775,22 @@ def test_every_challenge_has_the_same_five_parts(monkeypatch, cid):
     assert p["title"] < p["settings"] < p["load"] < p["metrics"] < p["post"], (cid, p)
     assert p["post_is_last"], cid
 
+
+# ── Footer: the Challenges Guild link ─────────────────────────────────────────
+GUILD_LINE = "New to these challenges? [Join the BGG Challenges Guild](https://boardgamegeek.com/guild/3835)"
+
+
+@pytest.mark.parametrize("cid", ["nxn", "byyear"])
+def test_guild_footer_is_last_in_the_challenges_tab(app, cid):
+    at = app
+    open_challenge(at, cid)
+    click(at, LOAD_BUTTONS[cid])
+    tab = next(t for t in at.tabs if t.label == "🏆 Challenges")
+    texts = [e.value for e in _walk(tab) if getattr(e, "type", "") == "markdown"]
+    assert texts[-1] == GUILD_LINE
+
+
+def test_guild_footer_shows_before_a_collection_is_loaded():
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT).run()
+    assert not at.exception
+    assert any(m.value == GUILD_LINE for m in at.markdown)

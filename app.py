@@ -402,6 +402,15 @@ def challenge_picker() -> str:
     )
 
 
+GUILD_URL = "https://boardgamegeek.com/guild/3835"
+
+
+def guild_footer() -> None:
+    """The last line of the Challenges tab: where newcomers learn the challenges."""
+    st.divider()
+    st.markdown(f"New to these challenges? [Join the BGG Challenges Guild]({GUILD_URL})")
+
+
 def keep_challenge_state(picked: str | None) -> None:
     """Hold the widget values of the challenges that aren't drawn this run.
 
@@ -1837,6 +1846,7 @@ with tab_challenges:
     if "collection" not in st.session_state or st.session_state["collection"].empty:
         st.info("Load your collection first via the sidebar.")
         keep_challenge_state(None)
+        guild_footer()
         st.stop()  # the Challenges tab is the last thing on the page
     ch = challenge_picker()
     keep_challenge_state(ch)
@@ -3722,3 +3732,4 @@ with tab_challenges:
                                 post_box(lambda fdz_intro: build_designer_post(fdz_prog, fdz_intro),
                                          f"favorite_designer_{fdz_set['start'].year}.txt", "fdz_post",
                                          settings=lambda: post_intro("fdz"))
+    guild_footer()
