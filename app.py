@@ -102,10 +102,14 @@ THEME = {
     "accent": "#4a7ab0", "need": "#d9534a", "friend": "#c08a2e",
     "empty": "rgba(128,138,155,0.40)", "card_border": "rgba(128,138,155,0.40)",
     "bg": "rgba(0,0,0,0)", "plot_bg": "rgba(0,0,0,0)", "plot_paper": "rgba(0,0,0,0)",
-    "plot_font": None, "plotly_tmpl": None,
+    "plot_font": None, "plot_font_size": 17, "plotly_tmpl": None,  # 1rem: no small print in charts either
     "grid_color": "rgba(128,138,155,0.22)", "axis_color": "rgba(128,138,155,0.70)",
     "zero_color": "rgba(128,138,155,0.70)",
 }
+
+# Chart text at 1rem (17px): Streamlit's chart theme sets ticks at 0.75 of that unless asked.
+CHART_TEXT = dict(font_size=THEME["plot_font_size"], xaxis_tickfont_size=THEME["plot_font_size"],
+                  yaxis_tickfont_size=THEME["plot_font_size"], legend_font_size=THEME["plot_font_size"])
 
 st.markdown(theme_css(INK), unsafe_allow_html=True)
 
@@ -602,7 +606,7 @@ def square_rows(rows: list, size: int = 18) -> None:
         html.append(
             f'<div style="display:flex;align-items:center;gap:0.6rem;line-height:1">'
             f'<div style="white-space:nowrap">{cells}</div>'
-            f'<div style="color:{INK["text"]};font-size:0.85rem">{label}</div></div>'
+            f'<div style="color:{INK["text"]}">{label}</div></div>'
         )
     st.markdown("".join(html), unsafe_allow_html=True)
 
@@ -1263,7 +1267,7 @@ with tab_collection:
                 )
                 fig_hist.update_layout(
                     paper_bgcolor=THEME["plot_paper"], plot_bgcolor=THEME["plot_bg"],
-                    font_color=THEME["plot_font"], height=280,
+                    font_color=THEME["plot_font"], **CHART_TEXT, height=280,
                     xaxis_title="Your rating", yaxis_title="Games",
                     bargap=0.05, margin=dict(t=20, b=40, l=40, r=10),
                     showlegend=False,
@@ -1289,7 +1293,7 @@ with tab_collection:
                 )
                 fig_plays.update_layout(
                     paper_bgcolor=THEME["plot_paper"], plot_bgcolor=THEME["plot_bg"],
-                    font_color=THEME["plot_font"], height=280,
+                    font_color=THEME["plot_font"], **CHART_TEXT, height=280,
                     xaxis_title="Plays", yaxis_title="",
                     coloraxis_showscale=False, showlegend=False,
                     margin=dict(t=20, b=40, l=10, r=10),
@@ -1317,7 +1321,7 @@ with tab_collection:
             )
             fig_year.update_layout(
                 paper_bgcolor=THEME["plot_paper"], plot_bgcolor=THEME["plot_bg"],
-                font_color=THEME["plot_font"], height=260,
+                font_color=THEME["plot_font"], **CHART_TEXT, height=260,
                 coloraxis_showscale=False, showlegend=False,
                 margin=dict(t=20, b=40, l=40, r=10),
             )
@@ -1443,7 +1447,7 @@ with tab_compat:
                                 template=THEME["plotly_tmpl"],
                                 paper_bgcolor=THEME["plot_paper"],
                                 plot_bgcolor=THEME["plot_bg"],
-                                font_color=THEME["plot_font"],
+                                font_color=THEME["plot_font"], **CHART_TEXT,
                                 height=320,
                                 xaxis=dict(title="Rating", tickvals=list(range(1,11))),
                                 yaxis=dict(title="% of rated games"),
@@ -1506,7 +1510,7 @@ with tab_compat:
                                     template=THEME["plotly_tmpl"],
                                     paper_bgcolor=THEME["plot_paper"],
                                     plot_bgcolor=THEME["plot_bg"],
-                                    font_color=THEME["plot_font"],
+                                    font_color=THEME["plot_font"], **CHART_TEXT,
                                     height=320,
                                     xaxis=dict(title=f"{user_a} rating", tickvals=list(range(1,11)), dtick=1),
                                     yaxis=dict(title=f"{friend_user} rating", tickvals=list(range(1,11)), dtick=1),
@@ -1551,7 +1555,7 @@ with tab_compat:
                                 template=THEME["plotly_tmpl"],
                                 paper_bgcolor=THEME["plot_paper"],
                                 plot_bgcolor=THEME["plot_bg"],
-                                font_color=THEME["plot_font"],
+                                font_color=THEME["plot_font"], **CHART_TEXT,
                                 height=max(380, len(top25) * 24),
                                 title="Who plays each game more — top 25 most lopsided",
                                 xaxis=dict(
@@ -1815,7 +1819,7 @@ with tab_mechanics:
                         )
                         fig_m.update_layout(
                             paper_bgcolor=THEME["plot_paper"], plot_bgcolor=THEME["plot_bg"],
-                            font_color=THEME["plot_font"], showlegend=False,
+                            font_color=THEME["plot_font"], **CHART_TEXT, showlegend=False,
                             coloraxis_showscale=False,
                             yaxis_title="", xaxis_title="Games in your collection",
                             height=max(300, len(mech_counts) * 32),
@@ -1951,7 +1955,7 @@ with tab_challenges:
                         month_names = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
                         fig_cal.update_layout(
                             paper_bgcolor=THEME["plot_paper"], plot_bgcolor=THEME["plot_paper"],
-                            font_color=THEME["plot_font"], height=400,
+                            font_color=THEME["plot_font"], **CHART_TEXT, height=400,
                             xaxis=dict(title="Day", tickmode="linear", tick0=1, dtick=1, showgrid=False),
                             yaxis=dict(
                                 title="", autorange="reversed",
@@ -2062,7 +2066,7 @@ with tab_challenges:
                     )
                     fig_cent.update_layout(
                         paper_bgcolor=THEME["plot_paper"], plot_bgcolor=THEME["plot_bg"],
-                        font_color=THEME["plot_font"], height=320,
+                        font_color=THEME["plot_font"], **CHART_TEXT, height=320,
                         xaxis_tickangle=-60, coloraxis_showscale=False, margin=dict(t=20, b=80),
                     )
                     _chart_axes(fig_cent)
@@ -2340,7 +2344,7 @@ with tab_challenges:
                             textinfo="label+percent",
                         ))
                         fig_donut.update_layout(
-                            paper_bgcolor=THEME["plot_paper"], font_color=THEME["plot_font"],
+                            paper_bgcolor=THEME["plot_paper"], font_color=THEME["plot_font"], **CHART_TEXT,
                             height=280, showlegend=False,
                             margin=dict(t=10, b=10),
                             annotations=[dict(text=f"{completed}/{len(fd_df)}", x=0.5, y=0.5,
@@ -2524,7 +2528,7 @@ with tab_challenges:
                         )
                         fig_py.update_layout(
                             paper_bgcolor=THEME["plot_paper"], plot_bgcolor=THEME["plot_bg"],
-                            font_color=THEME["plot_font"], height=280,
+                            font_color=THEME["plot_font"], **CHART_TEXT, height=280,
                             coloraxis_showscale=False,
                             margin=dict(t=40, b=40),
                         )
@@ -2894,7 +2898,7 @@ with tab_challenges:
                     )
                     fig_hi.update_layout(
                         template=THEME["plotly_tmpl"], paper_bgcolor=THEME["plot_paper"],
-                        plot_bgcolor=THEME["plot_bg"], font_color=THEME["plot_font"], height=340,
+                        plot_bgcolor=THEME["plot_bg"], font_color=THEME["plot_font"], **CHART_TEXT, height=340,
                         margin=dict(t=30, b=40), xaxis_title="Rank", yaxis_title="Plays",
                         yaxis_range=[0, max(int(chart["plays"].head(1).max() if len(chart) else 1),
                                             len(chart)) * 1.05 if len(chart) else 1],
@@ -3000,7 +3004,7 @@ with tab_challenges:
                                          annotation_text=f"Target {target}")
                         fig_dv.update_layout(
                             template=THEME["plotly_tmpl"], paper_bgcolor=THEME["plot_paper"],
-                            plot_bgcolor=THEME["plot_bg"], font_color=THEME["plot_font"], height=320,
+                            plot_bgcolor=THEME["plot_bg"], font_color=THEME["plot_font"], **CHART_TEXT, height=320,
                             margin=dict(t=30, b=40), showlegend=False,
                             title="Different games so far", yaxis_title="Different games",
                         )

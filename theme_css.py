@@ -20,6 +20,13 @@ def theme_css(t: dict) -> str:
   /* Streamlit dims captions with opacity 0.6; the subtext colour already does that job. */
   [data-testid="stCaptionContainer"] {{ opacity: 1 !important; }}
   .stApp a {{ text-underline-offset: 0.18em; }}
+  /* No small print: Streamlit sets control text at 0.875 of the base (14.9px); the
+     type scale puts everything a user reads at 1rem (DESIGN.md, The No Small Print Rule). */
+  [data-testid="stWidgetLabel"] p, [data-testid="stTab"] p, [data-testid="stExpander"] summary p,
+  .stApp input, .stApp textarea, [data-baseweb="select"] div, [data-testid="stMultiSelectTagsContainer"] span,
+  .stCheckbox label p, .stRadio label p, [data-testid="stWidgetLabel"] + div label p,
+  [data-testid="stDateInputField"] span, .stButton p, .stDownloadButton p,
+  [data-testid="stMarkdownContainer"] li, .stTooltipContent p {{ font-size: 1rem !important; }}
 
   /* Every st.button is a pen-blue action: Load, Load <challenge>, Copy. */
   .stButton > button, .stDownloadButton > button {{
@@ -76,9 +83,9 @@ def theme_css(t: dict) -> str:
     content: ""; position: absolute; inset: 0; border-radius: 6px; cursor: pointer;
   }}
   .st-key-ch_pick [data-testid="stRadioOption"] div:has(+ [data-testid="stMarkdownContainer"]) {{ display: none; }}
-  .st-key-ch_pick [data-testid="stRadioOption"] p {{ font-weight: 700; line-height: 1.3; }}
+  .st-key-ch_pick [data-testid="stRadioOption"] p {{ font-weight: 700; line-height: 1.3; font-size: 1rem !important; }}
   .st-key-ch_pick [data-testid="stRadioCaption"] {{ padding: 0.15rem 0 0 !important; margin: 0 !important; }}
-  .st-key-ch_pick [data-testid="stRadioCaption"] p {{ font-size: 0.85rem !important; line-height: 1.35; }}
+  .st-key-ch_pick [data-testid="stRadioCaption"] p {{ font-size: 0.95rem !important; line-height: 1.35; }}
   .st-key-ch_pick [role="radiogroup"] > div[data-selected="true"] {{
     background: {t["accent"]}; border-color: {t["accent"]};
   }}
@@ -91,8 +98,8 @@ def theme_css(t: dict) -> str:
   }}
   @media (max-width: 640px) {{
     .st-key-ch_pick [role="radiogroup"] > div {{ padding: 0.4rem 0.55rem 0.45rem; }}
-    .st-key-ch_pick [data-testid="stRadioOption"] p {{ font-size: 0.95rem; line-height: 1.25; }}
-    .st-key-ch_pick [data-testid="stRadioCaption"] p {{ font-size: 0.8rem !important; line-height: 1.3; }}
+    .st-key-ch_pick [data-testid="stRadioOption"] p {{ line-height: 1.25; }}
+    .st-key-ch_pick [data-testid="stRadioCaption"] p {{ line-height: 1.3; }}
   }}
 
   /* Score strip: one boxed row of columns, like the totals line of a score pad. */
@@ -142,7 +149,7 @@ def theme_css(t: dict) -> str:
 
   .tag {{
     display: inline-block; border: 1px solid {t["hair"]}; border-radius: 999px;
-    padding: 0.15rem 0.7rem; margin: 2px; font-size: 0.85rem; font-weight: 600; color: {t["accent"]};
+    padding: 0.15rem 0.7rem; margin: 2px; font-size: 1rem; font-weight: 600; color: {t["accent"]};
   }}
 
   .note-box {{
@@ -151,9 +158,9 @@ def theme_css(t: dict) -> str:
   }}
   .note-box strong {{ color: {t["accent"]}; }}
   .status-note {{ background: {t["bg"]}; padding: 0.8rem 1rem; }}
-  .status-note .line {{ font-size: 1.05rem; color: {t["text"]}; }}
-  .status-note .line b {{ font-size: 1.25rem; }}
-  .status-note .fine {{ font-size: 0.95rem; color: {t["subtext"]}; margin-top: 0.3rem; line-height: 1.4; }}
+  .status-note .line {{ font-size: 1rem; color: {t["text"]}; }}
+  .status-note .line b {{ font-size: 1.15rem; }}
+  .status-note .fine {{ font-size: 1rem; color: {t["subtext"]}; margin-top: 0.3rem; line-height: 1.4; }}
 
   /* The Powered by BGG logo is dark artwork: give it a light plate in dark mode. */
   .bgg-logo {{ padding: 6px 10px; border-radius: 6px; background: light-dark(transparent, #e9eef4); }}

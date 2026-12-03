@@ -38,39 +38,38 @@ colors:
   chart-grid: "rgba(128,138,155,0.22)"
   chart-axis: "rgba(128,138,155,0.70)"
 typography:
-  display:
-    fontFamily: "'Atkinson Hyperlegible Next', sans-serif"
-    fontSize: "2.1rem"
-    fontWeight: 700
-    fontFeature: "tnum"
-  headline:
-    fontFamily: "'Atkinson Hyperlegible Next', sans-serif"
+  page:
+    fontFamily: "'Fira Sans', sans-serif"
     fontSize: "1.65rem"
     fontWeight: 700
-    fontFeature: "tnum"
-  title:
-    fontFamily: "'Atkinson Hyperlegible Next', sans-serif"
-    fontSize: "1.4rem"
+  challenge:
+    fontFamily: "'Fira Sans', sans-serif"
+    fontSize: "1.35rem"
     fontWeight: 700
-    fontFeature: "tnum"
+  section:
+    fontFamily: "'Fira Sans', sans-serif"
+    fontSize: "1.15rem"
+    fontWeight: 700
   score:
-    fontFamily: "'Atkinson Hyperlegible Next', sans-serif"
+    fontFamily: "'Fira Sans', sans-serif"
     fontSize: "3.3rem"
     fontWeight: 700
     lineHeight: 1.1
     fontFeature: "tnum"
   body:
-    fontFamily: "'Atkinson Hyperlegible Next', sans-serif"
+    fontFamily: "'Fira Sans', sans-serif"
     fontSize: "17px"
     fontWeight: 400
-    fontFeature: "tnum"
   caption:
-    fontFamily: "'Atkinson Hyperlegible Next', sans-serif"
+    fontFamily: "'Fira Sans', sans-serif"
     fontSize: "1rem"
     fontWeight: 400
-    fontFeature: "tnum"
+  card-rule:
+    fontFamily: "'Fira Sans', sans-serif"
+    fontSize: "0.95rem"
+    fontWeight: 400
   label:
-    fontFamily: "'Atkinson Hyperlegible Next', sans-serif"
+    fontFamily: "'Fira Sans', sans-serif"
     fontSize: "0.85rem"
     fontWeight: 700
     letterSpacing: "0.05em"
@@ -164,7 +163,7 @@ components:
 
 Progress is kept the way a game table keeps score. The numbers a visitor came for sit in boxed cells ruled in ink, column headers are small uppercase labels on a pale tinted header row, and the plays still needed are written and circled in red pen. Everything that counts (the primary action, filled squares, in-target bars, the active sub-tab) is in pen blue. The page itself is plain paper: white in light mode, deep slate in dark mode, with a pale ledger tint for the sidebar, header cells and note boxes.
 
-The system is built for reading, not for impressing. One highly legible face (Atkinson Hyperlegible Next) carries everything at a 17px base with tabular numerals, so columns of counts line up and zeros are unmistakable. Density gives way to size and contrast: score numerals are 3.3rem, captions never drop below 1rem, and both modes hold WCAG AA contrast. It deliberately replaces a dark analytics dashboard with a gold accent and floating stat cards; there are no cards, no shadows and no glow.
+The system is built for reading, not for impressing. One legible humanist face (Fira Sans) carries everything at a 17px base; l, I and 1 stay distinct, the zero is plain, and counts line up wherever numbers are compared. Density gives way to size and contrast: score numerals are 3.3rem, captions never drop below 1rem, and both modes hold WCAG AA contrast. It deliberately replaces a dark analytics dashboard with a gold accent and floating stat cards; there are no cards, no shadows and no glow.
 
 Both light and dark modes ship. Streamlit follows the visitor's system setting and its own menu switch (⋮ → Settings → Theme), and it does not rerun the script on a switch, so every colour this app draws itself must be valid on both grounds at once (see The Both Grounds Rule).
 
@@ -172,7 +171,7 @@ Both light and dark modes ship. Streamlit follows the visitor's system setting a
 - Boxed score strip: one ruled row of totals with 2px ink rules and uppercase header cells.
 - Ruled play-next table with needed plays circled in red pen.
 - Pen blue for what counts, score red only for what is still needed.
-- One typeface, tabular numerals, 17px base, large numerals.
+- One typeface, 17px base, a five-step scale, large numerals.
 - Flat: depth comes from rules and tint, never shadow.
 - Light and dark from the same code path via CSS light-dark() pairs.
 
@@ -215,25 +214,26 @@ A paper-and-pen palette: neutral paper and ink, one blue pen for entries that co
 
 ## Typography
 
-**Display Font:** Atkinson Hyperlegible Next (with sans-serif)
-**Body Font:** Atkinson Hyperlegible Next (with sans-serif)
-**Label/Mono Font:** Atkinson Hyperlegible Next for labels; Streamlit's codeFont is plain `monospace`, used only where content is written as inline code.
+**Font:** Fira Sans (with sans-serif), loaded at 400 / 600 / 700 from Google Fonts in `.streamlit/config.toml`. It is also the `headingFont` and the `codeFont`, so the 📋 BGG post box is not monospace.
 
-**Character:** One face designed for low-vision legibility, loaded at 400 / 600 / 700. Numerals are tabular across the whole app (`font-variant-numeric: tabular-nums` on `.stApp`), and the face's own zero is slashed, so counts and dates line up and never misread.
+**Character:** A humanist sans with open shapes and a plain zero; l, I and 1 are easy to tell apart, which matters to the users' "aging eyes". It replaced Atkinson Hyperlegible Next, whose zero is always slashed, which made prose, dates and counts read like a terminal.
 
 ### Hierarchy
-- **Display** (700, 2.1rem): page titles such as "BGG Challenges".
-- **Headline** (700, 1.65rem): challenge titles.
-- **Title** (700, 1.4rem; h4 1.2rem 700; h5 1.05rem 600; h6 1rem 600): section headings such as "Games to play next".
+Five steps on a 17px base, plus the score numerals and the column labels:
+- **Page** (700, 1.65rem, h3): tab titles such as "BGG challenges".
+- **Challenge** (700, 1.35rem, h4; also the sidebar's app name, h2): challenge titles.
+- **Section** (700, 1.15rem, h5): section headings such as "Games to play next".
+- **Body** (400, 1rem = 17px): markdown, captions, widget labels, inputs, tabs, buttons, expander headers, tags and chart text (Plotly ticks too, via `CHART_TEXT`). Note boxes cap at 75ch with 1.6 line-height.
+- **Card rule** (400, 0.95rem, Pencil): the one-line rule on a challenge card, the only body text below 1rem.
 - **Score** (700, 3.3rem, line-height 1.1; 2.4rem under 640px; 1.35rem for word values or values over 9 characters): score-strip numerals only.
-- **Body** (400, 17px base): markdown, widget labels, table cells. Note boxes cap at 75ch with 1.6 line-height.
-- **Caption** (400, 1rem, Pencil): rule lines and explanations under widgets; never smaller than body's 1rem.
 - **Label** (700, 0.85rem, 0.05em, uppercase): score-strip and score-table column headers only.
 
-### Named Rules
-**The One Face Rule.** Atkinson Hyperlegible Next everywhere, headings to captions, with tabular numerals. No display face, no second family.
+Streamlit draws control text at 0.875 of the base; `theme_css.py` lifts it to 1rem. What it can't reach: the dataframe grid (0.875 of the base), the header chrome.
 
-**The No Small Print Rule.** Nothing the user needs to read goes below 1rem except the 0.85rem bold uppercase column labels.
+### Named Rules
+**The One Face Rule.** Fira Sans everywhere, headings to captions and the post box. No display face, no second family, no monospace.
+
+**The No Small Print Rule.** Nothing the user needs to read goes below 1rem except the 0.85rem bold uppercase column labels and the 0.95rem card rules.
 
 ## Layout
 
@@ -296,7 +296,7 @@ Plotly on transparent backgrounds with Streamlit's chart theme supplying text an
 - **Do** put the numbers a user came for in the score strip, with uppercase column labels and 3.3rem numerals.
 - **Do** show play-next lists of a handful of rows as a score table with the needed plays circled.
 - **Do** keep red for what is still needed, and always say in words what is needed.
-- **Do** keep tabular numerals and Atkinson Hyperlegible Next for every new surface.
+- **Do** use Fira Sans and the five-step scale for every new surface.
 
 ### Don't:
 - **Don't** read the active theme in Python to choose colours; the page will not rerun when the visitor switches.

@@ -287,7 +287,7 @@
       "refersTo": "button-primary",
       "description": "Every st.button and download button: Load everything, Load <challenge>, Copy.",
       "html": "<button class=\"ds-btn-primary\">Load H-Index</button>",
-      "css": ".ds-btn-primary{font-family:'Atkinson Hyperlegible Next',sans-serif;font-variant-numeric:tabular-nums;color-scheme:light dark;background:light-dark(#2f5d8a,#7fa8d6);border:1px solid light-dark(#2f5d8a,#7fa8d6);color:light-dark(#ffffff,#16191f);font-weight:700;font-size:17px;min-height:2.75rem;padding:0.45rem 1.4rem;border-radius:4px;cursor:pointer;transition:background 150ms ease-out;} .ds-btn-primary:hover{background:light-dark(#244a6f,#a0c0e3);border-color:light-dark(#244a6f,#a0c0e3);} .ds-btn-primary:focus-visible{outline:2px solid light-dark(#2f5d8a,#7fa8d6);outline-offset:2px;} .ds-btn-primary:active{transform:translateY(1px);}"
+      "css": ".ds-btn-primary{font-family:'Fira Sans',sans-serif;font-variant-numeric:tabular-nums;color-scheme:light dark;background:light-dark(#2f5d8a,#7fa8d6);border:1px solid light-dark(#2f5d8a,#7fa8d6);color:light-dark(#ffffff,#16191f);font-weight:700;font-size:17px;min-height:2.75rem;padding:0.45rem 1.4rem;border-radius:4px;cursor:pointer;transition:background 150ms ease-out;} .ds-btn-primary:hover{background:light-dark(#244a6f,#a0c0e3);border-color:light-dark(#244a6f,#a0c0e3);} .ds-btn-primary:focus-visible{outline:2px solid light-dark(#2f5d8a,#7fa8d6);outline-offset:2px;} .ds-btn-primary:active{transform:translateY(1px);}"
     },
     {
       "name": "Challenge Sub-tabs",
@@ -295,7 +295,7 @@
       "refersTo": "subtab-pill",
       "description": "One pill per challenge; the active one filled pen blue.",
       "html": "<div class=\"ds-pills\"><button class=\"ds-pill\">No Date Without Play</button><button class=\"ds-pill\">Centuries</button><button class=\"ds-pill ds-pill-on\">H-Index</button></div>",
-      "css": ".ds-pills{display:flex;flex-wrap:wrap;gap:0.45rem;color-scheme:light dark;} .ds-pill{font-family:'Atkinson Hyperlegible Next',sans-serif;font-variant-numeric:tabular-nums;background:transparent;color:light-dark(#20242c,#e9ecf1);border:1px solid light-dark(#c9d0da,#343a45);border-radius:999px;padding:0.3rem 0.95rem;font-size:17px;cursor:pointer;} .ds-pill:hover{border-color:light-dark(#2f5d8a,#7fa8d6);} .ds-pill:focus-visible{outline:2px solid light-dark(#2f5d8a,#7fa8d6);outline-offset:2px;} .ds-pill-on{background:light-dark(#2f5d8a,#7fa8d6);border-color:light-dark(#2f5d8a,#7fa8d6);color:light-dark(#ffffff,#16191f);font-weight:700;}"
+      "css": ".ds-pills{display:flex;flex-wrap:wrap;gap:0.45rem;color-scheme:light dark;} .ds-pill{font-family:'Fira Sans',sans-serif;font-variant-numeric:tabular-nums;background:transparent;color:light-dark(#20242c,#e9ecf1);border:1px solid light-dark(#c9d0da,#343a45);border-radius:999px;padding:0.3rem 0.95rem;font-size:17px;cursor:pointer;} .ds-pill:hover{border-color:light-dark(#2f5d8a,#7fa8d6);} .ds-pill:focus-visible{outline:2px solid light-dark(#2f5d8a,#7fa8d6);outline-offset:2px;} .ds-pill-on{background:light-dark(#2f5d8a,#7fa8d6);border-color:light-dark(#2f5d8a,#7fa8d6);color:light-dark(#ffffff,#16191f);font-weight:700;}"
     },
     {
       "name": "Score Strip",
@@ -303,7 +303,7 @@
       "refersTo": "score-strip-value",
       "description": "Signature totals row: ruled cells, uppercase headers, 3.3rem numerals; outstanding values in score red.",
       "html": "<div class=\"ds-strip\"><div class=\"ds-cell\"><div class=\"ds-lab\">H now</div><div class=\"ds-val\">23</div></div><div class=\"ds-cell\"><div class=\"ds-lab\">H at start</div><div class=\"ds-val\">22</div></div><div class=\"ds-cell\"><div class=\"ds-lab\">Target</div><div class=\"ds-val\">24</div></div><div class=\"ds-cell\"><div class=\"ds-lab\">Plays needed</div><div class=\"ds-val ds-need\">3</div></div></div>",
-      "css": ".ds-strip{font-family:'Atkinson Hyperlegible Next',sans-serif;font-variant-numeric:tabular-nums;color-scheme:light dark;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:2px solid light-dark(#20242c,#6b7587);border-radius:4px;overflow:hidden;} .ds-cell{border-left:2px solid light-dark(#20242c,#6b7587);text-align:center;} .ds-cell:first-child{border-left:0;} .ds-lab{background:light-dark(#e9eef4,#262b35);border-bottom:2px solid light-dark(#20242c,#6b7587);padding:0.4rem 0.6rem;font-size:0.85rem;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:light-dark(#20242c,#e9ecf1);} .ds-val{font-size:3.3rem;font-weight:700;line-height:1.1;padding:0.4rem 0.5rem 0.5rem;color:light-dark(#20242c,#e9ecf1);} .ds-need{color:light-dark(#c2372f,#ef6b5e);}"
+      "css": ".ds-strip{font-family:'Fira Sans',sans-serif;font-variant-numeric:tabular-nums;color-scheme:light dark;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:2px solid light-dark(#20242c,#6b7587);border-radius:4px;overflow:hidden;} .ds-cell{border-left:2px solid light-dark(#20242c,#6b7587);text-align:center;} .ds-cell:first-child{border-left:0;} .ds-lab{background:light-dark(#e9eef4,#262b35);border-bottom:2px solid light-dark(#20242c,#6b7587);padding:0.4rem 0.6rem;font-size:0.85rem;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:light-dark(#20242c,#e9ecf1);} .ds-val{font-size:3.3rem;font-weight:700;line-height:1.1;padding:0.4rem 0.5rem 0.5rem;color:light-dark(#20242c,#e9ecf1);} .ds-need{color:light-dark(#c2372f,#ef6b5e);}"
     },
     {
       "name": "Score Table with Need Ring",
@@ -311,7 +311,7 @@
       "refersTo": "score-table-cell",
       "description": "Short play-next list as ruled score columns; game links in pen blue, needed plays circled in red.",
       "html": "<table class=\"ds-table\"><thead><tr><th>Rank</th><th class=\"ds-txt\">Game</th><th>Plays</th><th>Plays needed</th></tr></thead><tbody><tr><td>22</td><td class=\"ds-txt\"><a href=\"#\">Rhino Hero</a></td><td>23</td><td><span class=\"ds-ring\">1</span></td></tr><tr><td>23</td><td class=\"ds-txt\"><a href=\"#\">Grand Austria Hotel</a></td><td>23</td><td><span class=\"ds-ring\">1</span></td></tr></tbody></table>",
-      "css": ".ds-table{font-family:'Atkinson Hyperlegible Next',sans-serif;font-variant-numeric:tabular-nums;color-scheme:light dark;width:100%;border-collapse:collapse;border:2px solid light-dark(#20242c,#6b7587);font-size:17px;} .ds-table th{background:light-dark(#e9eef4,#262b35);border:2px solid light-dark(#20242c,#6b7587);padding:0.45rem 0.9rem;font-size:0.85rem;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:light-dark(#20242c,#e9ecf1);text-align:center;} .ds-table td{border:1.5px solid light-dark(#20242c,#6b7587);padding:0.4rem 0.9rem;height:3.1rem;color:light-dark(#20242c,#e9ecf1);text-align:center;} .ds-table .ds-txt{text-align:left;} .ds-table a{color:light-dark(#2f5d8a,#7fa8d6);font-weight:700;text-decoration:none;} .ds-table a:hover{text-decoration:underline;} .ds-table a:focus-visible{outline:2px solid light-dark(#2f5d8a,#7fa8d6);outline-offset:2px;} .ds-ring{display:inline-flex;align-items:center;justify-content:center;min-width:2.2rem;height:2.2rem;padding:0 0.4rem;border:2.5px solid light-dark(#c2372f,#ef6b5e);border-radius:999px;color:light-dark(#c2372f,#ef6b5e);font-weight:700;box-sizing:border-box;}"
+      "css": ".ds-table{font-family:'Fira Sans',sans-serif;font-variant-numeric:tabular-nums;color-scheme:light dark;width:100%;border-collapse:collapse;border:2px solid light-dark(#20242c,#6b7587);font-size:17px;} .ds-table th{background:light-dark(#e9eef4,#262b35);border:2px solid light-dark(#20242c,#6b7587);padding:0.45rem 0.9rem;font-size:0.85rem;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:light-dark(#20242c,#e9ecf1);text-align:center;} .ds-table td{border:1.5px solid light-dark(#20242c,#6b7587);padding:0.4rem 0.9rem;height:3.1rem;color:light-dark(#20242c,#e9ecf1);text-align:center;} .ds-table .ds-txt{text-align:left;} .ds-table a{color:light-dark(#2f5d8a,#7fa8d6);font-weight:700;text-decoration:none;} .ds-table a:hover{text-decoration:underline;} .ds-table a:focus-visible{outline:2px solid light-dark(#2f5d8a,#7fa8d6);outline-offset:2px;} .ds-ring{display:inline-flex;align-items:center;justify-content:center;min-width:2.2rem;height:2.2rem;padding:0 0.4rem;border:2.5px solid light-dark(#c2372f,#ef6b5e);border-radius:999px;color:light-dark(#c2372f,#ef6b5e);font-weight:700;box-sizing:border-box;}"
     },
     {
       "name": "Tally Squares",
@@ -319,7 +319,7 @@
       "refersTo": "tally-square",
       "description": "NxN and Staircase rows: filled squares in pen blue, the rest empty-cell grey.",
       "html": "<div class=\"ds-tally\"><span class=\"ds-sq on\"></span><span class=\"ds-sq on\"></span><span class=\"ds-sq on\"></span><span class=\"ds-sq\"></span><span class=\"ds-sq\"></span><span class=\"ds-tl\">Azul 3/5</span></div>",
-      "css": ".ds-tally{font-family:'Atkinson Hyperlegible Next',sans-serif;font-variant-numeric:tabular-nums;color-scheme:light dark;display:flex;align-items:center;gap:0;line-height:1;} .ds-sq{display:inline-block;width:18px;height:18px;margin:1px;border-radius:3px;background:light-dark(#d3d9e1,#3a414e);} .ds-sq.on{background:light-dark(#2f5d8a,#7fa8d6);} .ds-tl{margin-left:0.6rem;color:light-dark(#20242c,#e9ecf1);font-size:0.85rem;}"
+      "css": ".ds-tally{font-family:'Fira Sans',sans-serif;font-variant-numeric:tabular-nums;color-scheme:light dark;display:flex;align-items:center;gap:0;line-height:1;} .ds-sq{display:inline-block;width:18px;height:18px;margin:1px;border-radius:3px;background:light-dark(#d3d9e1,#3a414e);} .ds-sq.on{background:light-dark(#2f5d8a,#7fa8d6);} .ds-tl{margin-left:0.6rem;color:light-dark(#20242c,#e9ecf1);font-size:0.85rem;}"
     },
     {
       "name": "Note Box",
@@ -327,7 +327,7 @@
       "refersTo": "note-box",
       "description": "Explanations and the sidebar status note; bold text in pen blue.",
       "html": "<div class=\"ds-note\">Your <strong>h-index</strong> is the largest h where your h-th most-played game has at least h plays.</div>",
-      "css": ".ds-note{font-family:'Atkinson Hyperlegible Next',sans-serif;font-variant-numeric:tabular-nums;color-scheme:light dark;background:light-dark(#e9eef4,#1f232b);border:1px solid light-dark(#c9d0da,#343a45);border-radius:6px;padding:1rem 1.3rem;line-height:1.6;max-width:75ch;color:light-dark(#20242c,#e9ecf1);font-size:17px;} .ds-note strong{color:light-dark(#2f5d8a,#7fa8d6);}"
+      "css": ".ds-note{font-family:'Fira Sans',sans-serif;font-variant-numeric:tabular-nums;color-scheme:light dark;background:light-dark(#e9eef4,#1f232b);border:1px solid light-dark(#c9d0da,#343a45);border-radius:6px;padding:1rem 1.3rem;line-height:1.6;max-width:75ch;color:light-dark(#20242c,#e9ecf1);font-size:17px;} .ds-note strong{color:light-dark(#2f5d8a,#7fa8d6);}"
     },
     {
       "name": "Tag",
@@ -335,12 +335,12 @@
       "refersTo": "tag",
       "description": "Mechanic names in Mechanics Explorer.",
       "html": "<span class=\"ds-tag\">Tile Placement</span> <span class=\"ds-tag\">Set Collection</span>",
-      "css": ".ds-tag{font-family:'Atkinson Hyperlegible Next',sans-serif;font-variant-numeric:tabular-nums;color-scheme:light dark;display:inline-block;border:1px solid light-dark(#c9d0da,#343a45);border-radius:999px;padding:0.15rem 0.7rem;margin:2px;font-size:0.85rem;font-weight:600;color:light-dark(#2f5d8a,#7fa8d6);}"
+      "css": ".ds-tag{font-family:'Fira Sans',sans-serif;font-variant-numeric:tabular-nums;color-scheme:light dark;display:inline-block;border:1px solid light-dark(#c9d0da,#343a45);border-radius:999px;padding:0.15rem 0.7rem;margin:2px;font-size:0.85rem;font-weight:600;color:light-dark(#2f5d8a,#7fa8d6);}"
     }
   ],
   "narrative": {
     "northStar": "The Score Pad",
-    "overview": "Progress is kept the way a game table keeps score. The numbers a visitor came for sit in boxed cells ruled in ink, column headers are small uppercase labels on a pale tinted header row, and the plays still needed are written and circled in red pen. Everything that counts (the primary action, filled squares, in-target bars, the active sub-tab) is in pen blue. The page itself is plain paper: white in light mode, deep slate in dark mode, with a pale ledger tint for the sidebar, header cells and note boxes.\n\nThe system is built for reading, not for impressing. One highly legible face (Atkinson Hyperlegible Next) carries everything at a 17px base with tabular numerals, so columns of counts line up and zeros are unmistakable. Density gives way to size and contrast: score numerals are 3.3rem, captions never drop below 1rem, and both modes hold WCAG AA contrast. It deliberately replaces a dark analytics dashboard with a gold accent and floating stat cards; there are no cards, no shadows and no glow.\n\nBoth light and dark modes ship. Streamlit follows the visitor's system setting and its own menu switch (⋮ → Settings → Theme), and it does not rerun the script on a switch, so every colour this app draws itself must be valid on both grounds at once (see The Both Grounds Rule).",
+    "overview": "Progress is kept the way a game table keeps score. The numbers a visitor came for sit in boxed cells ruled in ink, column headers are small uppercase labels on a pale tinted header row, and the plays still needed are written and circled in red pen. Everything that counts (the primary action, filled squares, in-target bars, the active sub-tab) is in pen blue. The page itself is plain paper: white in light mode, deep slate in dark mode, with a pale ledger tint for the sidebar, header cells and note boxes.\n\nThe system is built for reading, not for impressing. One highly legible face (Fira Sans) carries everything at a 17px base with tabular numerals, so columns of counts line up and zeros are unmistakable. Density gives way to size and contrast: score numerals are 3.3rem, captions never drop below 1rem, and both modes hold WCAG AA contrast. It deliberately replaces a dark analytics dashboard with a gold accent and floating stat cards; there are no cards, no shadows and no glow.\n\nBoth light and dark modes ship. Streamlit follows the visitor's system setting and its own menu switch (⋮ → Settings → Theme), and it does not rerun the script on a switch, so every colour this app draws itself must be valid on both grounds at once (see The Both Grounds Rule).",
     "keyCharacteristics": [
       "Boxed score strip: one ruled row of totals with 2px ink rules and uppercase header cells.",
       "Ruled play-next table with needed plays circled in red pen.",
@@ -367,7 +367,7 @@
       },
       {
         "name": "The One Face Rule",
-        "body": "Atkinson Hyperlegible Next everywhere, headings to captions, with tabular numerals. No display face, no second family.",
+        "body": "Fira Sans everywhere, headings to captions, with tabular numerals. No display face, no second family.",
         "section": "typography"
       },
       {
@@ -387,7 +387,7 @@
       "Do put the numbers a user came for in the score strip, with uppercase column labels and 3.3rem numerals.",
       "Do show play-next lists of a handful of rows as a score table with the needed plays circled.",
       "Do keep red for what is still needed, and always say in words what is needed.",
-      "Do keep tabular numerals and Atkinson Hyperlegible Next for every new surface."
+      "Do keep tabular numerals and Fira Sans for every new surface."
     ],
     "donts": [
       "Don't read the active theme in Python to choose colours; the page will not rerun when the visitor switches.",

@@ -6,12 +6,14 @@
 # that read on both grounds (see "The Both Grounds Rule" in DESIGN.md).
 
 [theme]
-font = "'Atkinson Hyperlegible Next':https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&display=swap, sans-serif"
-headingFont = "'Atkinson Hyperlegible Next', sans-serif"
-codeFont = "monospace"
+font = "'Fira Sans':https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;600;700&display=swap, sans-serif"
+headingFont = "'Fira Sans', sans-serif"
+codeFont = "'Fira Sans', sans-serif"
 baseFontSize = 17
-headingFontWeights = [700, 700, 700, 700, 600, 600]
-headingFontSizes = ["2.1rem", "1.65rem", "1.4rem", "1.2rem", "1.05rem", "1rem"]
+# Type scale (DESIGN.md): page title 1.65rem (h3), challenge 1.35rem (h4), section
+# 1.15rem (h5); the sidebar's app name is an h2 at the challenge step.
+headingFontWeights = [700, 700, 700, 700, 700, 600]
+headingFontSizes = ["1.65rem", "1.35rem", "1.65rem", "1.35rem", "1.15rem", "1rem"]
 metricValueFontWeight = 700
 baseRadius = "small"
 buttonRadius = "small"
