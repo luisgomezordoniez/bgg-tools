@@ -336,9 +336,9 @@ def test_magic_number_new_games_in_the_period(app):
     at.date_input(key="mn_set_start").set_value(dt.date(2026, 1, 1)).run()
     click(at, "btn_mn")
     html = " ".join(m.value for m in at.main.markdown)
-    assert "New Games in the Period" in html and "At the start</div>" not in html
+    assert "New games in the period" in html and "At the start</div>" not in html
     # Ra, Azul, Brass: first plays in 2026 (T&E was played in 2025)
-    assert any(m.value == "##### New Games in the Period (3)" for m in at.main.markdown)
+    assert any(m.value == "##### New games in the period (3)" for m in at.main.markdown)
     assert any("Magic Number at the start: 3" in c.value for c in at.main.caption)
 
 

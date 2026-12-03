@@ -191,7 +191,7 @@ COLLECTION_SORTS = ["Name (A–Z)", "Rating ↓", "Plays ↓", "Year ↓", "Rece
 
 
 def collection_table(at):
-    return next(t for t in tables(at) if "Your Rating" in t.columns)
+    return next(t for t in tables(at) if "Your rating" in t.columns)
 
 
 def test_collection_tab_sorts_and_filters(app):

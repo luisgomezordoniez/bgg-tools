@@ -309,6 +309,7 @@ def challenge_settings(
             out["exclusions"] = st.multiselect(
                 lab["exclusions"], options, default=[i for i in d["exclusions"] if i in names_by_id],
                 format_func=lambda i: names_by_id.get(i, str(i)), key=k("exclusions"),
+                placeholder="Pick games to skip (sold, lent out…)",
                 help="DST (deferred, sold or traded), games you don't have to hand, pardoned games…",
             )
 
@@ -1052,7 +1053,7 @@ def fetch_plays(username: str, start_date: str = "", end_date: str = "", progres
 # ── Sidebar ────────────────────────────────────────────────────────────────────
 with st.sidebar:
     st.markdown("## BGG Tools")
-    username = st.text_input("Your BGG username", placeholder=" ", key="sb_username")
+    username = st.text_input("Your BGG username", placeholder="e.g. your BGG login name", key="sb_username")
 
     load_btn = st.button("Load everything", width="stretch")
     refresh_bgg = st.checkbox(
@@ -1199,17 +1200,17 @@ with st.sidebar:
 
 # ── Tabs ───────────────────────────────────────────────────────────────────────
 tab_collection, tab_compat, tab_mechanics, tab_challenges = st.tabs(
-    ["Collection", "Compatibility", "Mechanics Explorer", "Challenges"]
+    ["Collection", "Compatibility", "Mechanics explorer", "Challenges"]
 )
 
 # ──────────────────────────────────────────────────────────────────────────────
 # TAB 1 — Collection
 # ──────────────────────────────────────────────────────────────────────────────
 with tab_collection:
-    st.markdown("### Your Collection")
+    st.markdown("### Your collection")
 
     if "collection" not in st.session_state or st.session_state["collection"].empty:
-        st.info("Enter your BGG username in the sidebar and click **Load my collection**.")
+        st.info("Enter your BGG username in the sidebar and click **Load everything**.")
     else:
         df = st.session_state["collection"].copy()
 
@@ -1238,7 +1239,7 @@ with tab_collection:
         fc1, fc2, fc3, fc4 = st.columns([2, 2, 2, 2])
         with fc1:
             status_filter = st.multiselect(
-                "Status", options=["Owned", "Prev. owned", "—"],
+                "Status", options=["Owned", "Prev. owned", "—"], placeholder="Pick a status",
                 default=["Owned", "Prev. owned", "—"],
             )
         with fc2:
@@ -1273,7 +1274,7 @@ with tab_collection:
         display = df_view[["objectid", "name", "year", "status", "rating", "numplays"]].copy()
         display["bgg_url"] = "https://boardgamegeek.com/boardgame/" + display["objectid"].astype(str)
         display = display[["bgg_url", "name", "year", "status", "rating", "numplays"]]
-        display.columns = ["BGG", "Game", "Year", "Status", "Your Rating", "Plays"]
+        display.columns = ["BGG", "Game", "Year", "Status", "Your rating", "Plays"]
 
         st.dataframe(
             display,
@@ -1285,7 +1286,7 @@ with tab_collection:
                 "Game": st.column_config.TextColumn("Game"),
                 "Year": st.column_config.TextColumn("Year", width="small"),
                 "Status": st.column_config.TextColumn("Status", width="small"),
-                "Your Rating": st.column_config.NumberColumn("Rating", format="%.1f"),
+                "Your rating": st.column_config.NumberColumn("Rating", format="%.1f"),
                 "Plays": st.column_config.NumberColumn("Plays", format="%d"),
             },
         )
@@ -1376,10 +1377,10 @@ with tab_collection:
 # TAB 2 — Compatibility
 # ──────────────────────────────────────────────────────────────────────────────
 with tab_compat:
-    st.markdown("### Collection Compatibility")
+    st.markdown("### Collection compatibility")
     st.markdown("Compare your collection with a friend's — ratings, play counts, and taste overlap.")
 
-    friend_user = st.text_input("Friend's BGG username", placeholder=" ")
+    friend_user = st.text_input("Friend's BGG username", placeholder="Their BGG username")
     calc_btn = st.button("Calculate compatibility")
 
     if calc_btn:
@@ -1638,42 +1639,42 @@ with tab_compat:
                 owned_ids_b = set(B.loc[B["own"] == True, "objectid"])
                 only_a_mask = full["objectid"].isin(owned_ids_a) & ~full["objectid"].isin(owned_ids_b)
                 only_a = full[only_a_mask][["name","rating_a","numplays_a"]].copy()
-                only_a.columns = ["Game", "Your Rating", "Your Plays"]
+                only_a.columns = ["Game", "Your rating", "Your plays"]
                 only_b_mask = full["objectid"].isin(owned_ids_b) & ~full["objectid"].isin(owned_ids_a)
                 only_b = full[only_b_mask][["name","rating_b","numplays_b"]].copy()
-                only_b.columns = ["Game", "Their Rating", "Their Plays"]
+                only_b.columns = ["Game", "Their rating", "Their plays"]
 
                 # Games played only by A — across ALL games in the outer join,
                 # not just shared ones. Covers: played but not owned, unlogged by friend, etc.
                 played_only_a = full[
                     (full["numplays_a"].fillna(0) > 0) & (full["numplays_b"].fillna(0) == 0)
                 ][["name","numplays_a","rating_a"]].copy()
-                played_only_a.columns = ["Game", "Your Plays", "Your Rating"]
+                played_only_a.columns = ["Game", "Your plays", "Your rating"]
 
                 # Games played only by B — same logic
                 played_only_b = full[
                     (full["numplays_b"].fillna(0) > 0) & (full["numplays_a"].fillna(0) == 0)
                 ][["name","numplays_b","rating_b"]].copy()
-                played_only_b.columns = ["Game", "Their Plays", "Their Rating"]
+                played_only_b.columns = ["Game", "Their plays", "Their rating"]
 
                 col_exp1, col_exp2 = st.columns(2)
                 with col_exp1:
                     with st.expander(f"Only in your collection ({len(only_a)})"):
                         st.dataframe(only_a.sort_values("Game"), width="stretch", hide_index=True)
                     with st.expander(f"Only played by you ({len(played_only_a)})"):
-                        st.dataframe(played_only_a.sort_values("Your Plays", ascending=False), width="stretch", hide_index=True)
+                        st.dataframe(played_only_a.sort_values("Your plays", ascending=False), width="stretch", hide_index=True)
                 with col_exp2:
                     with st.expander(f"Only in {friend_user}'s collection ({len(only_b)})"):
                         st.dataframe(only_b.sort_values("Game"), width="stretch", hide_index=True)
                     with st.expander(f"Only played by {friend_user} ({len(played_only_b)})"):
-                        st.dataframe(played_only_b.sort_values("Their Plays", ascending=False), width="stretch", hide_index=True)
+                        st.dataframe(played_only_b.sort_values("Their plays", ascending=False), width="stretch", hide_index=True)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
 # TAB 3 — Mechanics Explorer
 # ──────────────────────────────────────────────────────────────────────────────
 with tab_mechanics:
-    st.markdown("### Mechanics Explorer")
+    st.markdown("### Mechanics explorer")
 
     # Onboarding banner
     st.markdown("""
@@ -1682,7 +1683,7 @@ with tab_mechanics:
       The app finds all other games in your collection that share its mechanics —
       so if you enjoyed the <em>hand management</em> in Terraforming Mars, you can
       find lighter or quicker games in your shelf that use the same mechanic.
-      Use the <strong>Sort by</strong> option to surface unplayed games, highly-rated ones,
+      Use <strong>Show me games that are…</strong> to surface unplayed games, highly-rated ones,
       or lighter introductory titles.
     </div>
     """, unsafe_allow_html=True)
@@ -1798,15 +1799,15 @@ with tab_mechanics:
                         if sort_by == "Lighter (lower weight)":
                             grouped = top_per_group(other, "mechanic", "avgweight", num_results)
                             show_cols = ["name","mechanic","avgweight","baverage","playingtime"]
-                            rename    = {"name":"Game","mechanic":"Mechanic","avgweight":"Weight","baverage":"BGG Rating","playingtime":"Play time"}
+                            rename    = {"name":"Game","mechanic":"Mechanic","avgweight":"Weight","baverage":"BGG rating","playingtime":"Play time"}
                         elif sort_by == "Shorter (playing time)":
                             grouped = top_per_group(other, "mechanic", "playingtime", num_results)
                             show_cols = ["name","mechanic","playingtime","avgweight","baverage"]
-                            rename    = {"name":"Game","mechanic":"Mechanic","playingtime":"Play time","avgweight":"Weight","baverage":"BGG Rating"}
+                            rename    = {"name":"Game","mechanic":"Mechanic","playingtime":"Play time","avgweight":"Weight","baverage":"BGG rating"}
                         elif sort_by == "Highest rated on BGG":
                             grouped = top_per_group(other, "mechanic", "baverage", num_results, largest=True)
                             show_cols = ["name","mechanic","baverage","avgweight","playingtime"]
-                            rename    = {"name":"Game","mechanic":"Mechanic","baverage":"BGG Rating","avgweight":"Weight","playingtime":"Play time"}
+                            rename    = {"name":"Game","mechanic":"Mechanic","baverage":"BGG rating","avgweight":"Weight","playingtime":"Play time"}
                         else:  # Least played
                             other_heavy = other[other["avgweight"] > main_weight]
                             if other_heavy.empty:
@@ -1814,7 +1815,7 @@ with tab_mechanics:
                                 other_heavy = other
                             grouped = top_per_group(other_heavy, "mechanic", "numplays", num_results)
                             show_cols = ["name","mechanic","numplays","avgweight","baverage"]
-                            rename    = {"name":"Game","mechanic":"Mechanic","numplays":"Your plays","avgweight":"Weight","baverage":"BGG Rating"}
+                            rename    = {"name":"Game","mechanic":"Mechanic","numplays":"Your plays","avgweight":"Weight","baverage":"BGG rating"}
 
                         result = grouped[show_cols].drop_duplicates(subset=["name","mechanic"]).rename(columns=rename)
 
@@ -1830,7 +1831,7 @@ with tab_mechanics:
                             column_config={
                                 "BGG":        st.column_config.LinkColumn("BGG", display_text="Open", width="small"),
                                 "Weight":     st.column_config.NumberColumn(format="%.1f"),
-                                "BGG Rating": st.column_config.NumberColumn(format="%.1f"),
+                                "BGG rating": st.column_config.NumberColumn(format="%.1f"),
                             },
                         )
 
@@ -1877,7 +1878,7 @@ with tab_mechanics:
 # TAB 4 — Challenges
 # ──────────────────────────────────────────────────────────────────────────────
 with tab_challenges:
-    st.markdown("### BGG Challenges")
+    st.markdown("### BGG challenges")
 
     if "collection" not in st.session_state or st.session_state["collection"].empty:
         st.info("Load your collection first via the sidebar.")
@@ -2613,7 +2614,7 @@ with tab_challenges:
                     nxn_declared = st.multiselect(
                         f"Your {nxn_n} games", sorted(_nxn_names, key=lambda i: str(_nxn_names[i]).lower()),
                         format_func=lambda i: _nxn_names.get(i, str(i)), max_selections=nxn_n,
-                        key="nxn_declared",
+                        key="nxn_declared", placeholder=f"Pick the {nxn_n} games you declared",
                     )
 
             if load_button("Load NxN", "btn_nxn"):
@@ -2726,6 +2727,7 @@ with tab_challenges:
                     sc_declared = st.multiselect(
                         f"Your {sc_n} declared games", sorted(_sc_names, key=lambda i: str(_sc_names[i]).lower()),
                         format_func=lambda i: _sc_names.get(i, str(i)), max_selections=sc_n, key="sc_declared",
+                        placeholder=f"Pick the {sc_n} games you declared",
                     )
                     if sc_declared and sc_mode == SC_INTERMEDIATE:
                         _ed = st.data_editor(
@@ -3018,7 +3020,7 @@ with tab_challenges:
 
                     metric_cards([
                         ("Different games", f"{len(dv)}/{target}"),
-                        ("🆕 NTM", int(dv["ntm"].sum())),
+                        ("NTM", int(dv["ntm"].sum())),
                         ("Dusty", int(dv["dusty"].sum())),
                         ("Owned", int(dv["owned"].sum())),
                     ])
@@ -3057,7 +3059,7 @@ with tab_challenges:
 
                     st.markdown(f"##### Games ({len(dv)})")
                     tags = dv.apply(
-                        lambda r: " ".join(t for t, on in (("🆕 NTM", r.ntm), ("Dusty", r.dusty),
+                        lambda r: " ".join(t for t, on in (("NTM", r.ntm), ("Dusty", r.dusty),
                                                            ("Owned", r.owned)) if on), axis=1,
                     ) if not dv.empty else pd.Series(dtype=str)
                     show = dv.assign(
@@ -3100,6 +3102,7 @@ with tab_challenges:
                     "Priority list (optional): games you'll play this year",
                     sorted(_mn_names, key=lambda i: str(_mn_names[i]).lower()),
                     format_func=lambda i: _mn_names.get(i, str(i)), key="mn_priority",
+                    placeholder="Pick owned games you mean to play",
                 )
 
             if load_button("Load Magic Number", "btn_mn"):
@@ -3116,13 +3119,13 @@ with tab_challenges:
 
                     metric_cards([
                         ("Magic Number now", len(mn["now"])),
-                        ("🆕 New Games in the Period", len(mn["played_since"])),
+                        ("New games in the period", len(mn["played_since"])),
                         ("Reduction", "—" if cp["reduction_pct"] is None else f"{cp['reduction_pct']:.0f}%"),
                         ("Checkpoint", f"≤ {cp['target']}"),
                     ])
                     st.caption(
                         f"Magic Number at the start: {len(mn['at_start'])} (owned games with no play before "
-                        f"{mn_set['start']}); now = no play up to {mn_set['end']}. New Games in the Period = "
+                        f"{mn_set['start']}); now = no play up to {mn_set['end']}. New games in the period = "
                         f"owned games played for the first time. All use your collection as it is today."
                     )
                     if cp["done"]:
@@ -3157,7 +3160,7 @@ with tab_challenges:
                         st.caption("None: every owned game has been played.")
 
                     if mn["played_since"]:
-                        st.markdown(f"##### New Games in the Period ({len(mn['played_since'])})")
+                        st.markdown(f"##### New games in the period ({len(mn['played_since'])})")
                         ps = pool.set_index("objectid").loc[mn["played_since"]].reset_index()
                         ps["bgg_url"] = bgg_url(ps["objectid"])
                         show = ps.sort_values("name")[["bgg_url", "name"]]
@@ -3725,6 +3728,7 @@ with tab_challenges:
                                            options=list(fdz_opts["designer"]))
                             fdz_pick = st.multiselect(
                                 "Your designers", list(fdz_opts["designer"]), format_func=lambda d: _label[d],
+                                placeholder="Pick designers, e.g. Reiner Knizia",
                                 key="fdz_pick", help="Sorted by different games played in the period, then owned.",
                             )
                             fdz_targets = {}
