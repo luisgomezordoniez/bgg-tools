@@ -19,7 +19,7 @@ from bgg_api import (
 )
 from bgg_logic import (
     SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_PLAYED, SCOPE_RATED,
-    plays_in_period, counts_in_period, counts_at, apply_exclusions,
+    plays_in_period, counts_in_period, counts_at, apply_exclusions, top_per_group,
     games_in_scope as _games_in_scope,
     filter_by_play_count, plays_problem, map_counts,
     milestones_in_period, closest_to_targets,
@@ -1758,24 +1758,15 @@ with tab_mechanics:
                         st.info("No other games in your collection share these mechanics.")
                     else:
                         if sort_by == "Lighter (lower weight)":
-                            grouped = (
-                                other.groupby("mechanic", group_keys=False)
-                                .apply(lambda g: g.nsmallest(num_results, "avgweight"))
-                            )
+                            grouped = top_per_group(other, "mechanic", "avgweight", num_results)
                             show_cols = ["name","mechanic","avgweight","baverage","playingtime"]
                             rename    = {"name":"Game","mechanic":"Mechanic","avgweight":"Weight","baverage":"BGG Rating","playingtime":"Play time"}
                         elif sort_by == "Shorter (playing time)":
-                            grouped = (
-                                other.groupby("mechanic", group_keys=False)
-                                .apply(lambda g: g.nsmallest(num_results, "playingtime"))
-                            )
+                            grouped = top_per_group(other, "mechanic", "playingtime", num_results)
                             show_cols = ["name","mechanic","playingtime","avgweight","baverage"]
                             rename    = {"name":"Game","mechanic":"Mechanic","playingtime":"Play time","avgweight":"Weight","baverage":"BGG Rating"}
                         elif sort_by == "Highest rated on BGG":
-                            grouped = (
-                                other.groupby("mechanic", group_keys=False)
-                                .apply(lambda g: g.nlargest(num_results, "baverage"))
-                            )
+                            grouped = top_per_group(other, "mechanic", "baverage", num_results, largest=True)
                             show_cols = ["name","mechanic","baverage","avgweight","playingtime"]
                             rename    = {"name":"Game","mechanic":"Mechanic","baverage":"BGG Rating","avgweight":"Weight","playingtime":"Play time"}
                         else:  # Least played
@@ -1783,10 +1774,7 @@ with tab_mechanics:
                             if other_heavy.empty:
                                 st.info("No heavier games share these mechanics. Showing all instead.")
                                 other_heavy = other
-                            grouped = (
-                                other_heavy.groupby("mechanic", group_keys=False)
-                                .apply(lambda g: g.nsmallest(num_results, "numplays"))
-                            )
+                            grouped = top_per_group(other_heavy, "mechanic", "numplays", num_results)
                             show_cols = ["name","mechanic","numplays","avgweight","baverage"]
                             rename    = {"name":"Game","mechanic":"Mechanic","numplays":"Your plays","avgweight":"Weight","baverage":"BGG Rating"}
 

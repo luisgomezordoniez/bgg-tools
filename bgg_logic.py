@@ -57,6 +57,15 @@ def map_dates(keys: pd.Series, dates) -> pd.Series:
     return pd.to_datetime(out) if len(out) else pd.Series(index=keys.index, dtype="datetime64[ns]")
 
 
+def top_per_group(df: pd.DataFrame, by: str, col: str, n: int, largest: bool = False) -> pd.DataFrame:
+    """The ``n`` rows with the smallest (or ``largest``) ``col`` in each ``by`` group,
+    every column kept, groups in order. Like ``groupby(by).apply(lambda g: g.nsmallest(n, col))``
+    (rows without a value skipped, the first of equal values kept), which pandas 3 no
+    longer allows: its result drops the ``by`` column (Mechanics Explorer's KeyError)."""
+    d = df.dropna(subset=[col]).sort_values([by, col], ascending=[True, not largest], kind="stable")
+    return d.groupby(by, sort=False).head(int(n))
+
+
 # ── T06: period / point-in-time helpers ───────────────────────────────────────
 def plays_in_period(
     plays: pd.DataFrame,
