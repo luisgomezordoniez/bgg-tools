@@ -1054,7 +1054,7 @@ def build_magic_number_post(mn: dict, target: int, names: dict, first_plays: pd.
     first = first_plays if first_plays is not None else pd.Series(dtype="datetime64[ns]")
     start_n, now_n = len(mn["at_start"]), len(mn["now"])
     need = max(0, start_n - int(target))
-    lines = post_lines(intro, min(len(mn["played_since"]), need) if need else len(mn["played_since"]), need)
+    lines = post_lines(intro, len(mn["played_since"]), need)
     lines[-1:] = [f"Magic Number: {start_n} → {now_n} (checkpoint ≤ {int(target)})", ""]
     name = lambda g: game_ref(g, names.get(g, g), links)  # noqa: E731
     done = sorted(mn["played_since"], key=lambda g: (first.get(g, pd.Timestamp.max), str(names.get(g, g)).lower()))
@@ -1835,12 +1835,12 @@ def old_but_good(games: pd.DataFrame, plays: pd.DataFrame, cutoff_year: int,
 def build_old_but_good_post(obg: dict, target: int, intro: str = "", links: bool = False,
                             star=STAR, nostar=NOSTAR) -> str:
     """BGG post for Old but Good (``old_but_good`` output): ``[b]Progress: played/target[/b]``
-    (played capped at the target), then one row per old game played, in order of
+    (the real count, even past the target), then one row per old game played, in order of
     first play: :star: + TAB + year published + TAB + name; then one :nostar: row
     per slot still open."""
     t = int(target)
     pl = obg["played"]
-    lines = post_lines(intro, min(len(pl), t), t)
+    lines = post_lines(intro, len(pl), t)
     for r in pl.itertuples():
         lines.append(post_row(badge(star), game_ref(r.objectid, r.name, links), r.year))
     lines += [badge(nostar)] * max(0, t - len(pl))
@@ -2232,7 +2232,7 @@ def build_played_each_year_post(streaks: pd.Series, played_this_year, names: dic
     elig = streaks[streaks >= n] if streaks is not None else pd.Series(dtype="int64")
     total = int(at_least) if at_least else len(elig)
     done = sum(1 for g in elig.index if int(g) in played)
-    lines = post_lines(intro, min(done, total), total)
+    lines = post_lines(intro, done, total)
     by = lambda g: str(names.get(g, g)).lower()  # noqa: E731
     for k in sorted(set(int(v) for v in elig.values), reverse=True):
         lines.append(f"[b]{k} years ({year - k}–{year - 1})[/b]")

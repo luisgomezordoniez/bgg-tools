@@ -180,6 +180,8 @@ def test_magic_number_post():
         ":star:\tMar 02\tBrass\n"
         ":nostar:\tDune\n"
     )
+    # past the checkpoint: the real count (3 needed, 2 played since the start → checkpoint ≤ 2 needs 1)
+    assert build_magic_number_post(mn, 2, NAMES).startswith("[b]Progress: 2/1[/b]")
 
 
 # ── Old but Good ──────────────────────────────────────────────────────────────
@@ -196,7 +198,7 @@ def test_old_but_good_post():
         ":star:\t1999\tBrass\n"
         ":nostar:\n:nostar:\n"
     )
-    assert build_old_but_good_post(obg, 1).startswith("[b]Progress: 1/1[/b]")
+    assert build_old_but_good_post(obg, 1).startswith("[b]Progress: 2/1[/b]")  # real count, past the target
 
 
 # ── Families / Categories / Mechanics ─────────────────────────────────────────
@@ -236,3 +238,6 @@ def test_played_each_year_post_grouped_by_streak():
     # "at least M games with a streak of N years"; Dune's 2-year streak is out at N = 4
     post = build_played_each_year_post(st, this_year, NAMES, 2026, min_streak=4, at_least=5)
     assert post.startswith("[b]Progress: 2/5[/b]") and "Dune" not in post
+    # past the target: the real count
+    assert build_played_each_year_post(st, this_year, NAMES, 2026, min_streak=4, at_least=1).startswith(
+        "[b]Progress: 2/1[/b]")
