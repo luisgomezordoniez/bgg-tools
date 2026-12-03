@@ -19,3 +19,6 @@ correlation_results.csv
 app_.py
 tabs/
 .claude/settings.local.json
+
+# Impeccable design review screenshots
+.impeccable/review/
