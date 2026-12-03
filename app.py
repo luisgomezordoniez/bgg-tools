@@ -1,4 +1,5 @@
 import contextlib
+import re
 
 import streamlit as st
 import requests
@@ -10,7 +11,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import datetime as dt
 from theme_css import theme_css
-from challenge_list import CHALLENGES, CHALLENGE_KINDS, PICKER_KEYS
+from challenge_list import CHALLENGES, CHALLENGE_KINDS, PICKER_KEYS, challenge_of_key
 
 from bgg_api import (
     BGGError, BGGAuthError, get_xml as bgg_get_xml, parse_thing_links,
@@ -142,6 +143,27 @@ def settings_box(prefix: str):
     return _SETTINGS_BOXES[prefix]
 
 
+def settings_label(prefix: str, show: list, d: dict) -> str:
+    """The Settings expander's label: "Settings" until the challenge is first loaded,
+    then a summary of the main choices, e.g. "Settings · 2026 · Owned only · Normal",
+    so the collapsed panel still says what is being counted."""
+    ss = st.session_state
+    if not ss.get(f"{prefix}_settings_loaded"):
+        return "Settings"
+    val = lambda name: ss.get(f"{prefix}_set_{name}", d.get(name))  # noqa: E731
+    parts = []
+    if "start" in show and "end" in show:
+        a, b = val("start"), val("end")
+        if isinstance(a, dt.date) and isinstance(b, dt.date):
+            whole_year = a.year == b.year and (a.month, a.day, b.month, b.day) == (1, 1, 12, 31)
+            parts.append(str(a.year) if whole_year else f"{a:%Y/%m/%d}–{b:%Y/%m/%d}")
+    if "scope" in show and val("scope"):
+        parts.append(str(val("scope")))
+    if "difficulty" in show and val("difficulty"):
+        parts.append(str(val("difficulty")))
+    return " · ".join(["Settings"] + parts)
+
+
 def challenge_settings(
     prefix: str,
     show: list,
@@ -211,7 +233,11 @@ def challenge_settings(
     out = dict(d)
     k = lambda name: f"{prefix}_set_{name}"  # noqa: E731
 
-    box = _SETTINGS_BOXES[prefix] = st.expander("Settings", expanded=expanded)
+    open_key = f"{prefix}_settings_open"
+    box = _SETTINGS_BOXES[prefix] = st.expander(
+        settings_label(prefix, show, d), expanded=st.session_state.get(open_key, expanded),
+        key=open_key, on_change="rerun",
+    )
     with box:
         if note:
             st.markdown(f"**How it's counted.** {note}")
@@ -370,16 +396,25 @@ def load_button(label: str, key: str) -> bool:
     Once clicked, a ``loaded_<key>`` flag stays in session_state (not the result),
     so every later rerun recomputes the challenge from its current settings.
     Load everything clears the flags."""
-    if st.button(label, key=key):
+    if st.button(label, key=key, on_click=_collapse_settings, args=(key,)):
         st.session_state[LOADED_PREFIX + key] = True
     return bool(st.session_state.get(LOADED_PREFIX + key))
+
+
+def _collapse_settings(button_key: str) -> None:
+    """Load's callback (runs before the rerun draws anything): fold the challenge's
+    Settings away so its results come first, and switch the label to the summary."""
+    cid = challenge_of_key(button_key)
+    for p in (CHALLENGES[cid][3] if cid else ()):
+        st.session_state[f"{p}settings_open"] = False
+        st.session_state[f"{p}settings_loaded"] = True
 
 
 # ── Challenge picker (a card per challenge, CHALLENGES.md §3) ──────────────────
 
 
 def challenge_title(cid: str) -> str:
-    """The challenge's card label, e.g. "H-Index": its emoji, then its name. Cards are
+    """The challenge's card label, e.g. "📐 H-Index": its emoji, then its name. Cards are
     the one place emoji stay (DESIGN.md); the heading above a challenge is the name alone."""
     return f"{CHALLENGES[cid][0]} {CHALLENGES[cid][1]}"
 
@@ -568,6 +603,14 @@ def score_table(df: pd.DataFrame, cols: list, name_col: str, need_col: str | Non
                 f'<tbody>{"".join(rows)}</tbody></table>', unsafe_allow_html=True)
 
 
+def done_line(text: str) -> None:
+    """A finished goal, said in one line of tally green under the score strip: the strip
+    already shows the numbers, so this is a sentence, not another box. ``**bold**`` works."""
+    from html import escape
+    html = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", escape(text))
+    st.markdown(f'<p class="done-line">{html}</p>', unsafe_allow_html=True)
+
+
 def fd_level_summary(level, counts, custom_count, custom_mode, obsessed_all, historical):
     """Five and Dime level card (T12): games at 5 / 10 against the chosen level."""
     n5, n10, all_played = counts
@@ -580,7 +623,7 @@ def fd_level_summary(level, counts, custom_count, custom_mode, obsessed_all, his
         tiles = [("Games at 5", n5)] + ([] if level == FD_OBSESSED else [("Games at 10", n10)])
     metric_cards([(f"{level}", "Done" if g["done"] else "In progress")] + tiles)
     if g["done"]:
-        st.success(f"**{level}** complete: {g['goal']} ({how}).")
+        done_line(f"**{level}** complete: {g['goal']} ({how}).")
     else:
         left = []
         if g["need_5"]:
@@ -1009,7 +1052,6 @@ def fetch_plays(username: str, start_date: str = "", end_date: str = "", progres
 # ── Sidebar ────────────────────────────────────────────────────────────────────
 with st.sidebar:
     st.markdown("## BGG Tools")
-    st.markdown("---")
     username = st.text_input("Your BGG username", placeholder=" ", key="sb_username")
 
     load_btn = st.button("Load everything", width="stretch")
@@ -1144,7 +1186,7 @@ with st.sidebar:
         )
 
     # ── Powered by BGG (required by XML API Terms of Use) ──
-    st.markdown("---")
+    st.markdown('<div class="sidebar-gap"></div>', unsafe_allow_html=True)
     st.markdown(
         '''<a href="https://boardgamegeek.com" target="_blank" rel="noopener">
         <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAXAAAABsCAYAAABzeulrAAAACXBIWXMAAC4jAAAuIwF4pT92AAAPLElEQVR4nO2du49bxxWHZzfbucimcWuqNyC5CsCC2k2dwFTldJTcG5ZTpQksIU2qyIL/AC27pBKNpI4oFQJcmQHcm27dWCnSMdpgqKF0dXfOPO6cuXzo+wBBwC73cu48fnPmzDkzBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKpx9K5V7WpsTo0xY2PMzZOZubMDRQIA6MTJu1Jtq7E5M8ZMnHhbEb+/A8UCAOjMQQv4amwGxpjPnWgPGr96YYz5aotFAwAo5uAEvOEiscJ9Q/jY7GS2FnEAgL3lYAR8NV6L9sZFEgP3CQDsPXst4Kvx2sK2on3b+bVTuDiZmeV2Sw4AUM7eCbjza29cJIOEP2kzrVtCAIB+2AsBb/i1P050kUjMT2ZmXre0AAD9sNMC7gn9K+Xhdt8IAECPnUvkCYT+lbI8mZlr23krAAB9dsICTwz9K4XIEwA4KLZqgWeG/pWA9Q0AB0fvFnjH0L9SiDwBgIOjFwFXCP0rgbR5ADhIqgm4YuhfKRfNtHkX2XLmynWLpB4A2FfUfeAVQv9KOXcbozedcL8u08ns3TtOFwAOBxULvGLoX5CjazeMeX9gLr+dhT72RPg5ljcA7DVFAu6iSL6sGPonYsX7+I+Pzf/+8FHXRyDgALDXHBcW/uNtiLd579Qc//mJuXwyNea/nU+FRcABYK8pFfAfe395J972/5f/uih5Uv9lBwBQpFTA+7VinXhb98mlFe+fir4eCxwA9pr9EfCGeFte/r04Mx4BB4C9Zj8EvCXel9/PS61vg4ADwL5TJOC9JMG0xNtyWW5991N2AICKlFrgpqol6xPv7+evLPAyuNAYAPaenRbw408fvCXelnXoYDmLWmUGAOgLjUzMKgJ+/Nkjc/Sb22//8Kflq+iTctQt8NFwcs8lNXXF1uOtZ8+nVyaX0XBiE6YeFGS5zt2z33rv0XByKXz+/Nnz6bz12Z89RyN89ez59IvW52w573qeab9/1vhcaX3df/Z8eq/9Q6GcOSxcWb39ejSc/FCSbfzs+fTK8Q2j4eQskDEcw7bTF75+sw+MhhM7yB8VFvVKP/TU76PCLHFvfzNv3uFBYb8Tnx9CwwJXj6f2irdO5MmGf2s9SJGBT9BGw4n9+ePCznfmju/thJtAfJ3Tl8R15vuOpngrIfnRSs/fueEGo0RJO0iGQ0kynK3v75xI7SMaR2/cdSJ6BaXxI9KYHEr7XSe/8M65UCTxthmXkTNPcqjhA7+p8AzfqY2dhbfF9YK//TjlQ6Ph5FQQI1/DadRX+/u1Bql3MLr3K0GykjUOfSu1YrfFL5W+V2p7rXsHpLabKDy7Mzsl4KJ4W9/3Px+WpM232dXlpm8W/kDp2b6VUuqsLx0H3BZr6XPfJH5PDr42rH2QWq1jI0om1w0DxQmsT2ofxaE1QUjio1XnnTRpZ3zgIfG2vPyH6p0MNSzwWh1xq4My4D4xnp9LVrVvoiha8rf9+UJ5ulJrY/6p8HOtcg9Syp7qbvHsg5xJvw/9riek99Yal9LzVdpO6M9RigXcxlOvCq9rWEebBMR7vXGpZ33bMtewwKWGvPBc6SZtWPkGuPRc+w7tjZuzwMZg1wEVdJ9Yt0Kj8/mEYSFtCArcLyhraLCee34mtYO0rxMSPt/z20j1IE3S7b4ziGyWpdZz0obpaDiZPXs+vRX4u6PE34WQ6lTapJY23nMnXd/4EQn0YanPWbfhw8wyZaN1I8+yq6Vohfvod76ghTcobl6aShEooXefeiyZnMdLHeQb4bk5kR2LBEs49ntbvrmrA189XIn7HA0nIaGdV7DeFr5nBtoht48sC8ss9Z8fPW3s3ew2YZFp/n2OxfjaNPP83TLldwXkGllSm0n998r4ySVSlw/7WIVo+MBN1waz4m1dJyGU0uab1LC+kyevSKPnlM1XKbnP/o/w2bXAOqFNfTdpHebrxKFylkywkgvnyjMjk67UDpKvunMHrdwffLQnzxeujeae72u2Xfvvlom/E4lM5L42Ez/fIYxSQwf6P0q7xfYE/P1BVLwtRx+eXUnmKaSG/ztnECZ32oiv0lfnoQ6e896b90lZKmyE0CeeS2FgieJZKZ7ZV1ddVoylrgsfWSIW2NTuWgbrJrFx/9YFdCvwuRwrO7WvhcZNjoHi/b7cCUKZXgIltFwo+bHgNinn25k5+nXcgX702SNz2f3mnTY1YsC1hDNnEOY8V+pMse9L2d3YCKFvspHiPkXxHA0nMf/slYSkBtKE5+ufongElr5Suc8i5V6EEk0C5Ew8qf2hXUfNumk/u9lv2n28+XftZ6aOsdAk6ouqkQwKqZ8lTxCj4eRx4PPWDerLIBQNrGYfdausx4GydE7E0vSBZ/Py6zvmFx+erc88CbG+Pu3398zLv2UnKvno8xwUX72EGr39+dwlY7ILIVC+NTnuE/dZXyNKUReh0K6gz73jbr3vb7os66T6kPz/G0LjI6c/mIDIdDVMbrqsWONxEYWeqTGOQnWWmpn6wm18+wiNn6YP/3bEWMk9v6Pdbncj/bpzJMtWBdxGllgRt3dbxjj65Etz9O3MXP5QvDKpsbSRhLPUos5aMgbo0j4+a2fhGRTipBHIvuzqExPfO7Jcvt4QqQ1SdI23fxQm8XTJVq6RtWk8In0miMtFy+pst3OzTtt1mbp5V5rjsDlGIDfEr123sY1/6fnRPRHXbz6PPL+zJmkJeGesG2VLrpQ+GBQKh9TBpQbPcSGYyETQbpClC4vybVz4RLzGDnyoo4cENiebtYZwhupZEoHcQZ1a36kTkbR62qCRIVx6LMHTiHESHT/O+o6VQ2q/lAnibqzOu8aAG41NzNV43bHjJnQAa4WnxHlvXCmFPFiN1RInNkiDexPy1fyXIwRaSTzeyg343a57vnsa2FjyTRyh7Msa53bUzogrPSBLInmVpXTeSbue7jf+Ndv3UUFmZ+rkU1Kn9m+/jGhPSvmjYbeBcSI9f+16SrS+i0LsiixwJ95PirOR+nWl2DJ/txqbW4oJPRoTgs/ikTrIlc9GXAi57+lbDtkl9dITOx1KZMjlIuJuCFmZWgIu+X1D9RtLVAgN0qAIZJDaxm99XzNZZjSc3AyUJyVnwLgEnFSLUqpTX/KbtBFoN5BvCCIrjcv1+HETVPN7fGIeepfYhvKgkczzgbBq2Y6Aq4m3o2dXiq3YJ6uxOS8V8Yhw5uDrKDmipL2qaDJr+BlTkrYW0iCO1NeVpKcMNM68mAnRBiEWXY4BbZDTxklRDxIeP34wxLXpW3ZRNOtIGs+RwXc61FsIb5JNIPFK6vvBsene754JJ0h12RNZmDeW+8K8WT35BLxoM7iTgGuL94aeo1JOnYh/VHi9mkYdLJ3V8ZoOCR6h2OqQKM4TLKumlZIi4KFd+9zY31SkwbpslGcilH0eCBXbkBvhEyXiosiZyLom8Qxa4Y/Ntgm9V6fEnSYRd1At99EGjYPQcg03rZXWW3S1wAdVLL7tRKWUhkOVDsKl20lvlyM3CaHWoVfLVjTJ0wTB7+TqyDwzJZX5xkIeDSfSMtYUWJAlZc5ts9Jop/aYlfYvTKbbTTs0N2tQC9Z61gQRc7eUlkchft9LJwE/mZnZatz9/JMQa1fK9/N1BmYM624pFPCLk1k9AXfZbTW44VlOZoXFZdC2pmNiIWVfbggl8aRYWZJ7JiUC56kg4CnfK06oKeUWBnXICDptPPfUrR6k7yn1OfsIHcTUPnmwSx/LTX7TTMeeeNos93x6sc09kWem1vgs2cScFl6J5ee906TUeXtCoUJij8ZpYZLvtVQ4Q6IQujGmTWxwxzan2pZpTMBjm5eh2N+U5I3zAvfCTLr4wB6bG7k1SBLb2wkhdbYM1zw/D3X0nMiu1GX4ReqqMLIa0jBMxMlLyGqV6koaZ6G6zQmB7DKO9XVRoETAL2oU9NieTBjxga/F24YeljEr9H1vkDrKrtx8H3tH6UAr09q8XGMtychpirElZ+mqLeuQo+b7W8tuNJz4kpGMs8C8Aq5wUUK1i78dSRE/ri2Ly6J0yl5oIs/xd+fGaOciPV/lRqnSuuwcB+7ET/ueQ3P023DYpJJ4mw7psbmUDpSaN/GkIsVyS506lH25oWhgZYaLGU9ZpXcKhT+pTzoODRGY7+mFxlu9yWZHnl9s5JUm8qiK4PpSh4D1rSjeS+vH13hQh+zHVLQO3YptzkkTzYvAxp7UqVOsiRpHcOacGSMesBWwtEutuVqXaC8iJwjuMloWsqRBGivgeSA8U2NVVRx6WSTgTgT17sT8RPbIKIq36eOmDIUOlOqvlFi6k/uim46B75eQBLzG3ZdNim+id4Kee5phrXOfuz536ZKHzkvSsLdMaZ1u+rfUFy8KPQTzyOT4ReH4/CohASxK6rVHIqvxOhC+2BceutzBRqa8/IuaoWE7/DWF6BMAgK2icaGDSgbW0bl/Y8yGCSpa3sZtXiLeALD3FAu4xmbm+tYdT9z3Wrz/dK56obHGsgUAYBfQulKtaDPzyOP7riTec6XQQQCAraMi4CWbmTZpp219VxJv09PmJQBAL2hZ4KarFd6O+64o3pqhgwAAW0dTwPM3M98fvIr9dlQUb4P1DQCHhpqAd9nMbMZ9VxbvF1rRMgAAu4KmBW6y3Cj20Cp3eUNl8TaEDgLAIaIq4Dmbma8PrbJngNsknXribXCfAMAhom2BmyQr3FrfdvPSire1vH+qGtk3V7z7EgBgZ6gh4FFf88Z1YsVb4UadGLVPHQQA2ArFZ6H4WI3XB/OLZ/oe//U7c/n1nT7E24YO+g7SBwDYe2pY4CZk9drEnZ7EO1gOAIB9p4oFbl5Z4T9Xufg4j18RfQIAh0otC9xsOe7aivZ9xBsADpmaFri93eSHnutu5i4VIO4bAA6eagJuEjYzlVi6OG+tS4oBAPaCklvpU5hWEvBNavyUGG8AeFepaoEb/c3MmRNtThUEgHee2ha4cZby3YK/XzRcJPi1AQAcfVjgXTYzNycbPsSvDQDgp7qAm/TNzBcNF0nJdf0AAO8EfbhQTGQzc+5+j4sEACCDXixwc3Uzk9A/AIBC+rLALfeNMdedX5vQPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA2E2MMf8HU5gcyYdDaYIAAAAASUVORK5CYII="
@@ -1731,10 +1773,11 @@ with tab_mechanics:
                             st.image(thumb, width=140)
                     with col_info:
                         st.markdown(f"#### {selected_game} ({main_year})")
-                        cols_stats = st.columns(3)
-                        cols_stats[0].metric("BGG Rating", f"{main_bgg:.1f}" if main_bgg else "—")
-                        cols_stats[1].metric("Weight", f"{main_weight:.1f}" if main_weight else "—")
-                        cols_stats[2].metric("Play time", f"{int(main_time)} min" if main_time else "—")
+                        metric_cards([
+                            ("BGG rating", f"{main_bgg:.1f}" if main_bgg else "—"),
+                            ("Weight", f"{main_weight:.1f}" if main_weight else "—"),
+                            ("Play time", f"{int(main_time)} min" if main_time else "—"),
+                        ])
                         st.markdown(
                             "**Mechanics:** " +
                             " ".join(f'<span class="tag">{m}</span>' for m in sorted(main_mechanics)),
@@ -2050,7 +2093,7 @@ with tab_challenges:
                         ("Bands left", cen_sum["bands"] - cen_sum["covered"]),
                     ])
                     if cen_sum["done"]:
-                        st.success(f"Every band covered ({cen_kind}).")
+                        done_line(f"Every band covered ({cen_kind}).")
                     cen_tbl = pd.DataFrame({
                         "Rank band": cen_prog["label"],
                         "Played": cen_prog["n_played"].astype(int),
@@ -2602,7 +2645,7 @@ with tab_challenges:
                     ])
                     st.caption(f"Period: {nxn_set['start']} → {nxn_set['end']}.")
                     if summ["complete"]:
-                        st.success(f"{nxn_n}x{nxn_n} complete!")
+                        done_line(f"{nxn_n}x{nxn_n} complete!")
                     if len(prog) < nxn_n:
                         st.info(f"Only {len(prog)} game(s) so far: play {nxn_n - len(prog)} more different game(s).")
 
@@ -2731,7 +2774,7 @@ with tab_challenges:
                         ("Largest complete staircase", largest_staircase(_life_c)),
                     ])
                     if life["filled"].all():
-                        st.success(f"Lifetime Staircase complete up to step {sc_top}!")
+                        done_line(f"Lifetime Staircase complete up to step {sc_top}!")
                     show = life.assign(bgg_url=life["objectid"].map(
                         lambda i: None if pd.isna(i) else f"https://boardgamegeek.com/boardgame/{int(i)}"),
                         ok=life["filled"].map({True: "Yes", False: "No"}))[
@@ -2780,7 +2823,7 @@ with tab_challenges:
                         + ("every game in scope." if sc_mode == SC_CASUAL else "your declared games only.")
                     )
                     if summ["complete"]:
-                        st.success(f"Size-{sc_n} staircase complete!")
+                        done_line(f"Size-{sc_n} staircase complete!")
 
                     st.markdown("##### Staircase")
                     square_rows([
@@ -2868,7 +2911,7 @@ with tab_challenges:
                             "Widen the scope or include unplayed games."
                         )
                     elif need == 0:
-                        st.success(f"You've reached h = {hi_target}.")
+                        done_line(f"You've reached h = {hi_target}.")
 
                     st.markdown(f"##### Games to play next for h = {hi_target}")
                     todo = plan[plan["needed"] > 0]
@@ -2984,7 +3027,7 @@ with tab_challenges:
                         + ("" if dv_exp else " · expansion plays left out")
                     )
                     if len(dv) >= target:
-                        st.success(f"{dv_set['difficulty']} target reached: {len(dv)} different games.")
+                        done_line(f"{dv_set['difficulty']} target reached: {len(dv)} different games.")
                     else:
                         st.info(f"{target - len(dv)} more different game(s) to reach {target}.")
                     if dv_set["difficulty"] == "Obsessed":
@@ -3083,7 +3126,7 @@ with tab_challenges:
                         f"owned games played for the first time. All use your collection as it is today."
                     )
                     if cp["done"]:
-                        st.success(f"{mn_cp}: done ({len(mn['now'])} ≤ {cp['target']}).")
+                        done_line(f"{mn_cp}: done ({len(mn['now'])} ≤ {cp['target']}).")
                     else:
                         st.info(f"{mn_cp}: play {cp['to_go']} more unplayed game(s) to get to {cp['target']}.")
 
@@ -3193,7 +3236,7 @@ with tab_challenges:
                         "5 per Century, 50 per Millennium."
                     )
                     if goal["done"]:
-                        st.success(f"{dd_level} level complete!")
+                        done_line(f"{dd_level} level complete!")
                     else:
                         left = [f"{v} {k.replace('_', ' ')}" for k, v in goal["left"].items() if v]
                         st.info(f"{dd_level}: still needed {', '.join(left)}.")
@@ -3446,7 +3489,7 @@ with tab_challenges:
                         ("Games played in scope", fcm_sum["played"]),
                     ])
                     if fcm_target and fcm_sum["placed"] >= fcm_target:
-                        st.success(f"{fcm_set['difficulty']} level reached: {fcm_sum['placed']} games placed.")
+                        done_line(f"{fcm_set['difficulty']} level reached: {fcm_sum['placed']} games placed.")
                     elif fcm_target:
                         st.caption(f"{fcm_target - fcm_sum['placed']} more games to place for "
                                    f"{fcm_set['difficulty']}.")
@@ -3540,7 +3583,7 @@ with tab_challenges:
                         ("Games played", int(tty["played"].map(len).sum())),
                     ])
                     if n_cov == len(tty):
-                        st.success(f"Every year from {int(tty_first)} to {int(tty_last)} is covered.")
+                        done_line(f"Every year from {int(tty_first)} to {int(tty_last)} is covered.")
                     # One row of squares per decade
                     _rows = []
                     for dec in range((int(tty_first) // 10) * 10, int(tty_last) + 1, 10):
@@ -3605,7 +3648,7 @@ with tab_challenges:
                         ("Owned old games not played", len(obg["unplayed_owned"])),
                     ])
                     if obg_target and n_obg >= obg_target:
-                        st.success(f"{obg_set['difficulty']} level reached: {n_obg} games.")
+                        done_line(f"{obg_set['difficulty']} level reached: {n_obg} games.")
                     st.markdown("##### Played in the period")
                     if obg["played"].empty:
                         st.caption("No games published before the cutoff played yet.")
@@ -3708,7 +3751,7 @@ with tab_challenges:
                                     (f"Designers {fdz_level} needs", fdz_sum["level_need"] or "—"),
                                 ])
                                 if fdz_sum["level_done"]:
-                                    st.success(f"{fdz_level} level reached.")
+                                    done_line(f"{fdz_level} level reached.")
                                 square_rows([
                                     (f"{r.designer}: {len(r.played)}/{r.target}{' (done)' if r.done else ''}",
                                      min(len(r.played), r.target), r.target)

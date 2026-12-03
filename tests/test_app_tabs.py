@@ -740,7 +740,7 @@ def _parts(at):
                 seen["title"] = i
             elif 'class="score-strip"' in value:
                 seen.setdefault("metrics", i)
-        elif t == "expander" and label == "Settings":
+        elif t == "expander" and label.startswith("Settings"):
             seen.setdefault("settings", i)
         elif t == "button" and getattr(el, "key", "") in LOAD_BUTTONS.values():
             seen.setdefault("load", i)
@@ -794,3 +794,33 @@ def test_guild_footer_shows_before_a_collection_is_loaded():
     at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT).run()
     assert not at.exception
     assert any(m.value == GUILD_LINE for m in at.markdown)
+
+
+# ── Settings fold away after the first Load, with a summary label ─────────────
+def _settings(at):
+    return next(e for e in at.main.expander if e.label.startswith("Settings"))
+
+
+def test_settings_collapse_after_load_with_summary(app):
+    at = app
+    show(at, "btn_obg")
+    assert _settings(at).label == "Settings" and _settings(at).proto.expanded
+    click(at, "btn_obg")
+    exp = _settings(at)
+    year = dt.date.today().year
+    assert not exp.proto.expanded
+    assert exp.label.startswith(f"Settings · {year} · "), exp.label
+    # a changed setting shows in the label; the panel stays folded
+    at.selectbox(key="obg_set_scope").set_value("All played games").run()
+    assert "All played games" in _settings(at).label and not _settings(at).proto.expanded
+    # switching away and back keeps it folded
+    open_challenge(at, "nxn")
+    open_challenge(at, "obg")
+    assert not _settings(at).proto.expanded
+
+
+def test_done_line_is_text_not_an_alert(app):
+    """A finished goal is one green line, not an st.success box."""
+    at = app
+    click(at, "btn_mn")
+    assert not at.main.success

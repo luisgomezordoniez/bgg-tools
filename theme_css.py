@@ -161,7 +161,12 @@ def theme_css(t: dict) -> str:
     background: {t["panel"]}; border: 1px solid {t["hair"]}; border-radius: 6px;
     padding: 1rem 1.3rem; margin-bottom: 1.2rem; line-height: 1.6; max-width: 75ch;
   }}
-  .note-box strong {{ color: {t["accent"]}; }}
+  /* Bold inside a note is emphasis in ink; pen blue there read as a link. */
+  .note-box strong {{ color: {t["text"]}; }}
+  /* A finished goal: one line in tally green, not another alert box. */
+  .done-line {{ color: {t["good"]}; font-weight: 600; margin: 0.2rem 0 1rem; }}
+  .done-line b {{ font-weight: 700; }}
+  .sidebar-gap {{ height: 1.2rem; }}
   .status-note {{ background: {t["bg"]}; padding: 0.8rem 1rem; }}
   .status-note .line {{ font-size: 1rem; color: {t["text"]}; }}
   .status-note .line b {{ font-size: 1.15rem; }}
