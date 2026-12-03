@@ -228,10 +228,12 @@ Five steps on a 17px base, plus the score numerals and the column labels:
 - **Score** (700, 3.3rem, line-height 1.1; 2.4rem under 640px; 1.35rem for word values or values over 9 characters): score-strip numerals only.
 - **Label** (700, 0.85rem, 0.05em, uppercase): score-strip and score-table column headers only.
 
+**Figures.** Proportional lining figures in prose, captions and headings (Fira's default). Tabular lining figures (`tnum`) in the score strip, score table, status-note numbers, inputs, date fields, the post box and chart ticks, where numbers are compared or typed. The zero is never slashed. The dataframe grid is a canvas and can't take OpenType features, so its columns use the default figures.
+
 Streamlit draws control text at 0.875 of the base; `theme_css.py` lifts it to 1rem. What it can't reach: the dataframe grid (0.875 of the base), the header chrome.
 
 ### Named Rules
-**The One Face Rule.** Fira Sans everywhere, headings to captions and the post box. No display face, no second family, no monospace.
+**The One Face Rule.** Fira Sans everywhere, headings to captions and the post box. No display face, no second family, no monospace: columns line up through `tnum`, not a mono font.
 
 **The No Small Print Rule.** Nothing the user needs to read goes below 1rem except the 0.85rem bold uppercase column labels and the 0.95rem card rules.
 

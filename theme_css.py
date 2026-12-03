@@ -10,7 +10,12 @@ def theme_css(t: dict) -> str:
     """Return the <style> block for palette ``t`` (one of app.THEMES)."""
     return f"""
 <style>
-  .stApp {{ font-variant-numeric: tabular-nums; }}
+  /* Figures: proportional in prose (Fira's default), tabular wherever numbers are
+     compared in columns or typed. No 'zero' feature: zeros stay plain everywhere. */
+  .stApp {{ font-variant-numeric: proportional-nums lining-nums; }}
+  .score-strip, .score-table, .status-note b, .stApp input, .stApp textarea,
+  [data-testid="stDateInputField"], [data-testid="stCode"] pre, [data-testid="stCode"] code,
+  .stPlotlyChart text {{ font-variant-numeric: tabular-nums lining-nums !important; }}
   ::selection {{ background: {t["selection"]}; }}
   input, textarea {{ caret-color: {t["accent"]}; }}
   *:focus-visible {{ outline: 2px solid {t["accent"]} !important; outline-offset: 2px; }}
