@@ -111,7 +111,7 @@ def test_mechanics_explorer_every_sort(app, sort_by):
     widget(at.slider, "Max results per mechanic").set_value(5)
     widget(at.selectbox, "Show me games that are…").set_value(sort_by)
     at.run()
-    widget(at.button, "Find similar games 🔍").click().run()
+    widget(at.button, "Find similar games").click().run()
     ok(at)
     shown = [t for t in tables(at) if "Mechanic" in t.columns]
     if sort_by.startswith("Least played"):
@@ -127,7 +127,7 @@ def test_mechanics_explorer_rerun_with_cached_details(app):
     at = app
     for game in ["Ra", "Brass: Birmingham"]:
         widget(at.selectbox, "Choose a game to explore").set_value(game).run()
-        widget(at.button, "Find similar games 🔍").click().run()
+        widget(at.button, "Find similar games").click().run()
         ok(at)
     at.run()
     ok(at)
@@ -159,7 +159,7 @@ def test_compatibility_varied_ratings_get_a_taste_label(app):
 
 def test_compatibility_constant_ratings_get_no_taste_label(monkeypatch):
     """Every game of mine rated 8: r is undefined, so no taste label (it used to say
-    "🌟 Very similar taste", since NaN fails every threshold)."""
+    "Very similar taste", since NaN fails every threshold)."""
     cards = compatibility_cards(start(monkeypatch, ratings=(8.0,) * 4))
     assert bgg_logic.NO_VARIETY in cards
     assert "taste" not in cards.replace(bgg_logic.NO_VARIETY, "")
@@ -175,9 +175,9 @@ def test_safe_corr_and_taste_label():
     assert bgg_logic.safe_corr(s([1, 2, 3]), s([2, 4, 7])) == pytest.approx(0.9934, abs=1e-4)
     for r in (None, float("nan")):
         assert bgg_logic.taste_label(r) == (bgg_logic.NO_VARIETY, "subtext")
-    assert bgg_logic.taste_label(-0.2)[0] == "🔴 Very different taste"
-    assert bgg_logic.taste_label(0.2)[0] == "🟡 Some common taste"
-    assert bgg_logic.taste_label(0.5)[0] == "🌟 Very similar taste"
+    assert bgg_logic.taste_label(-0.2)[0] == "Very different taste"
+    assert bgg_logic.taste_label(0.2)[0] == "Some common taste"
+    assert bgg_logic.taste_label(0.5)[0] == "Very similar taste"
 
 
 def test_compatibility_needs_a_username(app):
@@ -191,7 +191,7 @@ COLLECTION_SORTS = ["Name (A–Z)", "Rating ↓", "Plays ↓", "Year ↓", "Rece
 
 
 def collection_table(at):
-    return next(t for t in tables(at) if "Your Rating" in t.columns)
+    return next(t for t in tables(at) if "Your rating" in t.columns)
 
 
 def test_collection_tab_sorts_and_filters(app):

@@ -203,7 +203,7 @@ def test_no_date_without_play_tab(app):
     assert any(o.startswith("📅 No Date Without Play") for o in labels)
     assert not any("Play Calendar" in o for o in labels)
     click(at, "btn_calendar")
-    assert any(m.value == "#### 📅 No Date Without Play" for m in at.markdown)
+    assert any(m.value == "#### No Date Without Play" for m in at.markdown)
     assert at.get("download_button")  # the BGG post is there
     # AppTest doesn't expose download file names: check the source keeps the old one
     src = open(os.path.join(ROOT, "app.py"), encoding="utf-8").read()
@@ -226,14 +226,14 @@ def test_centuries_jan1_snapshot_and_live(app):
     click(at, "btn_centuries")
     jan1 = _cen_bands(at)
     assert any("Ra" in v for k, v in jan1.items() if k.startswith("101"))
-    assert any("Ranks as of 2026-01-01" in c.value for c in at.main.caption)
+    assert any("Ranks as of 2026/01/01" in c.value for c in at.main.caption)
     at.radio(key="cen_set_ranking").set_value("Live").run()
     live = _cen_bands(at)
     assert any("Ra" in v for k, v in live.items() if k.startswith("201"))
     at.radio(key="cen_set_ranking").set_value("Jan 1 snapshot").run()
     at.date_input(key="cen_set_start").set_value(dt.date(2030, 1, 1)).run()
     assert not at.exception
-    assert any("No ranking snapshot for 2030-01-01" in i.value for i in at.main.info)
+    assert any("No ranking snapshot for 2030/01/01" in i.value for i in at.main.info)
 
 
 def test_play_purge_challenge_year(app):
@@ -244,11 +244,11 @@ def test_play_purge_challenge_year(app):
     assert at.number_input(key="purge_year").value == default_challenge_year(dt.date.today())
     at.number_input(key="purge_year").set_value(2027).run()
     click(at, "btn_purge")
-    assert any("Cutoff: 2025-12-31" in c.value for c in at.main.caption)
+    assert any("Cutoff: 2025/12/31" in c.value for c in at.main.caption)
     games = [d.value for d in at.main.dataframe if "Last played" in d.value.columns][0]
     assert games["Game"].tolist() == ["Tigris & Euphrates"]  # last play 2025-06-01
     at.number_input(key="purge_n").set_value(2).run()
-    assert any("Cutoff: 2024-12-31" in c.value for c in at.main.caption)
+    assert any("Cutoff: 2024/12/31" in c.value for c in at.main.caption)
     games = [d.value for d in at.main.dataframe if "Last played" in d.value.columns][0]
     assert games.empty
 
@@ -264,7 +264,7 @@ def test_played_each_year_streak_filters(app):
     click(at, "btn_peryear")
     tbl = _py_table(at)
     assert tbl.iloc[0]["Game"] == "Tigris & Euphrates" and tbl.iloc[0]["Streak"] == 1  # sorted by streak
-    assert dict(zip(tbl["Game"], tbl["Played in 2026"]))["Azul"] == "✅"
+    assert dict(zip(tbl["Game"], tbl["Played in 2026"]))["Azul"] == "Yes"
     at.number_input(key="py_min_streak").set_value(1).run()
     assert _py_table(at)["Game"].tolist() == ["Tigris & Euphrates"]
     at.checkbox(key="py_not_yet").check().run()
@@ -336,9 +336,9 @@ def test_magic_number_new_games_in_the_period(app):
     at.date_input(key="mn_set_start").set_value(dt.date(2026, 1, 1)).run()
     click(at, "btn_mn")
     html = " ".join(m.value for m in at.main.markdown)
-    assert "New Games in the Period" in html and "At the start</div>" not in html
+    assert "New games in the period" in html and "At the start</div>" not in html
     # Ra, Azul, Brass: first plays in 2026 (T&E was played in 2025)
-    assert any(m.value == "##### New Games in the Period (3)" for m in at.main.markdown)
+    assert any(m.value == "##### New games in the period (3)" for m in at.main.markdown)
     assert any("Magic Number at the start: 3" in c.value for c in at.main.caption)
 
 
@@ -431,7 +431,7 @@ def _expander_of(at, key):
 def test_no_date_without_play_plays_per_date_in_settings(app):
     at = app
     show(at, "calp_target")
-    assert _expander_of(at, "calp_target") == "⚙️ Settings"
+    assert _expander_of(at, "calp_target") == "Settings"
     click(at, "btn_calendar")
     post = [c.value for c in at.main.code][0]
     assert "I'll try" not in post and "plays per date" not in post
@@ -488,9 +488,9 @@ def test_post_intro_is_empty_by_default(monkeypatch, btn, key):
     click(at, btn)
     box = at.text_area(key=f"{key}_post_intro")
     assert box.label == "Intro" and box.value == ""
-    # the post's own settings sit in the 📋 BGG post box, above the post
+    # the post's own settings sit in the BGG post box, above the post
     assert any(any(t.key == f"{key}_post_intro" for t in e.text_area) and e.code
-               for e in at.main.expander if e.label == "📋 BGG post")
+               for e in at.main.expander if e.label == "BGG post")
     post = [c.value for c in at.main.code][0]
     for placeholder in ("I'll use the rankings", "I will try to get", "I will aim", "I own [b]", "I'll try"):
         assert placeholder not in post
@@ -505,11 +505,11 @@ def _fdz_post(at):
 
 
 def test_favorite_designer_post_shows(app):
-    """T48: the 📋 BGG post is there after Load, in both goal modes and after a scope
+    """T48: the BGG post is there after Load, in both goal modes and after a scope
     change; with no designer picked a message says why it's missing."""
     at = app
     click(at, "btn_fdz")
-    assert any(e.label == "📋 BGG post" for e in at.main.expander)
+    assert any(e.label == "BGG post" for e in at.main.expander)
     post = _fdz_post(at)
     assert post and post.startswith("[b]Progress:")
     at.radio(key="fdz_mode").set_value("All owned games").run()
@@ -676,7 +676,7 @@ def test_only_the_picked_challenge_runs(app, cid):
     assert LOAD_BUTTONS[cid] in buttons
     assert not buttons & (set(LOAD_BUTTONS.values()) - {LOAD_BUTTONS[cid]})
     headings = [m.value for m in at.main.markdown if m.value.startswith("#### ")]
-    assert headings == [f"#### {CHALLENGES[cid][0]} {CHALLENGES[cid][1]}"]
+    assert headings == [f"#### {CHALLENGES[cid][1]}"]  # no emoji above the challenge
 
 
 def test_settings_survive_switching_challenges(app):
@@ -726,7 +726,7 @@ def _walk(node):
 def _parts(at):
     """Where each of the five parts first shows up on the page, by position."""
     seen = {}
-    tab = [t for t in at.tabs if t.label == "🏆 Challenges"][0]
+    tab = [t for t in at.tabs if t.label == "Challenges"][0]
     els = list(_walk(tab))
     # the Guild footer (a divider, then its line) closes the tab after the challenge
     footer = [i for i, el in enumerate(els) if getattr(el, "type", "") == "markdown" and el.value == GUILD_LINE]
@@ -740,11 +740,11 @@ def _parts(at):
                 seen["title"] = i
             elif 'class="score-strip"' in value:
                 seen.setdefault("metrics", i)
-        elif t == "expander" and label == "⚙️ Settings":
+        elif t == "expander" and label.startswith("Settings"):
             seen.setdefault("settings", i)
         elif t == "button" and getattr(el, "key", "") in LOAD_BUTTONS.values():
             seen.setdefault("load", i)
-        elif t == "expander" and label == "📋 BGG post":
+        elif t == "expander" and label == "BGG post":
             seen["post"] = i
             # nothing after the post box but its own contents
             seen["post_is_last"] = len(els) - i - 1 == len(list(_walk(el)))
@@ -753,7 +753,7 @@ def _parts(at):
 
 @pytest.mark.parametrize("cid", list(CHALLENGES))
 def test_every_challenge_has_the_same_five_parts(monkeypatch, cid):
-    """Title + one-line rule, ⚙️ Settings, (Load), metric row, results, 📋 BGG post, in that order."""
+    """Title + one-line rule, Settings, (Load), metric row, results, BGG post, in that order."""
     monkeypatch.setattr(bgg_api, "get_xml", fake_with_expansion)
     at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT)
     s = session()
@@ -765,7 +765,7 @@ def test_every_challenge_has_the_same_five_parts(monkeypatch, cid):
     at.run()
     open_challenge(at, cid)
     rule = [m.value for m in at.main.markdown]
-    title = f"#### {CHALLENGES[cid][0]} {CHALLENGES[cid][1]}"
+    title = f"#### {CHALLENGES[cid][1]}"
     assert rule[rule.index(title) + 1] == CHALLENGES[cid][2]  # the one-line rule
     if cid == "expansions":  # Ra (the expansion's base game) is played in 2026
         at.date_input(key="ex_set_start").set_value(dt.date(2026, 1, 1)).run()
@@ -785,7 +785,7 @@ def test_guild_footer_is_last_in_the_challenges_tab(app, cid):
     at = app
     open_challenge(at, cid)
     click(at, LOAD_BUTTONS[cid])
-    tab = next(t for t in at.tabs if t.label == "🏆 Challenges")
+    tab = next(t for t in at.tabs if t.label == "Challenges")
     texts = [e.value for e in _walk(tab) if getattr(e, "type", "") == "markdown"]
     assert texts[-1] == GUILD_LINE
 
@@ -794,3 +794,60 @@ def test_guild_footer_shows_before_a_collection_is_loaded():
     at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT).run()
     assert not at.exception
     assert any(m.value == GUILD_LINE for m in at.markdown)
+
+
+# ── Settings fold away after the first Load, with a summary label ─────────────
+def _settings(at):
+    return next(e for e in at.main.expander if e.label.startswith("Settings"))
+
+
+def test_settings_collapse_after_load_with_summary(app):
+    at = app
+    show(at, "btn_obg")
+    assert _settings(at).label == "Settings" and _settings(at).proto.expanded
+    click(at, "btn_obg")
+    exp = _settings(at)
+    year = dt.date.today().year
+    assert not exp.proto.expanded
+    assert exp.label.startswith(f"Settings · {year} · "), exp.label
+    # a changed setting shows in the label; the panel stays folded
+    at.selectbox(key="obg_set_scope").set_value("All played games").run()
+    assert "All played games" in _settings(at).label and not _settings(at).proto.expanded
+    # switching away and back keeps it folded
+    open_challenge(at, "nxn")
+    open_challenge(at, "obg")
+    assert not _settings(at).proto.expanded
+
+
+def test_done_line_is_text_not_an_alert(app):
+    """A finished goal is one green line, not an st.success box."""
+    at = app
+    click(at, "btn_mn")
+    assert not at.main.success
+
+
+def test_bgg_post_has_copy_button_then_secondary_download(app):
+    """The BGG post leads with the Copy post button; Download .txt stays, as the secondary button."""
+    at = app
+    click(at, "btn_mn")
+    post = next(e for e in at.main.expander if e.label == "BGG post")
+    types = [getattr(e, "type", "") for e in _walk(post)]
+    assert "bidi_component" in types, types
+    assert types.index("bidi_component") < types.index("download_button")
+    dl = [e for e in _walk(post) if getattr(e, "type", "") == "download_button"]
+    assert dl and all(d.proto.type == "secondary" for d in dl)
+
+
+def test_dates_read_year_month_day_with_slashes(app):
+    """Every date picker shows YYYY/MM/DD, and so does the Old but Good table."""
+    at = app
+    seen = 0
+    for cid in CHALLENGES:
+        click(at, LOAD_BUTTONS[cid])
+        for d in at.date_input:
+            assert d.proto.format == "YYYY/MM/DD", (cid, d.label)
+            seen += 1
+    assert seen
+    click(at, LOAD_BUTTONS["obg"])
+    df = next(d.value for d in at.dataframe if "First play" in d.value.columns)
+    assert df["First play"].str.match(r"^\d{4}/\d{2}/\d{2}$").all()

@@ -100,7 +100,7 @@ def test_custom_level_and_left():
         deep_dive_goal("Mythic", {})
 
 
-# ── 📋 BGG post ───────────────────────────────────────────────────────────────
+# ── BGG post ───────────────────────────────────────────────────────────────
 from bgg_logic import build_deep_dive_post  # noqa: E402
 
 
