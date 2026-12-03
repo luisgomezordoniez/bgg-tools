@@ -661,7 +661,7 @@ c_h ≥ h. Supported when your plays ≥ GHI. Plays to support = `max(0, GHI −
 Cover all 366 day–month dates in any year. Shows a heatmap and the missing dates.
 Settings: a date range.
 
-**BGG post** (like `docs/examples/play_calendar_2026.txt`, set up in *📋 BGG post settings*): the challenge
+**BGG post** (like `docs/examples/play_calendar_2026.txt`, set up at the top of *📋 BGG post*): the challenge
 lists your **missing dates**, every day-month (Feb 29 included, even in a non-leap year) with no play logged before
 the challenge start, any year. ⭐ = a play on that date in the challenge, up to *Plays per date* (default 3); a date is
 completed when it reaches that number. Goal = *% of missing dates* (default 50 %, rounded up). Post: intro,
@@ -678,7 +678,7 @@ Supports the play-count filter (e.g. "not played since 2024 **and** under 5 life
 Cutoff: **Not played in the last N years** (default N = 1 → Dec 31 two years back, e.g. 2024-12-31 in 2026:
 games not played last year; `purge_cutoff()`) or a **custom date**.
 
-**BGG post** (like `docs/examples/play_purge_2026.txt`, set up in *📋 BGG post settings*): exactly the list on
+**BGG post** (like `docs/examples/play_purge_2026.txt`, set up at the top of *📋 BGG post*): exactly the list on
 screen, i.e. the games in scope that pass the play-count filter (lifetime plays before the challenge start) and,
 at the challenge start, haven't been played since the cutoff, grouped under the **year of their last play**
 (`[b]2023[/b]`; never-played games under `[b]Never played[/b]` first), each `:star:` (played in the challenge) or
@@ -690,7 +690,7 @@ A ✅/⬜ grid of years played for each owned game, and distinct games per year.
 
 ### BGG posts for the play-count and variety challenges (Part 2)
 
-Every one has a **📋 BGG post** under its results and a **📋 BGG post settings** expander: *Intro* (empty by
+Every one (Deep Dive included) has a **📋 BGG post** under its results, with the post's own settings at its top: *Intro* (empty by
 default: no intro line), *Game names as BGG links* (off = plain names, on = `[thing=ID][/thing]`), and the
 *Done* / *To-do* symbols (`:star:` / `:nostar:` by default; an emoji code or a microbadge id). Shape: optional
 Intro, `[b]Progress: x/y[/b]`, then one row per game = symbols + TAB + extra info + TAB + name; sections in
@@ -730,11 +730,19 @@ Intro, `[b]Progress: x/y[/b]`, then one row per game = symbols + TAB + extra inf
 ## 6. Adding a challenge: checklist
 
 1. Write the rules, settings and calculation in this file first.
-2. Add a sub-tab to the `st.tabs([...])` list in **TAB 4 — Challenges**, and update the unpacking tuple.
-3. Give every widget a unique `key=` with a short prefix for the challenge (`nxn_`, `sc_`, `hi_`, …).
-4. Use the guard pattern, with **all** of the logic inside the `else`:
+2. Add it to `challenge_list.py`: an entry in `CHALLENGES` (emoji, name, one-line rule, widget-key
+   prefixes), its id in one of the `CHALLENGE_KINDS` (Play-count · Variety · Collection health · Tools)
+   and its Load button key in `LOAD_BUTTONS`. Then add an `if ch == "<id>":` block in
+   **TAB 4 — Challenges**: only the challenge picked in the Kind + Challenge selector runs.
+3. Give every widget a unique `key=` that starts with one of the challenge's prefixes (`nxn_`, `sc_`,
+   `hi_`, …): `keep_challenge_state()` uses them to hold its settings while another challenge is open.
+4. Follow the shared layout, in this order:
+   1. `challenge_header(ch)`: the title and one-line rule;
+   2. `challenge_settings(prefix, ..., note="<full rules>")` (⚙️ Settings), with the challenge's own
+      settings drawn inside `with settings_box(prefix):`;
+   3. the Load button, with **all** of the logic inside the guard's `else`:
    ```python
-   if st.button("Load X", key="btn_x"):
+   if load_button("Load X", "btn_x"):
        _problem = plays_problem(
            st.session_state.get("all_plays"), st.session_state.get("plays_error")
        )
@@ -743,6 +751,10 @@ Intro, `[b]Progress: x/y[/b]`, then one row per game = symbols + TAB + extra inf
        else:
            ...
    ```
-5. Use the shared look: `metric-card` HTML, `THEME[...]` colours, `_chart_axes(fig)`,
+   4. a `metric_cards([...])` row, then the results;
+   5. `post_box(lambda cfg: build_x_post(..., cfg), file_name, key, settings=lambda: post_settings(key))`
+      last: the post's own settings (intro, links, symbols, badges) are drawn inside 📋 BGG post.
+   `test_every_challenge_has_the_same_five_parts` checks the order.
+5. Use the shared look: `THEME[...]` / `INK[...]` colours, `_chart_axes(fig)`,
    and a `LinkColumn` to `boardgamegeek.com/boardgame/<id>`.
 6. Update the overview table here and the Challenges list in `README.md`.
