@@ -14,6 +14,7 @@ AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
 from apptest_timeout import APP_TIMEOUT  # noqa: E402
 import bgg_api  # noqa: E402
 from test_game_year import fake_get_xml  # noqa: E402
+from challenge_nav import show  # noqa: E402
 
 
 def test_load_everything_prefetches_details(monkeypatch):
@@ -43,10 +44,11 @@ def test_load_everything_prefetches_details(monkeypatch):
     extra = at.session_state["played_extra"]
     assert extra.set_index("objectid").loc[50, "year_int"] == 1999
     assert set(at.session_state["game_details"]["objectid"]) == {12, 42}
-    assert any("details loaded" in c.value for c in at.sidebar.caption)
+    assert any("details loaded" in m.value for m in at.sidebar.markdown)  # sidebar status note
 
     calls.clear()
     for btn in ["btn_fdz", "btn_fcm", "btn_centuries", "btn_tty", "btn_obg"]:
+        show(at, btn)
         at.selectbox(key=f"{btn[4:] if btn != 'btn_centuries' else 'cen'}_set_scope").set_value(
             "All played games").run()
         at.button(key=btn).click().run()

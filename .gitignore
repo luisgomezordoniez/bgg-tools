@@ -18,3 +18,7 @@ correlation_results.csv
 # Local copies kept outside version control
 app_.py
 tabs/
+.claude/settings.local.json
+
+# Impeccable design review screenshots
+.impeccable/review/

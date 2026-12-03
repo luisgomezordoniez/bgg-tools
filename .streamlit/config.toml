@@ -1,0 +1,59 @@
+# BGG Tools theme: "The Score Pad" (see DESIGN.md).
+# Shared settings live in [theme]; colours are split into [theme.light] and
+# [theme.dark], and Streamlit follows the visitor's system setting (switchable
+# in the app menu under Settings → Theme). Streamlit does not rerun on a switch,
+# so app.py's own HTML uses CSS light-dark() pairs and its charts use colours
+# that read on both grounds (see "The Both Grounds Rule" in DESIGN.md).
+
+[theme]
+font = "'Atkinson Hyperlegible Next':https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&display=swap, sans-serif"
+headingFont = "'Atkinson Hyperlegible Next', sans-serif"
+codeFont = "monospace"
+baseFontSize = 17
+headingFontWeights = [700, 700, 700, 700, 600, 600]
+headingFontSizes = ["2.1rem", "1.65rem", "1.4rem", "1.2rem", "1.05rem", "1rem"]
+metricValueFontWeight = 700
+baseRadius = "small"
+buttonRadius = "small"
+showWidgetBorder = true
+showSidebarBorder = true
+
+[theme.light]
+primaryColor = "#2f5d8a"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#e9eef4"
+textColor = "#20242c"
+linkColor = "#2f5d8a"
+borderColor = "#b8c2cf"
+dataframeBorderColor = "#c9d0da"
+dataframeHeaderBackgroundColor = "#e9eef4"
+dataframeHeaderTextColor = "#20242c"
+redColor = "#c2372f"
+greenColor = "#2e7d4f"
+blueColor = "#2f5d8a"
+chartCategoricalColors = ["#2f5d8a", "#b7791f", "#c2372f", "#2e7d4f", "#6b5b95", "#5a6576"]
+chartSequentialColors = ["#e9eef4", "#d3deea", "#bccde0", "#a4bbd4", "#8ba8c7", "#7195b9", "#5882ab", "#41709c", "#2f5d8a", "#1f4468"]
+
+[theme.light.sidebar]
+backgroundColor = "#e9eef4"
+secondaryBackgroundColor = "#ffffff"
+
+[theme.dark]
+primaryColor = "#7fa8d6"
+backgroundColor = "#16191f"
+secondaryBackgroundColor = "#1f232b"
+textColor = "#e9ecf1"
+linkColor = "#9cbde2"
+borderColor = "#4a5363"
+dataframeBorderColor = "#343a45"
+dataframeHeaderBackgroundColor = "#262b35"
+dataframeHeaderTextColor = "#e9ecf1"
+redColor = "#ef6b5e"
+greenColor = "#5fbf86"
+blueColor = "#7fa8d6"
+chartCategoricalColors = ["#7fa8d6", "#e0b45c", "#ef6b5e", "#5fbf86", "#a99bd1", "#9aa5b5"]
+chartSequentialColors = ["#262b35", "#2c3a4d", "#334865", "#3a577d", "#436795", "#5079ab", "#5f8abd", "#6f99ca", "#7fa8d6", "#a6c3e4"]
+
+[theme.dark.sidebar]
+backgroundColor = "#1f232b"
+secondaryBackgroundColor = "#16191f"
