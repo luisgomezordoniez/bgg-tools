@@ -141,7 +141,7 @@ def test_error_in_one_tab_stays_in_that_tab(monkeypatch, app):
     # the only exception element is the one shown in the tab's Details expander
     assert [e.message for e in at.exception] == ["'boom'"]
     # the page around it still works: the challenge picker is drawn
-    assert at.selectbox(key="ch_pick").value == "obg"
+    assert at.radio(key="ch_pick").value == "obg"
     monkeypatch.undo()
     monkeypatch.setattr(bgg_api, "get_xml", fake_get_xml)
     click(at, "btn_tty")  # another challenge works on the next run
@@ -199,7 +199,7 @@ def test_no_date_without_play_tab(app):
     """Play Calendar is called No Date Without Play; the export keeps its file name."""
     at = app
     show(at, "btn_calendar")
-    labels = at.selectbox(key="ch_pick").options
+    labels = at.radio(key="ch_pick").options
     assert any(o.startswith("📅 No Date Without Play") for o in labels)
     assert not any("Play Calendar" in o for o in labels)
     click(at, "btn_calendar")
@@ -643,8 +643,8 @@ def test_played_each_year_post(app):
     assert _post_with(at, "years (2025–2025)")[0].startswith("[b]Progress: 0/3[/b]")
 
 
-# ── Challenge picker: Kind + Challenge, only the picked challenge runs ────────
-from challenge_list import CHALLENGES, CHALLENGE_KINDS, LOAD_BUTTONS  # noqa: E402
+# ── Challenge picker: a card per challenge, only the picked one runs ──────────
+from challenge_list import CHALLENGES, CHALLENGE_KINDS, LOAD_BUTTONS, PICKER_KEYS  # noqa: E402
 
 
 def test_every_challenge_is_listed_once():
@@ -652,15 +652,20 @@ def test_every_challenge_is_listed_once():
     assert sorted(listed) == sorted(CHALLENGES) == sorted(LOAD_BUTTONS)
     assert list(CHALLENGE_KINDS) == ["Play-count", "Variety", "Collection health", "Tools"]
     assert sorted(LOAD_BUTTONS.values()) == sorted(CHALLENGE_BUTTONS)
+    assert PICKER_KEYS == ("ch_pick",)
 
 
-def test_each_kind_lists_its_challenges(app):
+def test_picker_shows_every_challenge_as_a_card(app):
+    """One card per challenge, grouped by kind in order, each with its one-line rule;
+    no Kind switch."""
     at = app
-    for kind, ids in CHALLENGE_KINDS.items():
-        open_challenge(at, ids[-1])
-        assert at.session_state["ch_kind"] == kind
-        options = at.selectbox(key="ch_pick").options
-        assert [o.split(" — ")[0] for o in options] == [f"{CHALLENGES[c][0]} {CHALLENGES[c][1]}" for c in ids]
+    picker = at.radio(key="ch_pick")
+    ids = [c for group in CHALLENGE_KINDS.values() for c in group]
+    assert picker.options == [f"{CHALLENGES[c][0]} {CHALLENGES[c][1]}" for c in ids]
+    assert picker.value == "nxn"  # the first card until one is picked
+    assert list(picker.proto.captions) == [CHALLENGES[c][2] for c in ids]
+    assert not at.get("button_group")  # the Kind switch is gone
+    assert "ch_kind" not in at.session_state
 
 
 @pytest.mark.parametrize("cid", list(CHALLENGES))
@@ -681,8 +686,8 @@ def test_settings_survive_switching_challenges(app):
     at.number_input(key="hi_target").set_value(3).run()
     at.selectbox(key="hi_set_scope").set_value("Owned only").run()
     before = main_output(at)
-    open_challenge(at, "diversity")  # another kind
-    open_challenge(at, "nxn")        # same kind, other challenge
+    open_challenge(at, "diversity")
+    open_challenge(at, "nxn")
     at.number_input(key="nxn_n").set_value(3).run()
     open_challenge(at, "hindex")
     assert not at.exception, [e.value for e in at.exception]
@@ -693,13 +698,11 @@ def test_settings_survive_switching_challenges(app):
     assert at.number_input(key="nxn_n").value == 3
 
 
-def test_each_kind_remembers_its_last_pick(app):
+def test_picked_card_survives_other_tabs_reruns(app):
     at = app
     open_challenge(at, "obg")
-    open_challenge(at, "hindex")
-    at.session_state["ch_kind"] = "Variety"
     at.run()
-    assert at.selectbox(key="ch_pick").value == "obg"
+    assert at.radio(key="ch_pick").value == "obg"
 
 
 def test_switching_through_every_loaded_challenge(app):
@@ -725,6 +728,10 @@ def _parts(at):
     seen = {}
     tab = [t for t in at.tabs if t.label == "🏆 Challenges"][0]
     els = list(_walk(tab))
+    # the Guild footer (a divider, then its line) closes the tab after the challenge
+    footer = [i for i, el in enumerate(els) if getattr(el, "type", "") == "markdown" and el.value == GUILD_LINE]
+    assert footer == [len(els) - 1], "the Guild footer is not the tab's last element"
+    els = els[:-2]
     for i, el in enumerate(els):
         t, label = getattr(el, "type", ""), getattr(el, "label", None)
         value = getattr(el, "value", None)
@@ -767,3 +774,23 @@ def test_every_challenge_has_the_same_five_parts(monkeypatch, cid):
     assert {"title", "settings", "load", "metrics", "post"} <= set(p), (cid, p)
     assert p["title"] < p["settings"] < p["load"] < p["metrics"] < p["post"], (cid, p)
     assert p["post_is_last"], cid
+
+
+# ── Footer: the Challenges Guild link ─────────────────────────────────────────
+GUILD_LINE = "New to these challenges? [Join the BGG Challenges Guild](https://boardgamegeek.com/guild/3835)"
+
+
+@pytest.mark.parametrize("cid", ["nxn", "byyear"])
+def test_guild_footer_is_last_in_the_challenges_tab(app, cid):
+    at = app
+    open_challenge(at, cid)
+    click(at, LOAD_BUTTONS[cid])
+    tab = next(t for t in at.tabs if t.label == "🏆 Challenges")
+    texts = [e.value for e in _walk(tab) if getattr(e, "type", "") == "markdown"]
+    assert texts[-1] == GUILD_LINE
+
+
+def test_guild_footer_shows_before_a_collection_is_loaded():
+    at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=APP_TIMEOUT).run()
+    assert not at.exception
+    assert any(m.value == GUILD_LINE for m in at.markdown)

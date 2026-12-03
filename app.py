@@ -6,7 +6,6 @@ import xml.etree.ElementTree as ET
 import pandas as pd
 import time
 import os
-from scipy.stats import pearsonr
 import plotly.express as px
 import plotly.graph_objects as go
 import datetime as dt
@@ -19,7 +18,8 @@ from bgg_api import (
 )
 from bgg_logic import (
     SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_PLAYED, SCOPE_RATED,
-    plays_in_period, counts_in_period, counts_at, apply_exclusions,
+    plays_in_period, counts_in_period, counts_at, apply_exclusions, top_per_group,
+    safe_corr, taste_label,
     games_in_scope as _games_in_scope,
     filter_by_play_count, plays_problem, map_counts,
     milestones_in_period, closest_to_targets,
@@ -371,7 +371,7 @@ def load_button(label: str, key: str) -> bool:
     return bool(st.session_state.get(LOADED_PREFIX + key))
 
 
-# ── Challenge selector (Kind + Challenge, CHALLENGES.md §3) ────────────────────
+# ── Challenge picker (a card per challenge, CHALLENGES.md §3) ──────────────────
 
 
 def challenge_title(cid: str) -> str:
@@ -388,25 +388,27 @@ def challenge_header(cid: str) -> None:
 
 
 def challenge_picker() -> str:
-    """Draw the Kind switch and the Challenge dropdown; return the picked challenge id.
+    """Draw every challenge as a card (emoji, name, one-line rule); return the picked id.
 
-    Only the picked challenge runs, so the page never shows a row of 16 tabs and
-    the other challenges cost nothing. Each kind remembers its last pick."""
-    ss = st.session_state
-    kinds = list(CHALLENGE_KINDS)
-    if ss.get("ch_kind") not in CHALLENGE_KINDS:
-        ss["ch_kind"] = kinds[0]
-    with st.container(border=True):  # Kind above Challenge: both fit a phone, nothing scrolls
-        kind = st.segmented_control("Kind", kinds, key="ch_kind", required=True)
-        ids = CHALLENGE_KINDS[kind]
-        if ss.get("ch_pick") not in ids:
-            ss["ch_pick"] = ss.get(f"_ch_last_{kind}", ids[0])
-        pick = st.selectbox(
-            "Challenge", ids, key="ch_pick",
-            format_func=lambda c: f"{challenge_title(c)} — {CHALLENGES[c][2].rstrip('.')}",
-        )
-    ss[f"_ch_last_{kind}"] = pick
-    return pick
+    One radio group styled as a grid (theme_css): 4 cards a row on a desktop, 2 on a
+    phone, nothing scrolls sideways, arrow keys move between cards. Only the picked
+    challenge runs, so the other fifteen cost nothing."""
+    ids = [c for group in CHALLENGE_KINDS.values() for c in group]  # listed by kind
+    if st.session_state.get("ch_pick") not in ids:
+        st.session_state["ch_pick"] = ids[0]
+    return st.radio(
+        "Challenge", ids, key="ch_pick", label_visibility="collapsed",
+        format_func=challenge_title, captions=[CHALLENGES[c][2] for c in ids],
+    )
+
+
+GUILD_URL = "https://boardgamegeek.com/guild/3835"
+
+
+def guild_footer() -> None:
+    """The last line of the Challenges tab: where newcomers learn the challenges."""
+    st.divider()
+    st.markdown(f"New to these challenges? [Join the BGG Challenges Guild]({GUILD_URL})")
 
 
 def keep_challenge_state(picked: str | None) -> None:
@@ -1380,26 +1382,14 @@ with tab_compat:
                 both_owned = inner[(inner["own_a"]) & (inner["own_b"])]
 
                 # ── Correlation metrics ──
-                full_rated = full.dropna(subset=["rating_a","rating_b"])
-                r_corr = pearsonr(full_rated["rating_a"], full_rated["rating_b"])[0] if len(full_rated) >= 2 else None
+                r_corr = safe_corr(full["rating_a"], full["rating_b"])  # None: not enough variety
 
                 full_played = full[(full["numplays_a"] > 0) & (full["numplays_b"] > 0)]
-                p_corr = pearsonr(full_played["numplays_a"], full_played["numplays_b"])[0] if len(full_played) >= 2 else None
+                p_corr = safe_corr(full_played["numplays_a"], full_played["numplays_b"])
                 show_plays = full["numplays_a"].fillna(0).sum() > 0 and full["numplays_b"].fillna(0).sum() > 0
 
-                def corr_label(r):
-                    """
-                    Thresholds calibrated on 297 real BGG user pairs:
-                      median r = 0.16, p90 = 0.35, max observed = 0.59
-                    """
-                    if r is None:       return "N/A", INK["subtext"]
-                    if r < 0.00:        return "🔴 Very different taste",  INK["bad"]
-                    if r < 0.15:        return "🟠 Little overlap",         INK["warn"]
-                    if r < 0.30:        return "🟡 Some common taste",      INK["text"]
-                    if r < 0.45:        return "🟢 Similar taste",          INK["good"]
-                    return              "🌟 Very similar taste",            INK["good"]
-
-                r_label, r_color = corr_label(r_corr)
+                r_label, r_key = taste_label(r_corr)
+                r_color = INK[r_key]
                 r_display = f"{r_corr:.2f}" if r_corr is not None else "N/A"
                 p_display = f"{p_corr:.2f}" if p_corr is not None else "N/A"
 
@@ -1758,24 +1748,15 @@ with tab_mechanics:
                         st.info("No other games in your collection share these mechanics.")
                     else:
                         if sort_by == "Lighter (lower weight)":
-                            grouped = (
-                                other.groupby("mechanic", group_keys=False)
-                                .apply(lambda g: g.nsmallest(num_results, "avgweight"))
-                            )
+                            grouped = top_per_group(other, "mechanic", "avgweight", num_results)
                             show_cols = ["name","mechanic","avgweight","baverage","playingtime"]
                             rename    = {"name":"Game","mechanic":"Mechanic","avgweight":"Weight","baverage":"BGG Rating","playingtime":"Play time"}
                         elif sort_by == "Shorter (playing time)":
-                            grouped = (
-                                other.groupby("mechanic", group_keys=False)
-                                .apply(lambda g: g.nsmallest(num_results, "playingtime"))
-                            )
+                            grouped = top_per_group(other, "mechanic", "playingtime", num_results)
                             show_cols = ["name","mechanic","playingtime","avgweight","baverage"]
                             rename    = {"name":"Game","mechanic":"Mechanic","playingtime":"Play time","avgweight":"Weight","baverage":"BGG Rating"}
                         elif sort_by == "Highest rated on BGG":
-                            grouped = (
-                                other.groupby("mechanic", group_keys=False)
-                                .apply(lambda g: g.nlargest(num_results, "baverage"))
-                            )
+                            grouped = top_per_group(other, "mechanic", "baverage", num_results, largest=True)
                             show_cols = ["name","mechanic","baverage","avgweight","playingtime"]
                             rename    = {"name":"Game","mechanic":"Mechanic","baverage":"BGG Rating","avgweight":"Weight","playingtime":"Play time"}
                         else:  # Least played
@@ -1783,10 +1764,7 @@ with tab_mechanics:
                             if other_heavy.empty:
                                 st.info("No heavier games share these mechanics. Showing all instead.")
                                 other_heavy = other
-                            grouped = (
-                                other_heavy.groupby("mechanic", group_keys=False)
-                                .apply(lambda g: g.nsmallest(num_results, "numplays"))
-                            )
+                            grouped = top_per_group(other_heavy, "mechanic", "numplays", num_results)
                             show_cols = ["name","mechanic","numplays","avgweight","baverage"]
                             rename    = {"name":"Game","mechanic":"Mechanic","numplays":"Your plays","avgweight":"Weight","baverage":"BGG Rating"}
 
@@ -1856,6 +1834,7 @@ with tab_challenges:
     if "collection" not in st.session_state or st.session_state["collection"].empty:
         st.info("Load your collection first via the sidebar.")
         keep_challenge_state(None)
+        guild_footer()
         st.stop()  # the Challenges tab is the last thing on the page
     ch = challenge_picker()
     keep_challenge_state(ch)
@@ -3741,4 +3720,4 @@ with tab_challenges:
                                 post_box(lambda fdz_intro: build_designer_post(fdz_prog, fdz_intro),
                                          f"favorite_designer_{fdz_set['start'].year}.txt", "fdz_post",
                                          settings=lambda: post_intro("fdz"))
-
+    guild_footer()
