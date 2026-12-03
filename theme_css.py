@@ -65,10 +65,18 @@ def theme_css(t: dict) -> str:
     background: {t["panel"]}; border-color: {t["accent_hover"]}; color: {t["accent_hover"]};
   }}
 
-  /* The top tabs fit a 375px phone on one row: a tighter gap below 640px. */
+  /* The top tabs fit a phone on one row: a tighter gap below 640px, and below 380px
+     (360px Androids) the names step down to 0.95rem (still 16px) rather than the gap,
+     so the four names stay clearly apart. */
   @media (max-width: 640px) {{
     .stApp .stTabs [role="tablist"] {{ gap: 0.5rem; }}
   }}
+  @media (max-width: 380px) {{
+    .stApp [data-testid="stTab"] p {{ font-size: 0.95rem !important; }}
+  }}
+
+  /* The BGG post reads at body size, like the rest of the app (st.code ships 0.875rem). */
+  [data-testid="stCode"] pre, [data-testid="stCode"] code {{ font-size: 1rem !important; }}
 
   /* Tabs inside a tab (Compatibility's charts) read as pills; the active one is filled. */
   .stTabs .stTabs [role="tablist"] {{
