@@ -77,7 +77,8 @@ def test_rank_snapshot_workflow():
     import re
     path = os.path.join(ROOT, ".github", "workflows", "rank-snapshot.yml")
     text = open(path, encoding="utf-8").read()
-    assert '- cron: "0 6 1 1 *"' in text  # Jan 1, 06:00 UTC
+    assert '- cron: "0 6 1 * *"' in text  # the 1st of each month, 06:00 UTC
+    assert "git add -A data/ranks" in text  # the new files and the removed older monthly one
     assert "workflow_dispatch:" in text
     assert 'python scripts/fetch_rank_snapshot.py "${{ steps.date.outputs.date }}"' in text
     assert "contents: write" in text and "pull-requests: write" in text
@@ -86,3 +87,42 @@ def test_rank_snapshot_workflow():
     assert "\t" not in text  # YAML forbids tabs
     # the user's date reaches the shell only through env, never pasted into the script
     assert "${{ github.event.inputs.date }}" in text.split("INPUT_DATE:")[1].splitlines()[0]
+
+
+def test_trim_full():
+    rows = fetch_rank_snapshot.trim_full(BEEFSACK + "7,No year,0,200,1,1,1,/x,x\n")
+    assert rows == [(224517, 1, "Brass: Birmingham", "2018"), (42, 99, "Tigris, Euphrates", "1997"),
+                    (12, 150, "Ra", "1999"), (7, 200, "No year", "")]
+
+
+def _run(monkeypatch, tmp_path, date):
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+    big = BEEFSACK + "".join(f"{1000 + i},G{i},2001,{200 + i},1,1,1,/x,x\n" for i in range(1000))
+    monkeypatch.setattr(fetch_rank_snapshot.urllib.request, "urlopen",
+                        lambda url, timeout=60: Resp(big.encode()))
+    assert fetch_rank_snapshot.main([date, "--out-dir", str(tmp_path)]) == 0
+
+
+def test_monthly_run_keeps_only_the_newest(monkeypatch, tmp_path):
+    from tierlist import read_ranks_table
+    _run(monkeypatch, tmp_path, "2026-12-01")
+    assert sorted(os.listdir(tmp_path)) == ["monthly"]  # not Jan 1: no challenge snapshot
+    _run(monkeypatch, tmp_path, "2027-01-01")
+    assert sorted(os.listdir(tmp_path / "monthly")) == ["2027-01-01.csv"]
+    assert (tmp_path / "2027-01-01.csv").read_text().splitlines()[:2] == ["ID,Rank", "224517,1"]
+    table = read_ranks_table(str(tmp_path / "monthly" / "2027-01-01.csv"))
+    assert len(table) == 1003 and table.loc[0, "name"] == "Brass: Birmingham" and table.loc[0, "year_int"] == 2018
+
+
+def test_repo_has_a_monthly_snapshot():
+    from tierlist import read_ranks_table
+    d = os.path.join(ROOT, "data", "ranks", "monthly")
+    files = [f for f in os.listdir(d) if f.endswith(".csv")]
+    assert len(files) == 1
+    table = read_ranks_table(os.path.join(d, files[0]))
+    assert len(table) > 20000 and table["rank"].min() == 1 and table["year_int"].notna().mean() > 0.95
