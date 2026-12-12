@@ -274,3 +274,79 @@ def render(api, export) -> None:
 
 def today_year() -> int:
     return dt.date.today().year
+
+
+# ── Export and share ───────────────────────────────────────────────────────────
+COVER_HOSTS = ("cf.geekdo-images.com",)
+
+
+@st.cache_data(ttl=7 * 24 * 3600, max_entries=5000, show_spinner=False)
+def cover_bytes(url: str) -> bytes | None:
+    """A BGG cover image, fetched by the server for the PNG and kept for a week.
+    Only BGG's image host is fetched."""
+    from urllib.parse import urlparse
+
+    import requests
+    if urlparse(url).hostname not in COVER_HOSTS:
+        return None
+    try:
+        r = requests.get(url, timeout=(5, 15))
+    except requests.RequestException:
+        return None
+    return r.content if r.status_code == 200 and len(r.content) < 3_000_000 else None
+
+
+def share_url(board: dict) -> str:
+    base = ""
+    try:
+        base = (st.context.url or "").split("?")[0]
+    except Exception:  # noqa: BLE001 — no browser context (tests)
+        base = ""
+    return f"{base}?{SHARE_PARAM}={tl.encode_share(board)}"
+
+
+def _safe_name(title: str) -> str:
+    return re.sub(r"[^A-Za-z0-9]+", "_", title or "tier_list").strip("_").lower()[:60] or "tier_list"
+
+
+def export_section(board: dict, games: dict, key: str) -> None:
+    """Copy as text, copy as a BGG post, a PNG and (for your own list) a share link."""
+    from copy_button import copy_button
+    from tier_png import render_png
+
+    names = {int(k): v["n"] for k, v in games.items()}
+    st.markdown("##### Export and share")
+    placed = len(tl.placed_ids(board))
+    if not placed:
+        st.caption("Put some games in tiers to export or share the list.")
+        return
+    with st.expander("Text"):
+        text = tl.board_text(board, names)
+        copy_button(text, key=f"tl_{key}_copy_text", label="Copy text")
+        st.code(text, language=None, wrap_lines=True)
+    with st.expander("BGG post"):
+        links = st.checkbox("Game names as BGG links", value=True, key=f"tl_{key}_links",
+                            help="On: [thing=ID][/thing], which BGG shows as the game's name. Off: plain names.")
+        post = tl.board_bbcode(board, names, links=links)
+        copy_button(post, key=f"tl_{key}_copy_post", label="Copy BGG post")
+        st.code(post, language=None, wrap_lines=True)
+    with st.expander("Picture (PNG)"):
+        sig = tl.encode_share(board)
+        cache = st.session_state.setdefault("tl_png", {})
+        if st.button("Make the picture", key=f"tl_{key}_png"):
+            with st.spinner("Drawing the tier list with its covers…"):
+                cache.clear()
+                cache[sig] = render_png(board, games, fetch=cover_bytes)
+        if sig in cache:
+            st.image(cache[sig])
+            st.download_button("Download PNG", cache[sig], file_name=f"{_safe_name(board.get('title'))}.png",
+                               mime="image/png", key=f"tl_{key}_png_dl", on_click="ignore")
+        elif cache:
+            st.caption("The list changed since the last picture: make it again.")
+    if key != "shared":
+        with st.expander("Share link"):
+            st.caption("Anyone with this link sees your tiers (read-only). The list is inside the link: "
+                       "nothing is stored anywhere.")
+            url = share_url(board)
+            copy_button(url, key=f"tl_{key}_copy_link", label="Copy link")
+            st.code(url, language=None, wrap_lines=True)

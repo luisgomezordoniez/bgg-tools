@@ -1926,7 +1926,7 @@ class _TiersApi:
 
 with tab_tiers:
     with tab_guard("The tier list"):
-        tiers_tab.render(_TiersApi, lambda board, games, key: None)
+        tiers_tab.render(_TiersApi, tiers_tab.export_section)
 
 with tab_challenges:
     st.markdown("### BGG challenges")

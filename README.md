@@ -7,6 +7,7 @@ A Streamlit web app for exploring your BoardGameGeek collection.
 - **Collection** — browse your games with ratings, play counts, and summary stats; charts for rating distribution, most-played games, and owned games by publication year
 - **Compatibility** — compare your collection with a friend's, including rating correlation, taste match score, and a shared games breakdown
 - **Mechanics Explorer** — pick a game and find others in your collection that share its mechanics; sort results by weight, playing time, BGG rating, or least played
+- **Tiers** — drag games into an S/A/B/C/D/F tier list (your collection, owned or played games, games first played in a date range, BGG Top N, or the best games of a year); copy it as text or a BGG post, download a PNG, or share a read-only link. Saved in your browser only
 - **Challenges** — track your progress on several BGG community challenges (see the [BGG Challenges Guild](https://boardgamegeek.com/guild/3835)):
   - 📅 **No Date Without Play** (was Play Calendar) — cover all 366 day-month combinations across any year
   - 🗂️ **Centuries** — play a game from every band of the BGG ranking: Centuries (100-rank bands down to 2000), Decades (10-rank bands in the top 100) or Millennia (1,000-rank bands, the 🏺 Archaeologist challenge), including played games you don't own
