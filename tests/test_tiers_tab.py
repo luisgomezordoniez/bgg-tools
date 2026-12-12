@@ -101,6 +101,8 @@ def test_exports_and_shared_view(monkeypatch):
     board["tiers"][1]["items"] = [42, 50]
     code = tl.encode_share(board)
     at = start(monkeypatch, query={"tl": code})
+    labels = [e.label for e in at.expander]
+    assert labels.index("Picture (PNG)") < labels.index("BGG post") < labels.index("Text")
     assert any(m.value == "##### Knizia ranked" for m in at.markdown)
     codes = [c.value for c in at.code]
     assert "Knizia ranked\nS: Ra\nA: Tigris & Euphrates, Lost Cities\nB: \nC: \nD: \nF: " in codes
@@ -137,12 +139,18 @@ def test_render_png():
     def fetch(url):
         fetched.append(url)
         return b"not an image" if "bad" in url else _jpeg("red")
+    import tier_png as tp
     png = render_png(board, games, fetch)
     im = Image.open(io.BytesIO(png))
-    assert im.format == "PNG" and im.size[0] == 1200 and im.size[1] > 600
+    assert im.format == "PNG" and im.size[0] == tp.WIDTH * tp.SCALE and im.size[1] > 1200
     assert len(fetched) == 13
-    r, g, b = im.getpixel((24 + 160 + 20, 24 + 60 + 20))[:3]  # first cover, top left of tier S
+    top = tp.MARGIN + round(1.35 * tp.BASE * 1.2) + 14 + 2
+    x = tp.MARGIN + 2 + tp.LABEL_W + 2 + tp.PAD + 20   # inside the first cover of tier S
+    r, g, b = im.getpixel((x * tp.SCALE, (top + tp.PAD + 20) * tp.SCALE))[:3]
     assert r > 240 and g < 15 and b < 15
+    assert im.getpixel((5, 5))[:3] == (255, 255, 255)
+    dark = Image.open(io.BytesIO(render_png(board, games, fetch, dark=True)))
+    assert dark.getpixel((5, 5))[:3] == (0x16, 0x19, 0x1f)  # the app's dark paper
     assert render_png(tl.default_board(), {}, None)[:8] == b"\x89PNG\r\n\x1a\n"
 
 

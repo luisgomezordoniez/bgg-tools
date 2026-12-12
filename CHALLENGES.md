@@ -703,15 +703,17 @@ Options on 1–4: *Include expansions* (off), *Minimum plays* (lifetime logged p
 *Designer* (any of the picked designers; from the `/thing` details). The username is checked with `/user` first.
 
 **Board.** Tiers can be renamed, recoloured, added, deleted (their games go back to the pool) and reordered.
-Undo / redo / reset. *Refresh from BGG* reloads the source and keeps every placement; new games go to the pool,
-games no longer in the source are dropped. Saved per username + source in the browser (localStorage).
+The × on a game (or Delete) takes it off the list; *Put them back* or *Reset* returns it to the pool.
+Undo / redo / reset (Reset also brings back the games taken off). Loading again (sidebar, *Refresh from BGG*)
+keeps every placement; new games go to the pool, games no longer in the source are dropped. Saved per username + source in the browser (localStorage).
 
 **Share.** The link carries the list in `?tl=` (JSON → zlib → base64url): tier names, colours and game ids, plus a title.
 Opening it shows a read-only board; covers and names are read from `/thing` (cached).
 
-**Export.** Text (`S: Ra, Azul`), a BGG post (`[b][bgcolor=#ff7f7f] S [/bgcolor][/b]` then the games, as
-`[thing=ID][/thing]` links or plain names), and a PNG drawn on the server (covers fetched and cached there), with
-"Data from BoardGameGeek" under it.
+**Export** (in this order). A PNG drawn on the server like the board in the app, light or dark (covers fetched and
+cached there), a BGG post (`[b][bgcolor=#ff7f7f] S [/bgcolor][/b]` then the games, as
+`[thing=ID][/thing]` links or plain names), text (`S: Ra, Azul`), and the share link. The PNG credits BoardGameGeek
+under the board.
 
 ### BGG posts for the play-count and variety challenges (Part 2)
 

@@ -26,6 +26,18 @@ from tier_board import tier_board
 RANKS_MONTHLY_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "ranks", "monthly")
 SHARE_PARAM = "tl"
 
+HOW_IT_WORKS = """
+<div class="note-box">
+  <strong>How it works:</strong> pick the games to rank, then drag each one into a tier. On a phone,
+  tap a game and then a tier; with a keyboard, Tab to a game, Space picks it up, the arrows move it and
+  Space drops it. The &times; on a game takes it off the list; <strong>Reset</strong> brings every game
+  back. Click a tier's name to rename, recolour, move or delete it. Your list is saved in this browser.
+  To add new plays, tick <strong>Refresh from BGG</strong> in the sidebar and click <strong>Load
+  everything</strong>: your placements stay, new games join Not ranked. Then export it as a picture, a
+  BGG post or text, or share a read-only link.
+</div>
+"""
+
 
 @st.cache_data(show_spinner=False)
 def _ranks_table(path: str, mtime: float) -> pd.DataFrame:
@@ -155,6 +167,7 @@ def _shared_view(api, export) -> None:
 def render(api, export) -> None:
     """The whole tab. ``export(board, games, key)`` draws the export section."""
     st.markdown("### Tier list")
+    st.markdown(HOW_IT_WORKS, unsafe_allow_html=True)
     if st.query_params.get(SHARE_PARAM):
         _shared_view(api, export)
         st.markdown("##### Make your own")
@@ -220,10 +233,6 @@ def render(api, export) -> None:
             else:
                 st.warning("No games match these options.")
             return
-        if st.button("Refresh from BGG", key="tl_refresh",
-                     help="Load your collection and plays again. Your placements stay; new games go to Not ranked."):
-            ss["tl_refresh_request"] = True
-            st.rerun()
         title_default = {tl.SRC_COLLECTION: "My collection", tl.SRC_OWNED: "Games I own",
                          tl.SRC_PLAYED: "Games I've played",
                          tl.SRC_FIRST: f"New to me {start:%Y/%m/%d} to {end:%Y/%m/%d}" if start else ""}[src]
@@ -310,7 +319,7 @@ def _safe_name(title: str) -> str:
 
 
 def export_section(board: dict, games: dict, key: str) -> None:
-    """Copy as text, copy as a BGG post, a PNG and (for your own list) a share link."""
+    """A PNG, a BGG post, text and (for your own list) a share link, in that order."""
     from copy_button import copy_button
     from tier_png import render_png
 
@@ -320,29 +329,30 @@ def export_section(board: dict, games: dict, key: str) -> None:
     if not placed:
         st.caption("Put some games in tiers to export or share the list.")
         return
-    with st.expander("Text"):
-        text = tl.board_text(board, names)
-        copy_button(text, key=f"tl_{key}_copy_text", label="Copy text")
-        st.code(text, language=None, wrap_lines=True)
+    with st.expander("Picture (PNG)"):
+        dark = st.radio("Background", ["Light", "Dark"], horizontal=True, key=f"tl_{key}_png_bg") == "Dark"
+        sig = (tl.encode_share(board), dark)
+        cache = st.session_state.setdefault("tl_png", {})
+        if st.button("Make the picture", key=f"tl_{key}_png"):
+            with st.spinner("Drawing the tier list with its covers…"):
+                cache.clear()
+                cache[sig] = render_png(board, games, fetch=cover_bytes, dark=dark)
+        if sig in cache:
+            st.image(cache[sig])
+            st.download_button("Download PNG", cache[sig], file_name=f"{_safe_name(board.get('title'))}.png",
+                               mime="image/png", key=f"tl_{key}_png_dl", on_click="ignore")
+        elif cache:
+            st.caption("The list or the background changed since the last picture: make it again.")
     with st.expander("BGG post"):
         links = st.checkbox("Game names as BGG links", value=True, key=f"tl_{key}_links",
                             help="On: [thing=ID][/thing], which BGG shows as the game's name. Off: plain names.")
         post = tl.board_bbcode(board, names, links=links)
         copy_button(post, key=f"tl_{key}_copy_post", label="Copy BGG post")
         st.code(post, language=None, wrap_lines=True)
-    with st.expander("Picture (PNG)"):
-        sig = tl.encode_share(board)
-        cache = st.session_state.setdefault("tl_png", {})
-        if st.button("Make the picture", key=f"tl_{key}_png"):
-            with st.spinner("Drawing the tier list with its covers…"):
-                cache.clear()
-                cache[sig] = render_png(board, games, fetch=cover_bytes)
-        if sig in cache:
-            st.image(cache[sig])
-            st.download_button("Download PNG", cache[sig], file_name=f"{_safe_name(board.get('title'))}.png",
-                               mime="image/png", key=f"tl_{key}_png_dl", on_click="ignore")
-        elif cache:
-            st.caption("The list changed since the last picture: make it again.")
+    with st.expander("Text"):
+        text = tl.board_text(board, names)
+        copy_button(text, key=f"tl_{key}_copy_text", label="Copy text")
+        st.code(text, language=None, wrap_lines=True)
     if key != "shared":
         with st.expander("Share link"):
             st.caption("Anyone with this link sees your tiers (read-only). The list is inside the link: "

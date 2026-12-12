@@ -12,6 +12,8 @@ How to move a card:
   (Up / Down: tier, Left / Right: position), Space or Enter drops it, Escape puts
   it back. Every move is announced in an aria-live region.
 * Ctrl+Z / Ctrl+Shift+Z (or the buttons) undo and redo, inside the browser.
+* The × on a card (or Delete) takes a game off the list (``removed``); Reset or
+  Put them back returns it to Not ranked.
 
 Python ↔ board:
 * Python passes ``board`` (see tierlist.py), ``games`` (id → name, cover, plays…),
@@ -35,6 +37,7 @@ _CSS = """
   --tb-pen: light-dark(#2f5d8a, #7fa8d6); --tb-lane: light-dark(#e9eef4, #1f232b);
   --tb-rule: light-dark(#20242c, #6b7587); --tb-hair: light-dark(#c9d0da, #343a45);
   --tb-empty: light-dark(#d3d9e1, #3a414e); --tb-paper: light-dark(#ffffff, #16191f);
+  --tb-red: light-dark(#c2372f, #ef6b5e);
   color: var(--tb-ink); font-size: 1rem; }
 .tb-tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 0 0 .6rem; }
 .tb-btn { font: inherit; font-weight: 600; min-height: 2.5rem; padding: .3rem .9rem; border-radius: 4px;
@@ -71,7 +74,14 @@ _CSS = """
   overflow-wrap: anywhere; hyphens: auto; }
 .tb-name { font-size: .95rem; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2;
   -webkit-box-orient: vertical; word-break: break-word; }
-.tb-badge { position: absolute; top: 3px; right: 3px; min-width: 1.6rem; padding: 0 .35rem; border-radius: 999px;
+.tb-x { position: absolute; top: 3px; right: 3px; width: 1.6rem; height: 1.6rem; padding: 0; border-radius: 999px;
+  border: 1px solid var(--tb-hair); background: var(--tb-paper); color: var(--tb-red); font: 700 1.1rem/1 inherit;
+  cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.tb-x:hover { border-color: var(--tb-red); }
+.tb-x:focus-visible { outline: 2px solid var(--tb-pen); outline-offset: 1px; }
+.tb-readonly .tb-x { display: none; }
+.tb-removed { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .5rem 0 0; color: var(--tb-pencil); }
+.tb-badge { position: absolute; top: 64px; right: 3px; min-width: 1.6rem; padding: 0 .35rem; border-radius: 999px;
   background: var(--tb-paper); color: var(--tb-ink); border: 1px solid var(--tb-hair); font-size: .85rem;
   font-weight: 700; text-align: center; line-height: 1.35rem; font-feature-settings: "tnum"; }
 .tb-card.tb-sel .tb-cover, .tb-card.tb-held .tb-cover { outline: 3px solid var(--tb-pen); outline-offset: 1px; }
@@ -95,6 +105,7 @@ _CSS = """
   .tb-row { grid-template-columns: 4.2rem 1fr; }
   .tb-card, .tb-cover, .tb-ghost { width: 72px; }
   .tb-cover { height: 72px; }
+  .tb-badge { top: 48px; }
   .tb-lane { min-height: 5.6rem; }
 }
 """
@@ -161,15 +172,16 @@ export default function (component) {
     if (!S.readonly) {
       const tools = el("div", "tb-tools");
       S.bUndo = btn("Undo", undo); S.bRedo = btn("Redo", redo);
+      S.bUndo.title = "Undo the last change (Ctrl+Z)";
+      S.bRedo.title = "Redo: bring back what Undo took away (Ctrl+Shift+Z)";
       tools.append(S.bUndo, S.bRedo,
         btn("Add tier", () => commit((b) => b.tiers.push({ name: "New", color: "#d3d9e1", items: [] }), "Tier added at the bottom.")),
         btn("Reset", () => commit((b) => {
           const all = b.tiers.flatMap((t) => t.items).concat(b.pool);
           b.tiers = [["S", "#ff7f7f"], ["A", "#ffbf7f"], ["B", "#ffdf7f"], ["C", "#ffff7f"], ["D", "#bfff7f"], ["F", "#7fbfff"]]
             .map(([n, c]) => ({ name: n, color: c, items: [] }));
-          b.pool = all;
-        }, "Every game is back in Not ranked. Undo brings your tiers back.")),
-        el("span", "tb-hint", "Drag, or tap a game and then a tier. Keyboard: Space picks up, arrows move."));
+          b.pool = all.concat(b.removed || []); b.removed = [];
+        }, "Every game is back in Not ranked, the ones you took off too. Undo brings your tiers back.")));
       root.appendChild(tools);
     }
     S.detail = el("div", "tb-detail"); root.appendChild(S.detail);
@@ -186,6 +198,7 @@ export default function (component) {
       head.append(q, so);
       root.appendChild(head);
       S.poolWrap = el("div", "tb-pool"); root.appendChild(S.poolWrap);
+      S.removedEl = el("div", "tb-removed"); root.appendChild(S.removedEl);
     }
     root.onkeydown = onKey;
     render();
@@ -205,6 +218,13 @@ export default function (component) {
       } else cover.appendChild(el("span", "", name(id)));
       c.appendChild(cover);
       if (g.p) { const bd = el("span", "tb-badge", String(g.p)); bd.setAttribute("aria-hidden", "true"); c.appendChild(bd); }
+      if (!S.readonly) {
+        const x = el("button", "tb-x", "\u00d7"); x.type = "button"; x.tabIndex = -1;
+        x.title = "Don't rank this game"; x.setAttribute("aria-label", `Don't rank ${name(id)}`);
+        x.addEventListener("pointerdown", (e) => e.stopPropagation());
+        x.onclick = (e) => { e.stopPropagation(); drop_(id); };
+        c.appendChild(x);
+      }
       c.appendChild(el("span", "tb-name", name(id)));
       c.addEventListener("pointerdown", onDown);
       c.addEventListener("contextmenu", (e) => { if (S.press) e.preventDefault(); });
@@ -246,6 +266,15 @@ export default function (component) {
     return ln;
   }
 
+  function drop_(id) {                          // take a game off the list (× or Delete)
+    commit((b) => {
+      const at = find(b, id); if (!at) return;
+      list(b, at.t).splice(at.i, 1);
+      (b.removed = b.removed || []).push(id);
+    }, `${name(id)} taken off the list. Undo or Reset brings it back.`);
+    if (S.sel === id) S.sel = null;
+  }
+
   function render() {
     if (!S.boardEl) return;
     const b = S.board;
@@ -268,6 +297,15 @@ export default function (component) {
       S.boardEl.appendChild(row);
     });
     if (S.poolWrap) { S.poolWrap.textContent = ""; S.poolWrap.appendChild(lane(-1, sortedPool())); }
+    if (S.removedEl) {
+      S.removedEl.textContent = "";
+      const n = (b.removed || []).length;
+      if (n) {
+        S.removedEl.appendChild(el("span", "", `${n} ${n === 1 ? "game" : "games"} taken off the list.`));
+        S.removedEl.appendChild(btn("Put them back", () => commit((bb) => { bb.pool = bb.pool.concat(bb.removed); bb.removed = []; },
+          "The games you took off are back in Not ranked.")));
+      }
+    }
     if (S.bUndo) { S.bUndo.disabled = !S.undo.length; S.bRedo.disabled = !S.redo.length; }
     showDetail();
     if (S.focus != null) { const c = S.cards.get(S.focus); S.focus = null; if (c) c.focus({ preventScroll: false }); }
@@ -299,7 +337,7 @@ export default function (component) {
     S.detail.textContent = "";
     if (id == null) {
       S.detail.appendChild(el("span", "tb-hint", S.readonly ? "Click a game for its details."
-        : "Click or tap a game for its details. Click a tier's name to rename, recolour, move or delete it."));
+        : "Click or tap a game for its details."));
       return;
     }
     const g = S.games[id] || {};
@@ -351,6 +389,7 @@ export default function (component) {
       }
       return;
     }
+    if ((e.key === "Delete" || e.key === "Backspace") && !S.held) { e.preventDefault(); drop_(id); return; }
     if (e.key === "Escape" && S.held) {
       e.preventDefault(); S.board = S.held.before; S.held = null; S.focus = id; render(); say("Move cancelled."); return; }
     if (!S.held || !e.key.startsWith("Arrow")) return;
@@ -473,7 +512,7 @@ export default function (component) {
   // ── mount / update (after the definitions above) ──────────────────────────
   if (S.rev !== data.rev) {                    // Python sent a new board: start from it
     S.rev = data.rev;
-    S.board = clone(data.board);
+    S.board = clone(data.board); S.board.removed = S.board.removed || [];
     S.undo = []; S.redo = []; S.sel = null; S.held = null; S.editing = -1;
     S.query = S.query || ""; S.sort = S.sort || "name";
     if (data.restore && S.storage) {           // a board saved in this browser wins

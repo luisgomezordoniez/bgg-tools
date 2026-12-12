@@ -145,6 +145,11 @@ def test_merge_board_keeps_placements():
     assert m["pool"] == [1, 4, 5] and m["title"] == "My games"
     m2 = tl.merge_board(m, [2, 4])  # 1, 3, 5 left the source
     assert m2["tiers"][3]["items"] == [] and m2["pool"] == [4] and m2["tiers"][0]["items"] == [2]
+    m2["removed"] = [4]
+    m2["pool"] = []
+    m3 = tl.merge_board(m2, [2, 4, 6])  # a game taken off the list stays off; 6 is new
+    assert m3["removed"] == [4] and m3["pool"] == [6]
+    assert tl.merge_board(m3, [2, 6])["removed"] == []  # gone from the source: gone from removed too
     fresh = tl.merge_board(None, [7, 8], "T")
     assert fresh["pool"] == [7, 8] and [t["name"] for t in fresh["tiers"]] == ["S", "A", "B", "C", "D", "F"]
 
@@ -158,6 +163,8 @@ def test_clean_board():
     assert len(b["title"]) == tl.MAX_TITLE and len(b["tiers"][0]["name"]) == tl.MAX_NAME
     assert b["tiers"][0] == {"name": "S" * 40, "color": "#d3d9e1", "items": [1, 2]}
     assert b["tiers"][1] == {"name": "A", "color": "#abcdef", "items": [3]} and b["pool"] == [4]
+    assert b["removed"] == []
+    assert tl.clean_board({"tiers": [], "pool": [1], "removed": [1, 2]})["removed"] == [2]
 
 
 def test_share_round_trip():

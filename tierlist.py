@@ -8,7 +8,8 @@ Board state (what the board component sends back and what a share link holds)::
 
     {"title": str,
      "tiers": [{"name": "S", "color": "#ff7f7f", "items": [objectid, ...]}, ...],
-     "pool": [objectid, ...]}
+     "pool": [objectid, ...],
+     "removed": [objectid, ...]}   # taken off the list with ×; Reset puts them back
 """
 from __future__ import annotations
 
@@ -45,7 +46,7 @@ def default_board(ids=(), title: str = "") -> dict:
     """A board with the six classic tiers, empty, and ``ids`` in the pool."""
     return {"title": title,
             "tiers": [{"name": n, "color": c, "items": []} for n, c in DEFAULT_TIERS],
-            "pool": [int(i) for i in ids]}
+            "pool": [int(i) for i in ids], "removed": []}
 
 
 def play_stats(plays: pd.DataFrame | None) -> pd.DataFrame:
@@ -271,7 +272,7 @@ def clean_board(state) -> dict:
                       "color": color.lower() if _HEX.match(color) else "#d3d9e1",
                       "items": ids(t.get("items"))})
     return {"title": str(state.get("title", "") or "")[:MAX_TITLE], "tiers": tiers,
-            "pool": ids(state.get("pool"))}
+            "pool": ids(state.get("pool")), "removed": ids(state.get("removed"))}
 
 
 def placed_ids(state: dict) -> list[int]:
@@ -280,8 +281,9 @@ def placed_ids(state: dict) -> list[int]:
 
 def merge_board(state: dict | None, ids, title: str | None = None) -> dict:
     """Refresh a board with the source's current ``ids``: every game still in the
-    source keeps its tier and position, new games go to the end of the pool, and
-    games no longer in the source are dropped. ``state=None`` → a fresh board."""
+    source keeps its tier and position (a game taken off the list stays off), new
+    games go to the end of the pool, and games no longer in the source are
+    dropped. ``state=None`` → a fresh board."""
     ids = [int(i) for i in ids]
     if not state:
         return default_board(ids, title or "")
@@ -290,7 +292,8 @@ def merge_board(state: dict | None, ids, title: str | None = None) -> dict:
     for t in state["tiers"]:
         t["items"] = [i for i in t["items"] if i in keep]
     state["pool"] = [i for i in state["pool"] if i in keep]
-    have = set(placed_ids(state)) | set(state["pool"])
+    state["removed"] = [i for i in state["removed"] if i in keep]
+    have = set(placed_ids(state)) | set(state["pool"]) | set(state["removed"])
     state["pool"] += [i for i in ids if i not in have]
     if title is not None and not state["title"]:
         state["title"] = title
@@ -326,7 +329,7 @@ def decode_share(code: str) -> dict:
         raise ValueError("This tier list link is damaged or incomplete.") from e
     if data.get("v") != SHARE_VERSION:
         raise ValueError("This tier list link was made by a newer version of BGG Tools.")
-    return clean_board({"title": data.get("t", ""), "tiers": tiers, "pool": []})
+    return clean_board({"title": data.get("t", ""), "tiers": tiers, "pool": [], "removed": []})
 
 
 # ── Text exports ───────────────────────────────────────────────────────────────

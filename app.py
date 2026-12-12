@@ -1081,10 +1081,6 @@ with st.sidebar:
         help="BGG data is kept for an hour (game details for a day). Tick this to fetch everything again "
              "(e.g. right after logging new plays).",
     )
-    # The Tiers tab's own "Refresh from BGG" button: load everything again, fresh
-    if st.session_state.pop("tl_refresh_request", False):
-        username = username or st.session_state.get("username", "")
-        load_btn = refresh_bgg = True
     if load_btn and not get_token():
         st.error(
             "No BGG API token found. Add `BGG_TOKEN = \"...\"` to `.streamlit/secrets.toml` "
