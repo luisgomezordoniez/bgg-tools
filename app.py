@@ -13,10 +13,11 @@ import datetime as dt
 from theme_css import theme_css
 from challenge_list import CHALLENGES, CHALLENGE_KINDS, PICKER_KEYS, challenge_of_key
 from copy_button import copy_button
+import tiers_tab
 
 from bgg_api import (
     BGGError, BGGAuthError, get_xml as bgg_get_xml, parse_thing_links,
-    parse_thing_details, THING_BATCH, ThingStore,
+    parse_thing_details, THING_BATCH, ThingStore, parse_user,
 )
 from bgg_logic import (
     SCOPES, SCOPE_OWNED, SCOPE_COLLECTION, SCOPE_PLAYED, SCOPE_RATED,
@@ -778,6 +779,21 @@ def _get_xml(url: str, params: dict) -> ET.Element | None:
     """
     return bgg_get_xml(url, params, token=get_token())
 
+@st.cache_data(ttl=24 * 3600, show_spinner=False)
+def check_user(username: str) -> bool | None:
+    """True when BGG knows ``username``, False when it doesn't, None when BGG
+    couldn't be asked (then loading goes on and the collection decides)."""
+    try:
+        root = _get_xml(f"{BGG_API}/user", {"name": username})
+    except BGGAuthError:
+        raise
+    except BGGError:
+        return None
+    if root is None:  # no answer to go by: don't block the load on it
+        return None
+    return parse_user(root) is not None
+
+
 @st.cache_data(ttl=BGG_CACHE_TTL, show_spinner=False)
 def fetch_collection(username: str, expansions: bool = False) -> pd.DataFrame:
     """Fetch a user's BGG collection including status, last-modified date, and original name.
@@ -1081,7 +1097,7 @@ with st.sidebar:
         for key in [k for k in st.session_state if str(k).startswith(LOADED_PREFIX)]:
             st.session_state.pop(key, None)
 
-        progress = st.sidebar.progress(0, text="Fetching collection…")
+        progress = st.sidebar.progress(0, text="Checking the username…")
 
         # Cached for an hour (BGG_CACHE_TTL); only fetch again when asked to
         if refresh_bgg:
@@ -1090,12 +1106,23 @@ with st.sidebar:
             _fetch_plays_page.clear()
             fetch_expansion_bases.clear()
 
-        # Step 1 — collection (base games only; every tab uses this)
+        # Step 0 — is there such a user? (BGG answers an unknown name with an empty collection)
         try:
-            df_raw = fetch_collection(username)
+            _user_known = check_user(username)
         except BGGError as e:
-            st.error(f"Couldn't load the collection: {e}")
-            df_raw = pd.DataFrame()
+            st.error(f"Couldn't check the username: {e}")
+            _user_known = None
+        # Step 1 — collection (base games only; every tab uses this)
+        df_raw = pd.DataFrame()
+        if _user_known is False:
+            st.error(f"BGG has no user named **{username}**. Check the spelling: it's your BGG login name, "
+                     "not your real name.")
+        else:
+            progress.progress(3, text="Fetching collection…")
+            try:
+                df_raw = fetch_collection(username)
+            except BGGError as e:
+                st.error(f"Couldn't load the collection: {e}")
         progress.progress(10, text="Fetching expansions…")
 
         # Step 1b — expansions, kept apart; only the Collection tab can show them (T10)
@@ -1158,6 +1185,7 @@ with st.sidebar:
 
         st.session_state["collection"] = df_raw
         st.session_state["username"]   = username
+        st.session_state["user_known"] = _user_known
         st.session_state["load_seconds"] = time.monotonic() - _load_t0
         progress.progress(100, text="Done!")
         progress.empty()
@@ -1203,8 +1231,10 @@ with st.sidebar:
 
 
 # ── Tabs ───────────────────────────────────────────────────────────────────────
-tab_collection, tab_compat, tab_mechanics, tab_challenges = st.tabs(
-    ["Collection", "Compare", "Mechanics", "Challenges"]
+# A shared tier list link (?tl=…) opens on the Tiers tab
+tab_collection, tab_compat, tab_mechanics, tab_challenges, tab_tiers = st.tabs(
+    ["Collection", "Compare", "Mechanics", "Challenges", "Tiers"],
+    default="Tiers" if st.query_params.get(tiers_tab.SHARE_PARAM) else None,
 )
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1881,6 +1911,19 @@ with tab_mechanics:
 # ──────────────────────────────────────────────────────────────────────────────
 # TAB 4 — Challenges
 # ──────────────────────────────────────────────────────────────────────────────
+# ──────────────────────────────────────────────────────────────────────────────
+# TAB 5 — Tiers (drawn before Challenges, which ends the script with st.stop())
+# ──────────────────────────────────────────────────────────────────────────────
+class _TiersApi:
+    """The BGG helpers the Tiers tab uses (the token stays here, on the server)."""
+    fetch_game_details = staticmethod(lambda ids, progress=None: fetch_game_details(ids, progress=progress))
+    check_user = staticmethod(lambda name: check_user(name))
+
+
+with tab_tiers:
+    with tab_guard("The tier list"):
+        tiers_tab.render(_TiersApi, tiers_tab.export_section)
+
 with tab_challenges:
     st.markdown("### BGG challenges")
 

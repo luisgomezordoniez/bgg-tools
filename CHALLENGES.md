@@ -688,6 +688,33 @@ manual. Code: `play_purge_list()`, `build_play_purge_post()`.
 #### Played Each Year
 A ✅/⬜ grid of years played for each owned game, and distinct games per year.
 
+#### Tier list (Tiers tab)
+Drag games into ranked tiers (S/A/B/C/D/F by default) and share the result. Not a challenge: no levels, no goal.
+Code: `tierlist.py` (pure, tested in `tests/test_tierlist.py`), `tier_board.py` (the board), the Tiers tab in `app.py`.
+
+**Sources.** Uses the data Load everything already fetched (no extra BGG calls except covers for Top N / by year):
+1. *All games in collection* · 2. *Games I own* · 3. *All games I've played* (logged plays, in the collection or not).
+4. *First played in a date range*: a game is in when its **earliest logged play of all time** falls in the range.
+   A game first played before the range and replayed inside it is **out**. Incomplete plays count as plays.
+5. *BGG Top N* (20 / 50 / 100) from the newest monthly snapshot `data/ranks/monthly/YYYY-MM-01.csv` (a note says its date).
+6. *By year published*: one year or a range, the top N of those years by rank in the same snapshot; unranked games
+   are not in the snapshot, so they are left out.
+Options on 1–4: *Include expansions* (off), *Minimum plays* (lifetime logged plays, 0), *Year published* (from–to),
+*Designer* (any of the picked designers; from the `/thing` details). The username is checked with `/user` first.
+
+**Board.** Tiers can be renamed, recoloured, added, deleted (their games go back to the pool) and reordered.
+The × on a game (or Delete) takes it off the list; *Put them back* or *Reset* returns it to the pool.
+Undo / redo / reset (Reset also brings back the games taken off). Loading again (sidebar, *Refresh from BGG*)
+keeps every placement; new games go to the pool, games no longer in the source are dropped. Saved per username + source in the browser (localStorage).
+
+**Share.** The link carries the list in `?tl=` (JSON → zlib → base64url): tier names, colours and game ids, plus a title.
+Opening it shows a read-only board; covers and names are read from `/thing` (cached).
+
+**Export** (in this order). A PNG drawn on the server like the board in the app, light or dark (covers fetched and
+cached there), a BGG post (`[b][bgcolor=#ff7f7f] S [/bgcolor][/b]` then the games, as
+`[thing=ID][/thing]` links or plain names), text (`S: Ra, Azul`), and the share link. The PNG credits BoardGameGeek
+under the board.
+
 ### BGG posts for the play-count and variety challenges (Part 2)
 
 Every one (Deep Dive included) has a **📋 BGG post** under its results, with the post's own settings at its top: *Intro* (empty by

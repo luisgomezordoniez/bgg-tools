@@ -22,3 +22,5 @@ tabs/
 
 # Impeccable design review screenshots
 .impeccable/review/
+.agents/
+.codex/

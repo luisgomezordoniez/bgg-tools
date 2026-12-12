@@ -67,9 +67,11 @@ def theme_css(t: dict) -> str:
 
   /* The top tabs fit a phone on one row: a tighter gap below 640px, and below 380px
      (360px Androids) the names step down to 0.95rem (still 16px) rather than the gap,
-     so the four names stay clearly apart. */
+     so the names stay clearly apart. With five tabs the row fits from 412px; on
+     narrower phones it scrolls sideways (Streamlit's own arrows) rather than shrink
+     the names below 0.95rem. */
   @media (max-width: 640px) {{
-    .stApp .stTabs [role="tablist"] {{ gap: 0.5rem; }}
+    .stApp .stTabs [role="tablist"] {{ gap: 0.4rem; }}
   }}
   @media (max-width: 380px) {{
     .stApp [data-testid="stTab"] p {{ font-size: 0.95rem !important; }}

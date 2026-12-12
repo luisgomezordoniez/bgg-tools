@@ -34,7 +34,8 @@ Computes community-challenge progress directly from the user's own BGG logged pl
 
 ## Capabilities and Constraints
 
-- Tabs: Collection, Compare, Mechanics, Challenges (one sub-tab per challenge, each with a ⚙️ Settings panel built by `challenge_settings()` and a post builder).
+- Tabs: Collection, Compare, Mechanics, Challenges (one sub-tab per challenge, each with a ⚙️ Settings panel built by `challenge_settings()` and a post builder), Tiers.
+- Tiers (tier list): pick a source (whole collection, owned, played, first played in a date range, BGG Top N, by year published), drag games into S/A/B/C/D/F tiers, then copy it as text or a BGG post, download a PNG, or share a read-only link. Rules in `CHALLENGES.md` § Tier list.
 - Shared settings vocabulary: Start date, End date, Count historical plays, Game scope (Owned only · All in collection · All played games · All rated games), Ranking snapshot (Live ranks · Jan 1 snapshot), Difficulty levels + Custom, Exclusions, Play-count filter, Include expansions (Collection tab only).
 - Streamlit limits what can be restyled: widgets are Streamlit/BaseWeb components, layout is top-to-bottom reruns, custom HTML goes through `st.markdown(..., unsafe_allow_html=True)`.
 
@@ -79,3 +80,5 @@ attribution the BGG XML API terms require (check them).
 ## Non-goals
 
 No user accounts or logins, no storing user data beyond the session/cache, no social features. One maintainer: prefer simple, maintainable layouts over custom components.
+
+Two deliberate exceptions, both for the Tiers tab: the tier board is a custom component (plain JS, no build step), because no Streamlit widget drags covers between rows by mouse, touch and keyboard; and a tier list is saved in the visitor's own browser (localStorage), never on the server. A shared tier list travels inside its link (compressed in the URL), so nothing is stored anywhere else.

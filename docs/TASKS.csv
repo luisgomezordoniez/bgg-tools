@@ -52,3 +52,4 @@ T50,BGG post export: Old but Good,Challenge change,3,⭐,To do,"T25, T39",You,Wa
 T51,BGG post export: Centuries (and Archaeologist),Challenge change,3,⭐⭐,To do,"T26, T39",You,Waiting for an example post.
 T52,BGG post export: K-Index,Challenge change,5,⭐,To do,"T29, T39",You,Waiting for an example post.
 T53,BGG post export: Lifetime Staircase,Challenge change,6,⭐,To do,"T32, T39",You,Waiting for an example post.
+T54,Check the playstats page JSON as a faster source for play tallies,Building block,7,⭐⭐,To do,T34,You,"boardgamegeek.com/playstats/thing/<id> probably loads from geekdo's undocumented internal JSON API, already ranked by play count. Unconfirmed. If it works, T35 needs only a few pages per game (stop once ranks/plays fall below what T36 and T37 need) instead of every play via plays?id=<game>&type=thing (100 per page, too slow for popular games). Still fetch slowly with a cache, maybe as a nightly Action."
