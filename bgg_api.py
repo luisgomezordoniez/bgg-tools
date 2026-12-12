@@ -290,3 +290,19 @@ class ThingStore:
 
     def __len__(self) -> int:
         return len(self._items)
+
+
+def parse_user(root: ET.Element | None) -> dict | None:
+    """``/user?name=`` → ``{"id", "name"}``, or None when BGG has no such user.
+
+    BGG answers an unknown name with 200 and ``<user id="" name="">`` (sometimes
+    with nothing at all), not with a 404."""
+    if root is None:
+        return None
+    el = root if root.tag == "user" else root.find("user")
+    if el is None:
+        return None
+    uid = (el.attrib.get("id") or "").strip()
+    if not uid.isdigit() or int(uid) <= 0:
+        return None
+    return {"id": int(uid), "name": el.attrib.get("name", "")}
