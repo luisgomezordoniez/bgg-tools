@@ -17,7 +17,7 @@ import tierlist as tl  # noqa: E402
 from test_app_tabs import fake_get_xml, session  # noqa: E402
 from tier_png import render_png  # noqa: E402
 from bgg_logic import details_frame  # noqa: E402
-from test_app_tabs import GAMES  # noqa: E402
+from test_app_tabs import GAMES, YEAR  # noqa: E402
 
 
 def thing_details():
@@ -64,9 +64,9 @@ def test_first_played_range(monkeypatch):
     import datetime as dt
     at = start(monkeypatch)
     pick(at, tl.SRC_FIRST)
-    at.date_input(key="tl_from").set_value(dt.date(2026, 1, 1)).run()
-    at.date_input(key="tl_to").set_value(dt.date(2026, 2, 28)).run()
-    assert caption_count(at) == 2  # Ra (Jan 5), Azul (Feb 1); T&E was first played in 2025
+    at.date_input(key="tl_from").set_value(dt.date(YEAR, 1, 1)).run()
+    at.date_input(key="tl_to").set_value(dt.date(YEAR, 2, 28)).run()
+    assert caption_count(at) == 2  # Ra (Jan 5), Azul (Feb 1); T&E was first played last year
     at.date_input(key="tl_from").set_value(dt.date(2020, 1, 1)).run()
     at.date_input(key="tl_to").set_value(dt.date(2020, 12, 31)).run()
     assert any("No game was first played between 2020/01/01 and 2020/12/31" in w.value for w in at.warning)

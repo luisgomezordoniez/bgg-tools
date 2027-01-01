@@ -29,8 +29,14 @@ GAMES = {
     224517: ("Brass: Birmingham", 2018, 1, ["Economic"], ["Hand Management"], ["Country: England"], ["Martin Wallace"], True),
     50: ("Lost Cities", 1999, 600, ["Card Game"], ["Hand Management"], [], ["Reiner Knizia"], False),  # played, not owned
 }
-PLAYS = [("2026-01-05", 12), ("2026-02-01", 230802), ("2026-02-03", 230802), ("2026-03-01", 50),
-         ("2025-06-01", 42), ("2026-04-01", 224517)]
+# The challenges default to the current year, so the plays are in it (and one the year before):
+# the tests keep passing when a new year starts.
+YEAR = dt.date.today().year
+
+
+def fixture_plays(year=YEAR):
+    return [(f"{year}-01-05", 12), (f"{year}-02-01", 230802), (f"{year}-02-03", 230802), (f"{year}-03-01", 50),
+            (f"{year - 1}-06-01", 42), (f"{year}-04-01", 224517)]
 
 
 def thing_xml(ids):
@@ -56,7 +62,7 @@ def fake_get_xml(url, params, token="", **kw):
     return None
 
 
-def session():
+def session(year=YEAR):
     owned = [g for g, v in GAMES.items() if v[7]]
     coll = pd.DataFrame({
         "objectid": owned, "name": [GAMES[g][0] for g in owned],
@@ -66,7 +72,7 @@ def session():
     })
     coll["last_modified_dt"] = pd.NaT
     coll["year_int"] = pd.to_numeric(coll["year"])
-    plays = pd.DataFrame(PLAYS, columns=["date", "objectid"])
+    plays = pd.DataFrame(fixture_plays(year), columns=["date", "objectid"])
     plays["date"] = pd.to_datetime(plays["date"])
     plays["game_name"] = plays["objectid"].map(lambda g: GAMES[g][0])
     plays["incomplete"] = False
@@ -219,6 +225,7 @@ def test_centuries_jan1_snapshot_and_live(app):
     """T27: Ranks = Jan 1 snapshot reads data/ranks/2026-01-01.csv (Ra 118 there);
     Live uses the fixture's rank (Ra 250); a year without a file falls back to live."""
     at = app
+    at.session_state["all_plays"] = session(2026)["all_plays"]  # the year of that file
     show(at, "cen_set_start")
     at.date_input(key="cen_set_start").set_value(dt.date(2026, 1, 1)).run()
     at.date_input(key="cen_set_end").set_value(dt.date(2026, 12, 31)).run()
@@ -231,9 +238,9 @@ def test_centuries_jan1_snapshot_and_live(app):
     live = _cen_bands(at)
     assert any("Ra" in v for k, v in live.items() if k.startswith("201"))
     at.radio(key="cen_set_ranking").set_value("Jan 1 snapshot").run()
-    at.date_input(key="cen_set_start").set_value(dt.date(2030, 1, 1)).run()
+    at.date_input(key="cen_set_start").set_value(dt.date(YEAR + 3, 1, 1)).run()
     assert not at.exception
-    assert any("No ranking snapshot for 2030/01/01" in i.value for i in at.main.info)
+    assert any(f"No ranking snapshot for {YEAR + 3}/01/01" in i.value for i in at.main.info)
 
 
 def test_play_purge_challenge_year(app):
@@ -242,13 +249,13 @@ def test_play_purge_challenge_year(app):
     at = app
     show(at, "purge_year")
     assert at.number_input(key="purge_year").value == default_challenge_year(dt.date.today())
-    at.number_input(key="purge_year").set_value(2027).run()
+    at.number_input(key="purge_year").set_value(YEAR + 1).run()
     click(at, "btn_purge")
-    assert any("Cutoff: 2025/12/31" in c.value for c in at.main.caption)
+    assert any(f"Cutoff: {YEAR - 1}/12/31" in c.value for c in at.main.caption)
     games = [d.value for d in at.main.dataframe if "Last played" in d.value.columns][0]
-    assert games["Game"].tolist() == ["Tigris & Euphrates"]  # last play 2025-06-01
+    assert games["Game"].tolist() == ["Tigris & Euphrates"]  # last play in June of last year
     at.number_input(key="purge_n").set_value(2).run()
-    assert any("Cutoff: 2024/12/31" in c.value for c in at.main.caption)
+    assert any(f"Cutoff: {YEAR - 2}/12/31" in c.value for c in at.main.caption)
     games = [d.value for d in at.main.dataframe if "Last played" in d.value.columns][0]
     assert games.empty
 
@@ -260,16 +267,17 @@ def _py_table(at):
 def test_played_each_year_streak_filters(app):
     at = app
     show(at, "py_year")
-    at.number_input(key="py_year").set_value(2026).run()
+    at.date_input(key="py_set_end").set_value(dt.date(YEAR, 12, 31)).run()  # default: today, before most fixture plays early in the year
+    at.number_input(key="py_year").set_value(YEAR).run()
     click(at, "btn_peryear")
     tbl = _py_table(at)
     assert tbl.iloc[0]["Game"] == "Tigris & Euphrates" and tbl.iloc[0]["Streak"] == 1  # sorted by streak
-    assert dict(zip(tbl["Game"], tbl["Played in 2026"]))["Azul"] == "Yes"
+    assert dict(zip(tbl["Game"], tbl[f"Played in {YEAR}"]))["Azul"] == "Yes"
     at.number_input(key="py_min_streak").set_value(1).run()
     assert _py_table(at)["Game"].tolist() == ["Tigris & Euphrates"]
     at.checkbox(key="py_not_yet").check().run()
-    assert _py_table(at)["Game"].tolist() == ["Tigris & Euphrates"]  # not played in 2026
-    at.number_input(key="py_year").set_value(2027).run()  # streaks up to 2026
+    assert _py_table(at)["Game"].tolist() == ["Tigris & Euphrates"]  # not played this year
+    at.number_input(key="py_year").set_value(YEAR + 1).run()  # streaks up to this year
     assert sorted(_py_table(at)["Game"]) == ["Azul", "Brass: Birmingham", "Ra"]
 
 
@@ -314,8 +322,8 @@ def test_expansions_expansion_used_checkbox(monkeypatch):
         at.session_state[k] = v
     at.run()
     show(at, "ex_set_start")
-    at.date_input(key="ex_set_start").set_value(dt.date(2026, 1, 1)).run()
-    at.date_input(key="ex_set_end").set_value(dt.date(2026, 12, 31)).run()
+    at.date_input(key="ex_set_start").set_value(dt.date(YEAR, 1, 1)).run()
+    at.date_input(key="ex_set_end").set_value(dt.date(YEAR, 12, 31)).run()
     click(at, "btn_ex")
     level = [m.value for m in at.main.markdown if m.value.startswith("**Level")]
     assert level and "1 / 50" in level[0]
@@ -333,11 +341,11 @@ def test_expansions_expansion_used_checkbox(monkeypatch):
 def test_magic_number_new_games_in_the_period(app):
     at = app
     show(at, "mn_set_start")
-    at.date_input(key="mn_set_start").set_value(dt.date(2026, 1, 1)).run()
+    at.date_input(key="mn_set_start").set_value(dt.date(YEAR, 1, 1)).run()
     click(at, "btn_mn")
     html = " ".join(m.value for m in at.main.markdown)
     assert "New games in the period" in html and "At the start</div>" not in html
-    # Ra, Azul, Brass: first plays in 2026 (T&E was played in 2025)
+    # Ra, Azul, Brass: first plays this year (T&E was played last year)
     assert any(m.value == "##### New games in the period (3)" for m in at.main.markdown)
     assert any("Magic Number at the start: 3" in c.value for c in at.main.caption)
 
@@ -360,12 +368,12 @@ SETTING_CHANGES = [
     ("btn_nxn", "number_input", "nxn_n", 3),
     ("btn_sc", "number_input", "sc_n", 3),
     ("btn_hi", "number_input", "hi_target", 3),
-    ("btn_dv", "date_input", "dv_set_start", dt.date(2025, 1, 1)),
-    ("btn_mn", "date_input", "mn_set_start", dt.date(2025, 1, 1)),
+    ("btn_dv", "date_input", "dv_set_start", dt.date(YEAR - 1, 1, 1)),
+    ("btn_mn", "date_input", "mn_set_start", dt.date(YEAR - 1, 1, 1)),
     ("btn_dd", "selectbox", "dd_level", "Easy"),
     ("btn_ex", "date_input", "ex_set_start", dt.date(2020, 1, 1)),
     ("btn_fcm", "number_input", "fcm_per", 2),
-    ("btn_tty", "date_input", "tty_set_end", dt.date(2027, 12, 31)),
+    ("btn_tty", "date_input", "tty_set_end", dt.date(YEAR + 1, 12, 31)),
     ("btn_obg", "number_input", "obg_cut", 2018),
     ("btn_fdz", "selectbox", "fdz_level", "Easy"),
 ]
@@ -386,9 +394,9 @@ def test_setting_change_after_load_changes_output(monkeypatch, btn, kind, key, v
     for k, v in s.items():
         at.session_state[k] = v
     at.run()
-    if btn == "btn_ex":  # Ra (the expansion's base game) is played in 2026
+    if btn == "btn_ex":  # Ra (the expansion's base game) is played this year
         show(at, "ex_set_start")
-        at.date_input(key="ex_set_start").set_value(dt.date(2026, 1, 1)).run()
+        at.date_input(key="ex_set_start").set_value(dt.date(YEAR, 1, 1)).run()
     click(at, btn)
     before = main_output(at)
     widget = getattr(at, kind)(key=key)
@@ -413,10 +421,10 @@ def test_favorite_designer_picks_follow_the_level(app):
 def test_through_the_years_last_year_follows_end_date(app):
     at = app
     click(at, "btn_tty")
-    at.date_input(key="tty_set_end").set_value(dt.date(2028, 12, 31)).run()
-    assert at.number_input(key="tty_last").value == 2028
+    at.date_input(key="tty_set_end").set_value(dt.date(YEAR + 1, 12, 31)).run()
+    assert at.number_input(key="tty_last").value == YEAR + 1
     at.number_input(key="tty_last").set_value(2020).run()
-    at.date_input(key="tty_set_end").set_value(dt.date(2029, 12, 31)).run()
+    at.date_input(key="tty_set_end").set_value(dt.date(YEAR + 2, 12, 31)).run()
     assert at.number_input(key="tty_last").value == 2020  # typed by hand: kept
 
 
@@ -450,14 +458,14 @@ def test_play_purge_post_is_the_list_on_screen(app):
     never-played games out of both, even with Include unplayed on."""
     at = app
     show(at, "purge_year")
-    at.number_input(key="purge_year").set_value(2026).run()
+    at.number_input(key="purge_year").set_value(YEAR).run()
     click(at, "btn_purge")
     tbl, rows, post = _purge_screen_and_post(at)
     assert rows == tbl["Game"].tolist() and rows
     at.radio(key="purge_mode").set_value("Custom date").run()
-    at.date_input(key="purge_cutoff_date_2026").set_value(dt.date(2025, 12, 31)).run()
+    at.date_input(key=f"purge_cutoff_date_{YEAR}").set_value(dt.date(YEAR - 1, 12, 31)).run()
     at.checkbox(key="purge_set_include_unplayed").check().run()
-    # Ra, Azul and Brass have no play before 2026: "Never" on screen, "Never played" in the post
+    # Ra, Azul and Brass have no play before this year: "Never" on screen, "Never played" in the post
     tbl, rows, post = _purge_screen_and_post(at)
     assert rows == tbl["Game"].tolist()
     assert "[b]Never played[/b]" in post and "Never" in set(tbl["Last played"])
@@ -609,7 +617,7 @@ def test_diversity_post(app):
 def test_magic_number_post(app):
     at = app
     show(at, "mn_set_start")
-    at.date_input(key="mn_set_start").set_value(dt.date(2026, 1, 1)).run()
+    at.date_input(key="mn_set_start").set_value(dt.date(YEAR, 1, 1)).run()
     click(at, "btn_mn")
     post = _post_with(at, "Magic Number:")[0]
     assert post.startswith("[b]Progress: 3/3[/b]") and ":star:\tJan 05\tRa" in post
@@ -634,13 +642,13 @@ def test_fcm_post(app):
 def test_played_each_year_post(app):
     at = app
     show(at, "py_year")
-    at.number_input(key="py_year").set_value(2026).run()
+    at.number_input(key="py_year").set_value(YEAR).run()
     click(at, "btn_peryear")
     at.number_input(key="py_post_n").set_value(1).run()
-    post = _post_with(at, "years (2025–2025)")[0]
+    post = _post_with(at, f"years ({YEAR - 1}–{YEAR - 1})")[0]
     assert post.startswith("[b]Progress: 0/1[/b]") and ":nostar:\tTigris & Euphrates" in post
     at.number_input(key="py_post_m").set_value(3).run()
-    assert _post_with(at, "years (2025–2025)")[0].startswith("[b]Progress: 0/3[/b]")
+    assert _post_with(at, f"years ({YEAR - 1}–{YEAR - 1})")[0].startswith("[b]Progress: 0/3[/b]")
 
 
 # ── Challenge picker: a card per challenge, only the picked one runs ──────────
@@ -767,8 +775,8 @@ def test_every_challenge_has_the_same_five_parts(monkeypatch, cid):
     rule = [m.value for m in at.main.markdown]
     title = f"#### {CHALLENGES[cid][1]}"
     assert rule[rule.index(title) + 1] == CHALLENGES[cid][2]  # the one-line rule
-    if cid == "expansions":  # Ra (the expansion's base game) is played in 2026
-        at.date_input(key="ex_set_start").set_value(dt.date(2026, 1, 1)).run()
+    if cid == "expansions":  # Ra (the expansion's base game) is played this year
+        at.date_input(key="ex_set_start").set_value(dt.date(YEAR, 1, 1)).run()
     click(at, LOAD_BUTTONS[cid])
     p = _parts(at)
     assert {"title", "settings", "load", "metrics", "post"} <= set(p), (cid, p)

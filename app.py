@@ -2851,7 +2851,8 @@ with tab_challenges:
                         _ap, pool["objectid"], sc_set["start"], sc_set["end"], sc_n, sc_mode,
                         declared=sc_declared, declared_dates=sc_dates, steps=sc_steps,
                     )
-                    prog["name"] = prog["objectid"].map(names_sc)
+                    # astype(object): with no game on any step, map() gives an Int64 column, which can't hold "—"
+                    prog["name"] = prog["objectid"].map(names_sc).astype(object)
                     prog.loc[prog["objectid"].isna(), "name"] = "—"
                     summ = staircase_summary(prog, sc_n)
                     if sc_mode == SC_CASUAL:
